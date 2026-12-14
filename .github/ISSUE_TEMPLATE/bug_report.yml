@@ -1,0 +1,39 @@
+# Issue-template: bugmelding. WAAROM: een vast formulier vraagt meteen de versie en
+# stappen, en waarschuwt om geen echte IP's/hostnamen/tokens te plakken.
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! **Security problem?** Do not use this form, see SECURITY.md.
+        Please remove real IP addresses, hostnames, tokens and customer data from logs.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown on *About & updates* (version + commit).
+      placeholder: 0.9.0 (abc1234)
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Installation
+      options: [Docker Compose (self-update), Managed by ClusterForge, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Steps to reproduce, what you expected and what you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log lines
+      description: "docker compose logs orchestrator --tail 100 (redacted)"
+      render: text

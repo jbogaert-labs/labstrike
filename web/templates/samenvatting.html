@@ -1,0 +1,73 @@
+<!doctype html>
+<!--
+  web/templates/samenvatting.html  -  Wekelijkse hardening-samenvatting (backlog A4)
+  WAT:   score per doel met trend t.o.v. vorige week, nieuw/opgelost, open per ernst.
+  WAAROM: Jonas wil per week de richting zien, niet enkel de stand van vandaag.
+-->
+<html lang="{{ ui_taal() }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ _t('week.titel') }} · orchestrator</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
+    main { max-width: 1000px; margin: 0 auto; padding: 16px; }
+    a { color: #9ecbff; }
+    .muted { color: #9aa4b2; font-size: 13px; }
+    .ok { color: #3fb950; } .bad { color: #ff7b72; } .warn { color: #e3b341; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 6px 0 14px; }
+    th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #2a2f3a; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .kpi { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+    .kpi div { border: 1px solid #2a2f3a; border-radius: 8px; padding: 6px 12px; min-width: 110px; }
+    .kpi b { display: block; font-size: 20px; }
+    button, select { background: #161a22; color: #e6e6e6; border: 1px solid #2a2f3a; border-radius: 6px; padding: 4px 8px; }
+  </style>
+</head>
+<body>
+<main>
+  {% include "_gebruiker.html" %}
+  <p><a href="/">{{ _t('alg.terug_dashboard') }}</a></p>
+  <h1>{{ _t('week.kop') }}</h1>
+  <p class="muted">{% if aan %}{{ _t('week.aan', dag=dag, uur=uur) }}{% else %}{{ _t('week.uit') }}{% endif %}.
+    {{ _t('week.enkel_lezen') }}</p>
+  <form method="post" action="/samenvatting/nu"><button>{{ _t('week.nu') }}</button></form>
+
+  {% if weken %}
+  <form method="get" action="/samenvatting" style="margin-top:10px">
+    <select name="week">
+      {% for w in weken %}<option value="{{ w.week_start }}" {% if gekozen and w.week_start == gekozen.week_start %}selected{% endif %}>{{ _t('week.week_van', datum=w.week_start.strftime('%d-%m-%Y')) }}</option>{% endfor %}
+    </select> <button>{{ _t('alg.toon') }}</button>
+  </form>
+  {% endif %}
+
+  {% if gekozen %}
+  {% set i = gekozen.inhoud %}{% set t = i.totaal %}
+  <p class="muted">{{ _t('week.periode') }} {{ i.periode[0] }} – {{ i.periode[1] }} · {{ _t('run.melding') }}: {{ gekozen.melding_info or (_t('run.verstuurd') if gekozen.gemeld else _t('run.niet_verstuurd')) }}</p>
+  <div class="kpi">
+    <div><b>{{ t.gem_score if t.gem_score is not none else '—' }}</b>{{ _t('week.gem_score') }}
+      {% if t.gem_score is not none and t.vorige_gem_score is not none %}{% set d = (t.gem_score - t.vorige_gem_score) | round(1) %}
+      <span class="{{ 'ok' if d >= 0 else 'bad' }}">{{ '+' if d >= 0 else '' }}{{ d }}</span>{% endif %}</div>
+    <div><b class="bad">{{ t.nieuw }}</b>{{ _t('week.nieuw', n=t.nieuw_hoog) }}</div>
+    <div><b class="ok">{{ t.opgelost }}</b>{{ _t('week.opgelost') }}</div>
+    <div><b class="{{ 'bad' if t.open_hoog else 'ok' }}">{{ t.open_hoog }}</b>{{ _t('week.open_hoog') }}</div>
+    <div><b>{{ t.runs }}</b>{{ _t('week.runs', n=t.runs_fout) }}</div>
+  </div>
+  <table>
+    <tr><th>{{ _t('alg.doel') }}</th><th class="num">{{ _t('alg.score') }}</th><th class="num">{{ _t('week.trend') }}</th><th class="num">{{ _t('ernst.kritiek_kort') }}</th><th class="num">{{ _t('ernst.hoog') }}</th><th class="num">{{ _t('ernst.middel') }}</th><th class="num">{{ _t('ernst.laag') }}</th><th class="num">{{ _t('week.kol_nieuw') }}</th><th class="num">{{ _t('week.kol_opgelost') }}</th></tr>
+    {% for d in i.doelen %}
+    <tr><td><a href="/targets/{{ d.id }}">{{ d.hostname or d.ip }}</a> <span class="muted">{{ d.ip }} · {{ d.doeltype or _t('doeltype.productie') }}</span></td>
+      <td class="num">{{ d.score }}</td>
+      <td class="num">{% if d.trend is none %}<span class="muted">—</span>{% elif d.trend > 0 %}<span class="ok">+{{ d.trend }}</span>{% elif d.trend < 0 %}<span class="bad">{{ d.trend }}</span>{% else %}0{% endif %}</td>
+      <td class="num">{{ d.open.KRITIEK }}</td><td class="num">{{ d.open.HOOG }}</td><td class="num">{{ d.open.MIDDEL }}</td><td class="num">{{ d.open.LAAG }}</td>
+      <td class="num">{{ d.nieuw }}</td><td class="num">{{ d.opgelost }}</td></tr>
+    {% endfor %}
+  </table>
+  <p class="muted">{{ _t('week.uitleg') }}</p>
+  {% else %}
+  <p class="muted">{{ _t('week.nog_geen', dag=dag, uur=uur) }}</p>
+  {% endif %}
+</main>
+</body>
+</html>

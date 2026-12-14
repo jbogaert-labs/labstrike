@@ -1,0 +1,51 @@
+# =============================================================================
+# Dockerfile.scanner  -  Lichte scannercontainer voor het profiel "diep (niet-destructief)"
+# =============================================================================
+# WAT:   nmap, testssl.sh en nuclei (+ vaste nuclei-templates). De orchestrator voert
+#        hierin via 'docker exec' enkel de commando's uit backend/scanner.py uit.
+# WAAROM geen Kali: Jonas (logreview 13-12) wil dieper scannen zonder Kali-image. Een
+#        Debian-slim met enkel deze drie tools is klein, heeft geen exploit-tooling aan
+#        boord en draait als niet-root zonder extra capabilities (nmap -sT, connect-scan).
+# INTEGRITEIT: nuclei en de templates komen via de Go-moduleproxy; 'go install' en
+#        'go mod download' controleren elke module tegen de checksum-database van Go
+#        (sum.golang.org). Versies staan vast (ARG's hieronder): een update is een
+#        bewuste wijziging in git, nooit een stille download tijdens een scan.
+# =============================================================================
+
+# --- stap 1: nuclei bouwen + templates ophalen (enkel in de bouwfase) -----------
+FROM golang:1.26-bookworm AS nuclei
+ARG NUCLEI_VERSIE=v3.11.1
+ARG TEMPLATES_VERSIE=v10.5.0+incompatible
+ENV CGO_ENABLED=0 GOFLAGS=-trimpath
+RUN go install github.com/projectdiscovery/nuclei/v3/cmd/nuclei@${NUCLEI_VERSIE}
+# De templates als Go-module downloaden: zo zijn ze vast én gecontroleerd. 'go mod
+# download -json' geeft de map terug waar de (read-only) module staat.
+RUN mkdir /tmp/t && cd /tmp/t && go mod init tmp >/dev/null 2>&1 \
+ && DIR=$(go mod download -json github.com/projectdiscovery/nuclei-templates@${TEMPLATES_VERSIE} \
+          | sed -n 's/.*"Dir": "\(.*\)".*/\1/p') \
+ && test -n "$DIR" && cp -r "$DIR" /opt/nuclei-templates && chmod -R u+rwX,go+rX /opt/nuclei-templates
+
+# --- stap 2: de eigenlijke (kleine) runtime-image -----------------------------
+FROM debian:bookworm-slim
+ENV DEBIAN_FRONTEND=noninteractive
+# testssl.sh uit Debian (met zijn eigen openssl-afhankelijkheden); procps voor pkill
+# (STOP-knop), coreutils voor 'timeout'.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      nmap testssl.sh ca-certificates coreutils procps bsdextrautils dnsutils \
+ && apt-get clean && rm -rf /var/lib/apt/lists/* \
+ # Debian installeert het script als 'testssl'; backend/scanner.py roept 'testssl.sh' aan.
+ && if [ -e /usr/bin/testssl ] && [ ! -e /usr/local/bin/testssl.sh ]; then \
+      ln -s /usr/bin/testssl /usr/local/bin/testssl.sh; fi
+COPY --from=nuclei /go/bin/nuclei /usr/local/bin/nuclei
+COPY --from=nuclei /opt/nuclei-templates /opt/nuclei-templates
+
+# Niet-root. HOME=/tmp: nuclei schrijft zijn config daar (de container is read-only
+# met een tmpfs op /tmp, zie docker-compose.yml). Geen template-download tijdens een
+# scan: de templates zitten in de image.
+RUN useradd --system --uid 10001 --home-dir /tmp --shell /usr/sbin/nologin scanner
+ENV HOME=/tmp DISABLE_NUCLEI_TEMPLATES_PUBLIC_DOWNLOAD=true
+USER scanner
+
+# De container doet uit zichzelf niets; de orchestrator exec't er commando's in.
+CMD ["sleep", "infinity"]

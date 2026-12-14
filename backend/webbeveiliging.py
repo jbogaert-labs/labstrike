@@ -1,0 +1,287 @@
+# =============================================================================
+# backend/webbeveiliging.py  -  Cross-site POST blokkeren + beveiligingsheaders
+# =============================================================================
+# WAT:   Eén pure-ASGI-middleware die
+#        (1) elke wijzigende request (POST/PUT/PATCH/DELETE) weigert met 403 als de
+#            browser zegt dat ze van een ANDERE site komt (Origin- of Referer-header
+#            met een andere host dan het dashboard zelf);
+#        (2) op elk antwoord beveiligingsheaders zet tegen clickjacking en
+#            MIME-sniffing (X-Frame-Options, CSP frame-ancestors, nosniff, ...).
+# WAAROM: zolang AUTH_ENABLED=false staat (de standaard, en de huidige stand op de
+#        box) is er geen sessie-cookie, dus beschermt SameSite=Lax niets. Dan kan
+#        ELKE webpagina die Jonas toevallig opent een verborgen formulier naar
+#        http://10.0.0.5:8090/run of /scheduler/killswitch posten (CSRF), en de
+#        browser stuurt dat gewoon mee. Met login aan is dit een tweede slot.
+#        Clickjacking: zonder X-Frame-Options kan een andere site het dashboard in
+#        een onzichtbaar iframe laden en je op "Aanval starten" laten klikken.
+# REGELS:
+#   - Geen Origin en geen Referer (curl, scripts, de deploy-timer) = doorlaten. Dat
+#     is geen browser-aanval: een browser stuurt bij een cross-site POST altijd een
+#     Origin mee. Zo breekt er niets aan bestaande automatisatie.
+#   - Origin "null" (sandbox-iframe, file://) = weigeren.
+#   - Toegelaten: dezelfde host:poort als de Host-header, de host uit
+#     AUTH_REDIRECT_URL (reverse proxy) en wat in WEB_TOEGELATEN_ORIGINS staat.
+#   - Elke weigering komt in het actielogboek (niet-fataal).
+#   - Raakt geen scope-, snapshot- of aanvalspoort: dit is puur een extra slot.
+# =============================================================================
+from __future__ import annotations
+
+import re
+import unicodedata
+from urllib.parse import quote, urlsplit
+
+from starlette.concurrency import run_in_threadpool
+from starlette.responses import HTMLResponse
+
+from .config import config
+from .logging_setup import log
+
+_log = log("webbeveiliging")
+
+_WIJZIGEND = {"POST", "PUT", "PATCH", "DELETE"}
+
+# Beveiligingsheaders op elk antwoord.
+# WAAROM deze CSP: de templates laden NIETS van buiten. Scripts komen enkel uit
+# /static/app.js (backlog B6: geen inline scripts of on*-attributen meer), dus
+# script-src 'self' ZONDER 'unsafe-inline': een geïnjecteerd <script> of onclick
+# wordt door de browser geweigerd. Inline <style> en style-attributen blijven
+# toegestaan (enkel opmaak). Verder frame-ancestors 'none' (niet in een iframe) en
+# object-src 'none'. form-action laten we bewust weg: de login stuurt door naar
+# Authentik en sommige browsers passen form-action ook op redirects toe.
+_HEADERS = [
+    (b"x-frame-options", b"DENY"),
+    (b"x-content-type-options", b"nosniff"),
+    (b"referrer-policy", b"same-origin"),
+    (b"content-security-policy",
+     b"default-src 'self'; script-src 'self'; "
+     b"style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+     b"object-src 'none'; base-uri 'self'; frame-ancestors 'none'"),
+    (b"permissions-policy", b"camera=(), microphone=(), geolocation=()"),
+]
+
+# Backlog E8: HSTS ("praat met deze host enkel nog HTTPS"), ENKEL als het dashboard
+# achter HTTPS staat (AUTH_COOKIE_SECURE=true). WAAROM die voorwaarde: op plain http
+# :8090 negeert de browser de header, maar wie later via http binnenkomt na een
+# HTTPS-bezoek zou anders buitengesloten raken. Een jaar geldig, zonder
+# includeSubDomains of preload: andere homelab-diensten op hetzelfde domein mogen
+# hier niet ongemerkt aan vastgeklikt worden.
+_HSTS = (b"strict-transport-security", b"max-age=31536000")
+
+
+def _headers_nu() -> list[tuple[bytes, bytes]]:
+    """De vaste headers, plus HSTS als de config zegt dat we achter HTTPS staan.
+    Per antwoord bepaald, zodat een configwijziging (of test) meteen telt."""
+    return _HEADERS + [_HSTS] if config.AUTH_COOKIE_SECURE else _HEADERS
+
+
+def _netloc(url: str | None) -> str | None:
+    """'http://10.0.0.5:8090/pad' -> '10.0.0.5:8090' (kleine letters).
+    Leeg/ongeldig -> None. WAAROM netloc: zo vergelijken we host+poort, los van pad."""
+    if not url:
+        return None
+    try:
+        n = urlsplit(url).netloc.lower()
+    except ValueError:
+        return None
+    return n or None
+
+
+def _zonder_standaardpoort(netloc: str) -> str:
+    """'x:80' en 'x:443' tellen als 'x'. WAAROM: een browser laat de standaardpoort
+    weg in Origin, een proxy zet hem soms wel in Host."""
+    for p in (":80", ":443"):
+        if netloc.endswith(p):
+            return netloc[: -len(p)]
+    return netloc
+
+
+def toegelaten_hosts(host_header: str | None) -> set[str]:
+    """De host:poort-combinaties waarvan een wijzigende request mag komen."""
+    hosts = set()
+    if host_header:
+        hosts.add(_zonder_standaardpoort(host_header.strip().lower()))
+    r = _netloc(config.AUTH_REDIRECT_URL)
+    if r:
+        hosts.add(_zonder_standaardpoort(r))
+    for o in config.WEB_TOEGELATEN_ORIGINS:
+        n = _netloc(o) if "://" in o else o.strip().lower()
+        if n:
+            hosts.add(_zonder_standaardpoort(n))
+    return hosts
+
+
+def beoordeel(methode: str, host: str | None, origin: str | None,
+              referer: str | None) -> str | None:
+    """None = doorlaten; anders de reden van weigering. Losse functie zodat de
+    regels zonder webserver te testen zijn."""
+    if methode.upper() not in _WIJZIGEND:
+        return None
+    if origin is not None:
+        if origin.strip().lower() == "null":
+            return "Origin 'null' (sandbox of lokaal bestand)"
+        bron = _netloc(origin)
+    elif referer:
+        bron = _netloc(referer)
+    else:
+        return None  # geen browser-context: curl/scripts/timer
+    if not bron:
+        return "onleesbare Origin/Referer"
+    if _zonder_standaardpoort(bron) not in toegelaten_hosts(host):
+        return f"andere site ({bron})"
+    return None
+
+
+def _log_geweigerd(scope, reden: str) -> None:
+    """Weigering in het actielogboek. Nooit-fataal: een kapotte log mag de
+    weigering zelf niet tegenhouden."""
+    try:
+        from . import actielog
+        actielog.log_actie("http.geweigerd", actor="web", doel=scope.get("path", ""),
+                           commando=f"{scope.get('method')} {scope.get('path', '')}",
+                           resultaat=f"HTTP 403 cross-site: {reden}"[:300])
+    except Exception as e:
+        _log.warning("cross-site weigering niet gelogd: %s", e)
+
+
+class _TeGroot(Exception):
+    """Intern: de request-body werd tijdens het lezen groter dan WEB_MAX_BODY_BYTES."""
+
+
+def _taal(scope) -> str:
+    """Taal van de bezoeker voor de foutpagina's van deze laag (webcheck 14-12,
+    tweetaligheid): cookie 'taal' uit de ruwe headers, anders de standaardtaal.
+    Een eigen kleine parser: hier is nog geen Request-object."""
+    from . import i18n
+    for k, v in scope.get("headers", []):
+        if k.lower() == b"cookie":
+            for deel in v.decode("latin-1").split(";"):
+                naam, _, waarde = deel.strip().partition("=")
+                if naam == i18n.COOKIE:
+                    return i18n.geldig(waarde.strip()) or i18n.standaardtaal()
+    return i18n.standaardtaal()
+
+
+def _foutpagina(scope, sleutel: str, status: int, **velden) -> HTMLResponse:
+    """Sobere foutpagina (titel, uitleg, link) in de taal van de bezoeker. Teksten in
+    web/locales (fout.<sleutel>.titel / .tekst, fout.naar_dashboard); velden worden
+    door i18n.t ingevuld en daarna ge-escapet."""
+    from html import escape
+    from . import i18n
+    taal = _taal(scope)
+    titel = escape(i18n.t(f"fout.{sleutel}.titel", taal))
+    tekst = escape(i18n.t(f"fout.{sleutel}.tekst", taal, **velden))
+    terug = escape(i18n.t("fout.naar_dashboard", taal))
+    return HTMLResponse(f"<!doctype html><meta charset='utf-8'><title>{titel}</title>"
+                        f"<h1>{titel}</h1><p>{tekst}</p><p><a href='/'>{terug}</a></p>",
+                        status_code=status)
+
+
+async def _te_groot(scope, receive, send, grens: int) -> None:
+    _log.warning("%s %s geweigerd: body groter dan %s bytes",
+                 scope.get("method"), scope.get("path"), grens)
+    resp = _foutpagina(scope, "te_groot", 413, mb=grens // (1024 * 1024))
+    await resp(scope, receive, send)
+
+
+class WebBeveiligingMiddleware:
+    """Zie bovenaan. Pure ASGI (geen BaseHTTPMiddleware) zodat streaming-antwoorden
+    (archief.zip, logboek-export) ongemoeid blijven."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+
+        gestart = False
+
+        async def send_met_headers(bericht):
+            nonlocal gestart
+            # Enkel de start van het antwoord krijgt headers; bestaande laten we staan.
+            if bericht.get("type") == "http.response.start":
+                gestart = True
+                headers = list(bericht.get("headers", []))
+                aanwezig = {k.lower() for k, _ in headers}
+                headers += [(k, v) for k, v in _headers_nu() if k not in aanwezig]
+                bericht["headers"] = headers
+            await send(bericht)
+
+        if config.WEB_CSRF_CHECK:
+            h = {k.decode("latin-1").lower(): v.decode("latin-1")
+                 for k, v in scope.get("headers", [])}
+            reden = beoordeel(scope.get("method", "GET"), h.get("host"),
+                              h.get("origin"), h.get("referer"))
+            # V5: een request met een API-token (Bearer orl_...) is geen CSRF-risico:
+            # een andere site kan die header niet meesturen zonder het token te kennen.
+            # Zo werken ook browser-extensies (Origin chrome-extension://...). Een vals
+            # token weigert de AuthMiddleware daarna met 401.
+            if reden and h.get("authorization", "").strip()[:11].lower() == "bearer orl_":
+                reden = None
+            if reden:
+                _log.warning("cross-site %s %s geweigerd: %s",
+                             scope.get("method"), scope.get("path"), reden)
+                await run_in_threadpool(_log_geweigerd, scope, reden)
+                resp = _foutpagina(scope, "crosssite", 403)
+                await resp(scope, receive, send_met_headers)
+                return
+
+        # Backlog M8: te grote request-body weigeren. Eerst op de Content-Length (dan
+        # leest niemand iets), daarna tellend tijdens het lezen (chunked uploads zonder
+        # Content-Length, of een Content-Length die liegt).
+        grens = config.WEB_MAX_BODY_BYTES
+        lengte = dict(scope.get("headers", [])).get(b"content-length", b"")
+        if grens > 0 and lengte.isdigit() and int(lengte) > grens:
+            await _te_groot(scope, receive, send_met_headers, grens)
+            return
+        if grens > 0:
+            gelezen = 0
+            echte_receive = receive
+
+            async def receive():
+                nonlocal gelezen
+                bericht = await echte_receive()
+                if bericht.get("type") == "http.request":
+                    gelezen += len(bericht.get("body", b""))
+                    if gelezen > grens:
+                        raise _TeGroot()
+                return bericht
+
+        # Backlog M5: een onverwachte fout gaf Starlette's eigen 500 (buiten deze laag,
+        # dus ZONDER de beveiligingsheaders). Nu maken we hier zelf een sobere 500 met
+        # headers en zonder traceback, en loggen we de fout (met traceback) in de
+        # containerlog. Was het antwoord al begonnen, dan kan dat niet meer: dan laten
+        # we de fout gewoon door.
+        try:
+            await self.app(scope, receive, send_met_headers)
+        except _TeGroot:
+            if gestart:
+                raise
+            await _te_groot(scope, receive, send_met_headers, grens)
+        except Exception:
+            if gestart:
+                raise
+            _log.exception("onverwachte fout op %s %s", scope.get("method"), scope.get("path"))
+            resp = _foutpagina(scope, "intern", 500)
+            await resp(scope, receive, send_met_headers)
+
+
+def bijlage(naam) -> dict[str, str]:
+    """Content-Disposition-header voor een download (backlog M4).
+    WAT:   'filename' = enkel ASCII (letters, cijfers, . _ -), en enkel als de naam
+           meer bevat ook 'filename*' (RFC 6266/5987) met de UTF-8-naam, ge-escaped.
+           Aanhalingstekens, regeleindes, / en de backslash vallen altijd weg.
+    WAAROM: de namen komen uit de opdrachtnaam. Een naam als 'Łódź' of 'Klant 株式会社'
+           gaf een 500: HTTP-headers zijn latin-1 en de 'veilige' naam hield elke
+           Unicode-letter over (str.isalnum). Een aanhalingsteken of regeleinde mocht
+           de header ook nooit kunnen splitsen."""
+    origineel = re.sub(r"[^\w.\-]+", "-", str(naam or ""), flags=re.UNICODE).strip("-.")[:150]
+    ascii_ = unicodedata.normalize("NFKD", origineel).encode("ascii", "ignore").decode()
+    ascii_ = re.sub(r"[^A-Za-z0-9._-]+", "-", ascii_)
+    # Weggevallen tekens laten geen '--' of '-.csv' achter.
+    ascii_ = re.sub(r"-*\.-*", ".", re.sub(r"-{2,}", "-", ascii_)).strip("-.")[:150] or "download"
+    waarde = f'attachment; filename="{ascii_}"'
+    if origineel and origineel != ascii_:
+        waarde += f"; filename*=UTF-8''{quote(origineel, safe='')}"
+    return {"Content-Disposition": waarde}

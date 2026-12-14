@@ -1,0 +1,108 @@
+<!doctype html>
+<!--
+  web/templates/infra_run.html  -  Rapport van één infra-run (alle infra-modules)
+  WAT:   oordeel A-F, telling per ernst, bevindingen op prioriteit met fixadvies,
+         gekende CVE's, de waarnemingstabel van de module en notities.
+  REDACTIE: enkel namen, instellingen en type + pad; nooit inhoud, tokens of hashes.
+-->
+<html lang="{{ ui_taal() }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ m.naam if m else run.module }} #{{ run.id }} · orchestrator</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
+    main { max-width: 1000px; margin: 0 auto; padding: 16px; }
+    a { color: #9ecbff; }
+    .muted { color: #9aa4b2; font-size: 13px; }
+    .ok { color: #3fb950; } .bad { color: #ff7b72; } .warn { color: #e3b341; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 6px 0 14px; }
+    th, td { text-align: left; padding: 6px; border-bottom: 1px solid #2a2f3a; vertical-align: top; }
+    code { background: #161a22; padding: 1px 4px; border-radius: 4px; }
+    .e { font-weight: 700; padding: 1px 6px; border-radius: 4px; font-size: 12px; text-transform: uppercase; }
+    .e-kritiek { background: #5c0f0f; color: #ffb4b4; } .e-hoog { background: #3a1414; color: #ff7b72; }
+    .e-middel { background: #3a2e10; color: #e3b341; } .e-laag { background: #10263a; color: #9ecbff; }
+    .e-info { background: #1d2027; color: #9aa4b2; }
+    .cijfer { font-weight: 800; font-size: 28px; padding: 0 10px; border-radius: 6px; }
+    .c-A, .c-B { background: #12361f; color: #3fb950; } .c-C { background: #3a2e10; color: #e3b341; }
+    .c-D, .c-F { background: #3a1414; color: #ff7b72; }
+  </style>
+</head>
+<body>
+<main>
+  {% include "_gebruiker.html" %}
+  <p><a href="/infra/{{ run.module }}">← {{ m.naam if m else run.module }}</a></p>
+  <h1>{{ m.naam if m else run.module }} #{{ run.id }} · {{ run.doel_naam }}</h1>
+  <p class="muted">{{ _th('inf.run_meta', profiel=run.profiel|_w) }}{% if run.meetpunt %} · {{ _th('inf.extern_meetpunt', naam=run.meetpunt) }}{% endif %}
+    · {{ _t('wpr.gestart_door', wie=run.gestart_door) }} · {{ run.aangemaakt_op|bt }}{% if run.klaar_op %} → {{ run.klaar_op|bt }}{% endif %} · {{ _t('inf.n_verbindingen', n=run.verbindingen) }}</p>
+
+  {% if run.status in ('wachtrij', 'bezig') %}
+    <p class="warn" id="bezig">{{ _t('inf.loopt', status=run.status|_w) }}</p>
+    <form method="post" action="/infra/stop"><button>{{ _t('wpr.stoppen') }}</button></form>
+  {% elif run.status != 'klaar' %}
+    <p class="bad" id="status">{{ _t('alg.status') }}: {{ run.status|_w }}{% if run.fout %} · {{ run.fout|_w }}{% endif %}</p>
+  {% endif %}
+
+  {% if run.oordeel %}
+  <p id="oordeel"><span class="cijfer c-{{ run.oordeel.cijfer }}">{{ run.oordeel.cijfer }}</span>
+    {% if run.oordeel.in_orde %}<b class="ok">{{ _t('inf.in_orde') }}</b>{% else %}<b class="bad">{{ _t('inf.niet_in_orde') }}</b>{% endif %}
+    <br><span class="muted">{{ run.oordeel.uitleg|_w }}</span></p>
+  {% endif %}
+
+  <p>{% for e in ernsten %}<span class="e e-{{ e }}">{{ e|_w }} {{ run.telling[e] }}</span> {% endfor %}
+    {% if per_cat %}<span class="muted"> · {% for c, n in per_cat|dictsort %}{{ c }} {{ n }}{% if not loop.last %}, {% endif %}{% endfor %}</span>{% endif %}
+    · <a href="/infra/runs/{{ run.id }}.md">{{ _t('wpr.download') }}</a></p>
+
+  <h2>{{ _t('wpr.bev_prio') }}</h2>
+  {% if run.bevindingen %}
+  <table id="bevindingen">
+    <tr><th>#</th><th>{{ _t('alg.ernst') }}</th><th>{{ _t('alg.bevinding') }}</th><th>{{ _t('wpr.fixadvies') }}</th></tr>
+    {% for b in run.bevindingen %}
+    <tr>
+      <td>{{ b.prioriteit }}</td>
+      <td><span class="e e-{{ b.ernst }}">{{ b.ernst|_w }}</span><br><span class="muted">{{ b.categorie }}</span></td>
+      <td><b>{{ b.titel|_w }}</b><br>{% if b.host %}<code>{{ b.host }}</code>{% endif %}{% if b.detail %} <span class="muted">· {{ b.detail }}</span>{% endif %}</td>
+      <td>{{ b.advies|_w }}{% if b.ref %}<br><span class="muted">{{ b.ref }}</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">{{ _t('wpr.geen_bev') }}</p>{% endif %}
+
+  <h2>{{ _t('wpr.cve_kop') }}</h2>
+  {% if run.cves %}
+  <table id="cves">
+    <tr><th>Software</th><th>{{ _t('wpr.bron') }}</th><th>CVE's</th></tr>
+    {% for s in run.cves %}
+    <tr><td>{{ s.product }} {{ s.versie }}<br><span class="muted"><code>{{ s.cpe }}</code></span></td>
+      <td class="muted">{{ s.bron }}</td>
+      <td>{% if s.samenvatting %}{% set m = s.samenvatting %}
+        {{ _t('wpr.n_cve', n=m.aantal) }}{% if m.kev %} · <span class="bad">{{ _t('wpr.kev', n=m.kev) }}</span>{% endif %}
+        {% if m.max_cvss is not none %} · {{ _t('wpr.max_cvss', n=m.max_cvss) }}{% endif %}
+        {% for c in m.top %}<br><code>{{ c.id }}</code> <span class="muted">CVSS {{ c.cvss if c.cvss is not none else '?' }}{% if c.epss is not none %} · EPSS {{ '%.1f'|format(c.epss * 100) }}%{% endif %}</span>{% endfor %}
+        <br><span class="muted">{{ _t('wpr.aanwijzing') }}</span>
+      {% else %}<span class="muted">{{ _t('wpr.nog_niet', status=s.cve_status) }}</span>{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">{{ _t('inf.geen_versie') }}</p>{% endif %}
+
+  {% set tabel = (run.waarnemingen or {}).get('tabel') %}
+  {% if tabel %}
+  <h2>{{ tabel.titel }}</h2>
+  <table id="waarnemingen"><tr>{% for k in tabel.kop %}<th>{{ k }}</th>{% endfor %}</tr>
+    {% for rij in tabel.rijen %}<tr>{% for c in rij %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}
+  </table>
+  {% endif %}
+
+  {% if run.notities %}
+  <h2>{{ _t('wpr.notities') }}</h2>
+  <ul>{% for n in run.notities %}<li class="muted">{{ n }}</li>{% endfor %}</ul>
+  {% endif %}
+
+  {% if koffie_url is defined and koffie_url() %}
+  <p style="margin-top:20px;font-size:13px"><a href="{{ koffie_url() }}" target="_blank" rel="noopener noreferrer">{{ _t('over.koffie_knop') }}</a>
+    <span class="muted">({{ _t('wp.vrijblijvend') }})</span></p>
+  {% endif %}
+</main>
+</body>
+</html>

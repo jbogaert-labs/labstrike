@@ -1,0 +1,73 @@
+<!doctype html>
+<!-- web/templates/run.html  -  Ruwe output van één aanval-run bekijken. -->
+<html lang="{{ ui_taal() }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Run #{{ run.id }} · orchestrator</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
+    main { max-width: 1000px; margin: 0 auto; padding: 16px; }
+    a { color: #9ecbff; }
+    pre { background: #0b0d11; border: 1px solid #2a2f3a; border-radius: 8px; padding: 12px; overflow: auto; font-size: 12px; }
+    .muted { color: #9aa4b2; font-size: 13px; }
+    code { background: #262b35; padding: 1px 6px; border-radius: 5px; }
+  </style>
+</head>
+<body>
+  <main>
+    {% include "_gebruiker.html" %}
+    <p><a href="/">{{ _t('alg.terug_dashboard') }}</a> · <a href="/logboek?run_id={{ run.id }}">{{ _t('run.logboek') }}</a>
+      {% if vorige_run %} · <a href="/vergelijk?a={{ vorige_run }}&amp;b={{ run.id }}">{{ _t('run.vergelijk_vorige', n=vorige_run) }}</a>{% endif %}
+      · <a href="/targets/{{ run.target_id }}/vergelijk">{{ _t('run.doel_over_tijd') }}</a></p>
+    <h1>Run #{{ run.id }} — {{ run.exploit_naam }}</h1>
+    <p class="muted">
+      {{ _t('alg.doel') }}: <b>{{ run.ip }}</b>{% if run.hostname %} ({{ run.hostname }}){% endif %} ·
+      {{ _t('alg.status')|lower }}: <b>{{ run.status|_w }}</b> · {{ _t('alg.oordeel')|lower }}: {% if run.status == 'geslaagd' %}{{ run.ai_oordeel|_w }}{% else %}{{ _t('run.oordeel_nvt') }}{% endif %}
+      {% if run.score is not none %} · {{ _t('alg.score')|lower }}: <b>{{ run.score }}</b>{% endif %}
+      {% if run.is_hertest %} · <b>{{ _t('run.hertest_run') }}</b>{% endif %}
+    </p>
+    {# Watchdog: waarom deze run afgebroken werd (geen voortgang), voluit. #}
+    {% if run.status == 'afgebroken' %}
+    <p style="color:#ff7b72"><b>⏹ {{ _t('run.afgebroken') }}:</b> {{ run.afbreek_reden or _t('run.geen_reden') }}</p>
+    {% elif run.status == 'bezig' and run.voortgang_fase %}
+    <p class="muted">{{ _t('run.laatste_stap') }}: {{ run.voortgang_fase }}{% if run.laatste_voortgang %} ({{ run.laatste_voortgang | bt('%d-%m %H:%M:%S') }}){% endif %}</p>
+    {% endif %}
+    <p class="muted">{{ _t('run.commando') }}: <code>{{ run.command }}</code></p>
+
+    {% if run_findings %}
+    <h2 style="font-size:15px">{{ _t('run.bevindingen') }}</h2>
+    <table style="width:100%;border-collapse:collapse;font-size:13px">
+      <tr><th style="text-align:left">{{ _t('alg.ernst') }}</th><th style="text-align:left">{{ _t('alg.bevinding') }}</th>
+          <th style="text-align:left">{{ _t('alg.status') }}</th><th style="text-align:left">{{ _t('alg.ai_oordeel') }}</th></tr>
+      {% for f in run_findings %}
+      <tr>
+        <td>{{ f.severity|_w }}</td>
+        <td>{{ f.title }} <span class="muted">· {{ f.port }}/{{ f.proto }}</span></td>
+        <td>{{ f.status|_w }}</td>
+        <td>{{ f.ai_oordeel|_w }}{% if f.ai_score is not none %} ({{ f.ai_score }}){% endif %}</td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% endif %}
+
+    {# Verschil t.o.v. vóór deze run. Geen rij = niets veranderd (en dus geen melding). #}
+    <h2 style="font-size:15px">{{ _t('run.verschil') }}</h2>
+    {% if run_diff %}
+    <p class="muted">{{ _t('run.diff_telling', nieuw=run_diff.n_nieuw, erger=run_diff.n_erger, weg=run_diff.n_weg) }}
+      · {{ _t('run.melding') }}: {% if run_diff.gemeld %}{{ _t('run.verstuurd') }}{% else %}{{ _t('run.niet_verstuurd') }} ({{ run_diff.melding_info or "?" }}){% endif %}</p>
+    <ul style="font-size:13px">
+      {% for i in run_diff.details.nieuw %}<li>+ {{ _t('run.nieuw') }} [{{ i.severity }}] {{ i.title }}{% if i.port %} · {{ i.port }}/{{ i.proto }}{% endif %}{% if i.teruggekeerd %} ({{ _t('run.teruggekeerd') }}){% endif %}</li>{% endfor %}
+      {% for i in run_diff.details.erger %}<li>↑ {{ _t('run.erger') }} [{{ i.was }} → {{ i.severity }}] {{ i.title }}{% if i.port %} · {{ i.port }}/{{ i.proto }}{% endif %}</li>{% endfor %}
+      {% for i in run_diff.details.weg %}<li>− {{ _t('run.weg') }} [{{ i.severity }}] {{ i.title }}{% if i.port %} · {{ i.port }}/{{ i.proto }}{% endif %}</li>{% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">{{ _t('run.geen_verschil') }}</p>
+    {% endif %}
+
+    <h2 style="font-size:15px">{{ _t('run.ruwe_output') }}</h2>
+    <pre>{{ output }}</pre>
+  </main>
+</body>
+</html>

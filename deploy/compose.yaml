@@ -1,0 +1,161 @@
+# =============================================================================
+# deploy/compose.yaml  -  Standaardinstallatie via de 1-regel-installatie
+# =============================================================================
+# WAT:   Dit bestand haalt docs/install.sh (Linux) en docs/install.ps1 (Windows) op naar
+#        de installatiemap, naast een .env met willekeurige geheimen. Drie diensten uit
+#        vastgezette GHCR-images, zonder bouwstap:
+#          - db          : PostgreSQL 16 met het schema ingebakken (Dockerfile.db),
+#                          zonder netwerk; enkel een unix-socket in een volume;
+#          - migrate     : eenmalig per start; laadt schema + seeds idempotent;
+#          - orchestrator: web-UI + API.
+#        Gebaseerd op deploy/plugin/compose.yml (zelfde images en veilige stand), met
+#        twee verschillen: de geheimen komen uit de .env (via compose-secrets, als
+#        bestand in /run/secrets, niet als omgevingsvariabele) en de poort wordt
+#        gepubliceerd via een bridge-netwerk (werkt ook op Docker Desktop/Windows,
+#        waar host-netwerk niet bestaat).
+# WAAROM HIER EN NIET IN DE REPO-ROOT: 'docker compose' in de root kiest compose.yaml
+#        boven docker-compose.yml. De bestaande stack (git-checkout + auto-deploy.sh +
+#        self-update.sh) draait daar zonder -f en zou dan stil op dit bestand overgaan.
+# VEILIG (standaard, bewust niet via .env te wijzigen):
+#        - geen docker-socket, geen attacker-container: enkel read-only modules;
+#        - scheduler, destructief en ClusterForge-koppeling uit;
+#        - scope leeg = geen enkel doel aanvaard tot de gebruiker zelf subnetten invult;
+#        - login verplicht (AUTH_ENABLED=auto), geen standaardaccount;
+#        - geen geheimen, IP's of hostnamen als standaardwaarde.
+# UPDATEN: hetzelfde installcommando opnieuw draaien haalt de nieuwste versie van dit
+#        bestand (nieuwe image-pin) en doet pull + up; de .env blijft staan.
+# VERSIE: de image-tags hieronder zijn gelijk aan VERSION (test_installatie_1regel en
+#        release.yml bewaken dat).
+# =============================================================================
+
+name: pentest
+
+services:
+
+  db:
+    image: ghcr.io/jbogaert-labs/pentest-db:0.9.0
+    restart: unless-stopped
+    # Geen netwerk en geen TCP-poort: enkel containers die het socket-volume mounten
+    # kunnen de DB bereiken. Daarom is 'trust' op de socket veilig en is er geen
+    # DB-wachtwoord nodig.
+    network_mode: none
+    command: ["postgres", "-c", "listen_addresses="]
+    environment:
+      POSTGRES_DB: orchestrator
+      POSTGRES_USER: orchestrator
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - pgsock:/var/run/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -h /var/run/postgresql -U orchestrator -d orchestrator"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  migrate:
+    image: ghcr.io/jbogaert-labs/pentest-db:0.9.0
+    # Eenmalig: schema + seeds opnieuw laden (idempotent), zodat een nieuwere image na
+    # een update ook het schema bijwerkt. De orchestrator wacht tot dit gelukt is.
+    restart: "no"
+    network_mode: none
+    command: ["/pentest-db/migreer.sh"]
+    environment:
+      POSTGRES_DB: orchestrator
+      POSTGRES_USER: orchestrator
+    volumes:
+      - pgsock:/var/run/postgresql
+    depends_on:
+      db:
+        condition: service_healthy
+
+  orchestrator:
+    image: ghcr.io/jbogaert-labs/pentest-orchestrator:0.9.0
+    restart: unless-stopped
+    command: ["sh", "-c", "exec uvicorn backend.main:app --host 0.0.0.0 --port 8000"]
+    # Gepubliceerde poort: BIND_ADDRESS=127.0.0.1 in .env houdt de UI lokaal (bv. achter
+    # een eigen reverse proxy). Standaard 8090, gelijk aan .env.example (WEB_PORT) van de
+    # git-stack; enkel de Lokale-AI-plugin wijkt uit naar 8091 (draait naast die stack).
+    ports:
+      - "${BIND_ADDRESS:-0.0.0.0}:${PORT:-8090}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    # Minimale rechten: geen capabilities, geen privilege-escalatie, geen docker-socket.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Geheimen uit de .env (SESSION_SECRET, GEHEIM_SLEUTEL) als bestand in /run/secrets.
+    # WAAROM bestand: de app leest beide sleutels enkel uit een bestand, en zo staan ze
+    # niet in 'docker inspect' of in de omgeving van elk proces.
+    secrets:
+      - session_secret
+      - geheim_sleutel
+    environment:
+      PORT: "8000"
+      APP_TAAL: ${APP_TAAL:-en}
+      ORCHESTRATOR_UI_URL: ${ORCHESTRATOR_UI_URL:-}
+      WEB_TOEGELATEN_ORIGINS: ${WEB_TOEGELATEN_ORIGINS:-}
+      # --- Sleutels (zie secrets hieronder) ---
+      AUTH_SESSION_SECRET_FILE: /run/secrets/session_secret
+      GEHEIM_SLEUTEL_FILE: /run/secrets/geheim_sleutel
+      # --- Database (unix-socket, geen wachtwoord; zie dienst db) ---
+      DB_HOST: /var/run/postgresql
+      POSTGRES_DB: orchestrator
+      POSTGRES_USER: orchestrator
+      POSTGRES_PASSWORD: ""
+      # --- Scope: leeg = niets in scope (fail-closed). Komma-gescheiden CIDR's. ---
+      SCOPE_ALLOWED_SUBNETS: ${SCOPE_ALLOWED_SUBNETS:-}
+      SCOPE_NEVER_TOUCH: ${SCOPE_NEVER_TOUCH:-}
+      WEBPENTEST_ALLOWLIST: ${WEBPENTEST_ALLOWLIST:-}
+      WEBPENTEST_LAN_VIPS: ${WEBPENTEST_LAN_VIPS:-}
+      DBPENTEST_ALLOWLIST: ${DBPENTEST_ALLOWLIST:-}
+      # --- Lichte (read-only) scans: standaard uit tot de gebruiker ze aanzet ---
+      LICHTE_SCANS_ENABLED: ${LICHTE_SCANS_ENABLED:-false}
+      # --- AI (Ollama, optioneel). Standaard uit: in een container wijst 127.0.0.1
+      #     niet naar de host. Zet AI_ENABLED=true en OLLAMA_URL naar je Ollama-server
+      #     (op Docker Desktop: http://host.docker.internal:11434). ---
+      AI_ENABLED: ${AI_ENABLED:-false}
+      OLLAMA_URL: ${OLLAMA_URL:-}
+      AI_MODEL_TRIAGE: ${AI_MODEL_TRIAGE:-qwen3.5:9b}
+      AI_MODEL_ANALYSE: ${AI_MODEL_ANALYSE:-qwen3.5:9b}
+      # --- Meldingen (ntfy, optioneel) ---
+      NTFY_URL: ${NTFY_URL:-}
+      NTFY_TOPIC: ${NTFY_TOPIC:-pentest}
+      NTFY_TOKEN: ${NTFY_TOKEN:-}
+      # --- Login: verplicht; lokale accounts met MFA. Geen proxy-headers vertrouwd. ---
+      AUTH_ENABLED: auto
+      AUTH_PROXY_IPS: ""
+      # --- Vaste veiligheidsstand (niet via .env te wijzigen) ---
+      SCHEDULER_ENABLED: "false"
+      SCHEDULER_INCLUDE_DESTRUCTIVE: "false"
+      SCHEDULER_DESTRUCTIVE_SUBNETS: ""
+      CLUSTERFORGE_ENABLED: "false"
+      ONLY_PRIVATE_RANGES: "true"
+      # Updates lopen via het installcommando (nieuwe image-pin), niet via de app: er is
+      # geen ./update-map gemount, dus de updateknop in de app blijft dicht.
+      UPDATE_BEHEER: zelf
+      RESULTS_DIR: /app/results
+    volumes:
+      - pgsock:/var/run/postgresql
+      - results:/app/results
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)\""]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+# Geheimen uit de .env die install.sh/install.ps1 met willekeurige waarden aanmaakt.
+# Beide zijn verplicht: een lege GEHEIM_SLEUTEL laat de geheimkluis bewust falen
+# (fail-closed) in plaats van stil een nieuwe sleutel te maken. Formaat: SESSION_SECRET
+# min. 32 tekens, GEHEIM_SLEUTEL 64 hex-tekens (32 bytes).
+secrets:
+  session_secret:
+    environment: SESSION_SECRET
+  geheim_sleutel:
+    environment: GEHEIM_SLEUTEL
+
+volumes:
+  pgdata:
+  pgsock:
+  results:

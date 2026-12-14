@@ -1,0 +1,20 @@
+# =============================================================================
+# deploy/orchestrator-selfupdate.service  -  Eén zelfupdate (oneshot)
+# =============================================================================
+# WAT:   Draait deploy/self-update.sh: back-up (DB + config) -> update naar de gevraagde
+#        release -> healthcheck -> automatische rollback bij een fout. Gestart door
+#        orchestrator-selfupdate.path. Volgen: journalctl -u orchestrator-selfupdate -f
+#        of tail -f /var/log/orchestrator-selfupdate.log; de app toont de status ook.
+# =============================================================================
+[Unit]
+Description=Orchestrator zelfupdate (back-up, update, healthcheck, rollback)
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=STACK_DIR=/root/orchestrator-stack
+ExecStart=/root/orchestrator-stack/deploy/self-update.sh
+# 1 = geweigerd of teruggezet (staat in de status), 2 = handmatig ingrijpen.
+SuccessExitStatus=0 1
+TimeoutStartSec=45min

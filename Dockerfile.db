@@ -1,0 +1,26 @@
+# =============================================================================
+# Dockerfile.db  -  PostgreSQL met het orchestrator-schema ingebakken (plugin-image)
+# =============================================================================
+# WAT:   postgres:16 + db/schema.sql en de generieke seeds (exploit-catalogus, web,
+#        hardening) onder /pentest-db, plus migreer.sh dat ze idempotent laadt.
+#        - Eerste start van een leeg volume: initdb draait migreer.sh (initdb.d).
+#        - Elke start: de 'migrate'-dienst in deploy/plugin/compose.yml draait hetzelfde
+#          script opnieuw, zodat een nieuwere image ook het schema bijwerkt.
+# WAAROM: Jonas 13-12 (Lokale-AI-plugin): Lokale AI kopieert ENKEL compose.yml naar de
+#        host, geen db/-map. Het schema moet dus in een image zitten.
+# VEILIG: geen geheimen, geen eigen IP's; seed_demo.sql (demo-netwerk) zit er NIET in.
+#        Alle bestanden zijn read-only voor de postgres-gebruiker.
+# =============================================================================
+FROM postgres:16
+
+# Schema + generieke seeds. Allemaal idempotent (IF NOT EXISTS / ON CONFLICT DO NOTHING),
+# daarom mag migreer.sh bij elke start opnieuw draaien.
+COPY db/schema.sql db/seed.sql db/seed_web.sql db/seed_hardening.sql /pentest-db/
+COPY deploy/plugin/migreer.sh /pentest-db/migreer.sh
+RUN chmod 0644 /pentest-db/*.sql && chmod 0755 /pentest-db/migreer.sh \
+ && ln -s /pentest-db/migreer.sh /docker-entrypoint-initdb.d/10_pentest.sh
+
+ARG APP_VERSIE=
+LABEL org.opencontainers.image.title="pentest-db" \
+      org.opencontainers.image.description="PostgreSQL 16 with the pentest-orchestrator schema" \
+      org.opencontainers.image.licenses="AGPL-3.0-only"

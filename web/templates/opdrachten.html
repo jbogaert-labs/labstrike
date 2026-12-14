@@ -1,0 +1,248 @@
+<!doctype html>
+<!--
+  web/templates/opdrachten.html  -  Opdrachten (engagements)
+  WAT:   Overzicht van alle opdrachten, welke actief is, formulier om er een aan te
+         maken/te wijzigen, toestemmingsdocument uploaden, doelen koppelen en de
+         audit-trail.
+  WAAROM: de scope-poort gebruikt de scope van de ACTIEVE opdracht. Deze pagina is
+         de enige plek waar je die opdracht kiest. Ze verruimt nooit iets: de
+         globale scope en alle bestaande remmen blijven gelden.
+-->
+<html lang="{{ ui_taal() }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ _t('opdr.kop') }} · orchestrator</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
+    main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+    a { color: #9ecbff; text-decoration: none; } a:hover { text-decoration: underline; }
+    section { background: #171a21; border: 1px solid #2a2f3a; border-radius: 8px; padding: 14px 16px; margin: 14px 0; }
+    h1 { font-size: 20px; margin: 6px 0; }
+    h2 { font-size: 15px; margin: 0 0 10px; color: #9ecbff; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #262b35; vertical-align: top; }
+    th { color: #9aa4b2; font-weight: 600; }
+    input, select, textarea, button { font: inherit; padding: 6px 8px; background: #0f1115; color: #e6e6e6; border: 1px solid #2a2f3a; border-radius: 6px; }
+    textarea { width: 100%; box-sizing: border-box; min-height: 54px; }
+    button { background: #1f6feb; border-color: #1f6feb; cursor: pointer; }
+    button.secondary { background: #0f1115; border-color: #2a2f3a; }
+    button.rood { background: #8b1d1d; border-color: #b33; }
+    code { background: #262b35; padding: 1px 6px; border-radius: 5px; font-size: 12px; }
+    .banner { padding: 10px 12px; border-radius: 6px; font-size: 14px; border: 1px solid; margin: 10px 0; }
+    .b-ok { background:#163016; color:#9ae6a0; border-color:#2f6a33; }
+    .b-fout { background:#3a1d1d; color:#ff9a9a; border-color:#803030; }
+    .b-info { background:#20304a; color:#9ac4ff; border-color:#30567f; }
+    .muted { color: #9aa4b2; font-size: 12px; }
+    .pill { padding: 1px 7px; border-radius: 10px; font-size: 12px; background: #262b35; }
+    .pill.aan { background:#163016; color:#9ae6a0; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+    .grid label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #9aa4b2; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    form.inline { display: inline; }
+  </style>
+</head>
+<body>
+<main>
+{# Integratie login: wie is ingelogd / alleen-lezen / login uit (zie _gebruiker.html). #}
+{% include "_gebruiker.html" %}
+  <div class="row"><a href="/">{{ _t('alg.terug_dashboard') }}</a></div>
+  <h1>{{ _t('opdr.kop') }}</h1>
+  <p class="muted">{{ _th('opdr.uitleg', scope=globale_scope) }}</p>
+
+  {% if melding %}<div class="banner b-ok">{{ melding }}</div>{% endif %}
+  {% if fout %}<div class="banner b-fout">{{ _t('opdr.fout', fout=fout) }}</div>{% endif %}
+
+  {% if actief %}
+    <div class="banner b-info">{{ _t('opdr.actief') }}: <b>{{ actief.naam }}</b>{% if actief.klant %} ({{ actief.klant }}){% endif %}
+      · scope {{ actief.scope_subnets | join(', ') }} · max {{ actief.max_destructiveness }}
+      · {{ _t('opdr.autonoom') }} {{ _t('alg.ja') if actief.autonoom_toegestaan else _t('alg.nee') }}
+      {% if actief.venster_eind %} · {{ _t('opdr.tot') }} {{ actief.venster_eind | be }}{% endif %}</div>
+    {# Backlog F8: "draait er nu iets?" Enkel tijd, dagvenster en toestemming van de
+       opdracht; per doel gelden daarna nog scope, doeltype, toestemming en snapshot. #}
+    {% if nu_open.open %}
+      <div class="banner b-ok" id="nu-open">{{ _th('opdr.nu_open') }}</div>
+    {% else %}
+      <div class="banner b-fout" id="nu-open">{{ _th('opdr.nu_dicht', reden=nu_open.reden) }}
+        {% if nu_open.opent_om %}{{ _th('opdr.opent_om', tijd=nu_open.opent_om|be) }}
+        {% else %}{{ _t('opdr.niet_meer_open') }}{% endif %}</div>
+    {% endif %}
+  {% else %}
+    <div class="banner b-fout">{{ _th('opdr.geen_actief') }}</div>
+  {% endif %}
+
+  <section>
+    <h2>{{ _t('opdr.alle') }}</h2>
+    <table>
+      <tr><th>{{ _t('opdr.th_naam') }}</th><th>{{ _t('opdr.th_scope') }}</th><th>{{ _t('opdr.th_regels') }}</th><th>{{ _t('opdr.th_venster') }}</th><th>{{ _t('opdr.th_contact') }}</th><th>{{ _t('opdr.th_toestemming') }}</th><th>{{ _t('opdr.th_doelen') }}</th><th></th></tr>
+      {% for e in opdrachten %}
+      <tr>
+        <td><b>{{ e.naam }}</b>{% if e.klant %}<br><span class="muted">{{ e.klant }}</span>{% endif %}
+            {% if e.actief %}<br><span class="pill aan">{{ _t('opdr.actief_klein') }}</span>{% endif %}</td>
+        <td>{{ e.scope_subnets | join(', ') or '—' }}
+            {% if e.scope_uitsluiten %}<br><span class="muted">{{ _t('opdr.uitgesloten') }}: {{ e.scope_uitsluiten | join(', ') }}</span>{% endif %}</td>
+        <td>max <code>{{ e.max_destructiveness }}</code><br>
+            <span class="muted">{{ _t('opdr.autonoom') }} {{ _t('alg.ja') if e.autonoom_toegestaan else _t('alg.nee') }}</span></td>
+        <td>{{ e.venster_start | be }} → {{ e.venster_eind | be }}
+            {% if e.dag_start %}<br><span class="muted">{{ _t('opdr.dagelijks') }} {{ e.dag_start.strftime('%H:%M') }}-{{ e.dag_eind.strftime('%H:%M') }}</span>{% endif %}</td>
+        <td>{{ e.contact_naam or '—' }}{% if e.contact_email %}<br><span class="muted">{{ e.contact_email }}</span>{% endif %}
+            {% if e.contact_telefoon %}<br><span class="muted">{{ e.contact_telefoon }}</span>{% endif %}</td>
+        <td>{% if e.toestemming_sha256 %}<a href="/opdrachten/{{ e.id }}/toestemming">{{ e.toestemming_naam }}</a>
+              <br><span class="muted">sha256 {{ e.toestemming_sha256[:12] }}… · {{ e.toestemming_geupload_op | be }}</span>
+            {% elif e.eigen_omgeving and e.toestemming_notitie %}<span class="muted">{{ _t('opdr.eigen_omg_kort') }}: {{ e.toestemming_notitie }}</span>
+            {% else %}<span style="color:#ff9a9a">{{ _t('opdr.ontbreekt') }}</span>{% endif %}</td>
+        <td>{{ e.n_doelen }}<br><span class="muted">{{ _t('opdr.n_bev', n=e.n_findings) }}</span></td>
+        <td>
+          {% if e.actief %}
+            <form class="inline" method="post" action="/opdrachten/{{ e.id }}/stop"><button class="rood">{{ _t('opdr.stop') }}</button></form>
+          {% else %}
+            <a href="/opdrachten?bewerk={{ e.id }}">{{ _t('opdr.wijzigen') }}</a><br>
+            {% if activeerbaar[e.id] %}<span class="muted">{{ _t('opdr.niet_activeerbaar') }}: {{ activeerbaar[e.id] }}</span>
+            {% else %}<form class="inline" method="post" action="/opdrachten/{{ e.id }}/activeer"><button>{{ _t('opdr.activeer') }}</button></form>{% endif %}
+          {% endif %}
+          {# Integratie: rapport (PR rapport) en actielogboek (PR logboek) per opdracht,
+             zodat alles van één klantopdracht vanaf één plek bereikbaar is. #}
+          <br><span class="muted">{{ _t('opdr.rapport') }}:</span>
+          <a href="/opdrachten/{{ e.id }}/rapport?taal=nl" target="_blank">NL</a> ·
+          <a href="/opdrachten/{{ e.id }}/rapport?taal=en" target="_blank">EN</a> ·
+          <a href="/opdrachten/{{ e.id }}/rapport?taal=nl&amp;formaat=pdf">PDF NL</a> ·
+          <a href="/opdrachten/{{ e.id }}/rapport?taal=en&amp;formaat=pdf">PDF EN</a>
+          <br><a href="/logboek?opdracht={{ e.id }}">{{ _t('opdr.actielog') }}</a> ·
+          {# Volledig dossier (zip + SHA-256-manifest); het downloaden wordt gelogd. #}
+          <a href="/opdrachten/{{ e.id }}/archief.zip">{{ _t('opdr.archief') }}</a>
+          {# Backlog B5: bevindingen als CSV/JSON, zelfde redactie als het rapport. #}
+          <br><span class="muted">{{ _t('opdr.bevindingen') }}:</span>
+          <a href="/opdrachten/{{ e.id }}/bevindingen.csv">CSV</a> ·
+          <a href="/opdrachten/{{ e.id }}/bevindingen.json">JSON</a>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" class="muted">{{ _t('opdr.nog_geen') }}</td></tr>
+      {% endfor %}
+    </table>
+  </section>
+
+  {% set b = bewerk %}
+  <section>
+    <h2>{{ _t('opdr.wijzig_kop', naam=b.naam) if b else _t('opdr.nieuw') }}</h2>
+    {% if b and b.actief %}
+      <p class="muted">{{ _t('opdr.actief_niet_wijzigen') }}</p>
+    {% else %}
+    <form method="post" action="/opdrachten">
+      <input type="hidden" name="eid" value="{{ b.id if b else '' }}">
+      <div class="grid">
+        <label>{{ _t('opdr.f_naam') }}<input name="naam" required value="{{ b.naam if b else '' }}"></label>
+        <label>{{ _t('opdr.f_klant') }}<input name="klant" value="{{ b.klant or '' if b else '' }}"></label>
+        <label>{{ _t('opdr.f_scope') }}
+          <textarea name="scope_subnets">{{ b.scope_subnets | join(' ') if b else '' }}</textarea>
+          <span class="muted">{{ _t('opdr.binnen_scope', scope=globale_scope) }}</span></label>
+        <label>{{ _t('opdr.f_uitsluiten') }}
+          <textarea name="scope_uitsluiten">{{ b.scope_uitsluiten | join(' ') if b else '' }}</textarea></label>
+        <label>{{ _t('opdr.f_maxdes') }}
+          <select name="max_destructiveness">
+            {% for d in destructiviteit %}<option value="{{ d }}" {% if (b.max_destructiveness if b else 'read-only') == d %}selected{% endif %}>{{ d }}</option>{% endfor %}
+          </select><span class="muted">{{ _t('opdr.maxdes_uitleg') }}</span></label>
+        <label><span><input type="checkbox" name="autonoom_toegestaan" value="aan" {% if b and b.autonoom_toegestaan %}checked{% endif %}>
+          {{ _t('opdr.f_autonoom') }}</span></label>
+        <label>{{ _t('opdr.f_begin') }}<input type="datetime-local" name="venster_start" value="{{ b.venster_start | invoer if b else '' }}"></label>
+        <label>{{ _t('opdr.f_einde') }}<input type="datetime-local" name="venster_eind" value="{{ b.venster_eind | invoer if b else '' }}"></label>
+        <label>{{ _t('opdr.f_dag_van') }}<input type="time" name="dag_start" value="{{ b.dag_start.strftime('%H:%M') if b and b.dag_start else '' }}"></label>
+        <label>{{ _t('opdr.f_dag_tot') }}<input type="time" name="dag_eind" value="{{ b.dag_eind.strftime('%H:%M') if b and b.dag_eind else '' }}"></label>
+        <label>{{ _t('opdr.f_contact') }}<input name="contact_naam" value="{{ b.contact_naam or '' if b else '' }}"></label>
+        <label>{{ _t('opdr.f_contact_mail') }}<input name="contact_email" value="{{ b.contact_email or '' if b else '' }}"></label>
+        <label>{{ _t('opdr.f_contact_tel') }}<input name="contact_telefoon" value="{{ b.contact_telefoon or '' if b else '' }}"></label>
+        <label><span><input type="checkbox" name="eigen_omgeving" value="aan" {% if b and b.eigen_omgeving %}checked{% endif %}>
+          {{ _t('opdr.f_eigen') }}</span>
+          <input name="toestemming_notitie" placeholder="{{ _t('opdr.ph_eigen') }}" value="{{ b.toestemming_notitie or '' if b else '' }}"></label>
+      </div>
+      <label class="muted" style="display:block;margin-top:10px">{{ _t('opdr.f_regels') }}
+        <textarea name="regels">{{ b.regels or '' if b else '' }}</textarea></label>
+      <div class="row" style="margin-top:10px">
+        <button>{{ _t('opdr.opslaan') }}</button>
+        {% if b %}<a href="/opdrachten">{{ _t('opdr.liever_nieuw') }}</a>{% endif %}
+      </div>
+    </form>
+    {% if b %}
+    <form method="post" action="/opdrachten/{{ b.id }}/toestemming" enctype="multipart/form-data" style="margin-top:14px">
+      <div class="row">
+        <b>{{ _t('opdr.toest_doc') }}</b>
+        <input type="file" name="document" required>
+        <button class="secondary">{{ _t('opdr.uploaden') }}</button>
+        <span class="muted">{{ toegestane_ext }} · max 20 MB · {{ _t('opdr.sha') }}</span>
+      </div>
+    </form>
+    {% endif %}
+    {% endif %}
+    {% if b %}
+    {# Backlog D8: doelen in bulk importeren. Eerst een voorbeeld; opslaan pas na
+       een tweede klik, en dan controleert de server alles opnieuw. #}
+    <form method="post" action="/opdrachten/{{ b.id }}/doelen-import" enctype="multipart/form-data" style="margin-top:14px">
+      <b>{{ _t('opdr.import') }}</b>
+      <div class="row">
+        <input type="file" name="bestand" accept=".csv,text/csv,text/plain">
+        <span class="muted">{{ _t('opdr.of_plak') }} · <code>ip,hostname,rol,vm_id,proxmox_node,vm_type</code></span>
+      </div>
+      <textarea name="tekst" rows="3" spellcheck="false" placeholder="10.0.0.10,web-01,webserver"></textarea>
+      <input type="hidden" name="actie" value="voorbeeld">
+      <div class="row" style="margin-top:8px"><button class="secondary">{{ _t('opdr.voorbeeld') }}</button>
+        <span class="muted">{{ _t('opdr.nog_niets') }}</span></div>
+    </form>
+    {# Rapport in klantstijl (backlog A1): los van de opdrachtregels, dus ook
+       wijzigbaar als de opdracht actief is. Logo enkel PNG/JPEG, max 512 KB. #}
+    <form method="post" action="/opdrachten/{{ b.id }}/huisstijl" enctype="multipart/form-data" style="margin-top:14px">
+      <b>{{ _t('opdr.huisstijl') }}</b>
+      <div class="grid">
+        <label>{{ _t('opdr.f_kleur') }}<input type="color" name="kleur" value="{{ b.rapport_kleur or '#111827' }}"></label>
+        <label>{{ _t('opdr.f_label') }}<input name="label" maxlength="120" placeholder="{{ _t('opdr.ph_label') }}" value="{{ b.rapport_label or '' }}"></label>
+        <label>{{ _t('opdr.f_opsteller') }}<input name="opsteller" maxlength="120" value="{{ b.rapport_opsteller or '' }}"></label>
+        <label>{{ _t('opdr.f_logo') }}<input type="file" name="logo" accept="image/png,image/jpeg">
+          {% if b.rapport_logo %}<span><input type="checkbox" name="logo_weg" value="aan"> {{ _t('opdr.logo_weg') }}</span>{% endif %}</label>
+      </div>
+      <div class="row" style="margin-top:8px"><button class="secondary">{{ _t('opdr.huisstijl_bewaar') }}</button>
+        <span class="muted">{{ _t('opdr.huisstijl_zie') }}</span></div>
+    </form>
+    {% endif %}
+  </section>
+
+  <section>
+    <h2>{{ _t('opdr.doelen_kop') }}</h2>
+    <p class="muted">{{ _t('opdr.doelen_uitleg') }}</p>
+    <table>
+      <tr><th>{{ _t('alg.doel') }}</th><th>{{ _t('opdr.th_inscope') }}</th><th>{{ _t('opdr.th_doeltype') }}</th><th>{{ _t('opdr.th_opdracht') }}</th></tr>
+      {% for t in doelen %}
+      <tr>
+        <td><a href="/targets/{{ t.id }}">{{ t.ip }}</a> <span class="muted">{{ t.hostname or '' }}</span></td>
+        <td>{{ _t('alg.ja') if t.in_scope else _t('alg.nee') }}</td>
+        <td>{{ t.doeltype|_w }}</td>
+        <td>
+          <form class="inline" method="post" action="/opdrachten/doel">
+            <input type="hidden" name="target_id" value="{{ t.id }}">
+            <select name="eid" data-auto-submit>
+              <option value="" {% if not t.engagement_id %}selected{% endif %}>— {{ _t('alg.geen') }} —</option>
+              {% for e in opdrachten %}<option value="{{ e.id }}" {% if t.engagement_id == e.id %}selected{% endif %}>{{ e.naam }}</option>{% endfor %}
+            </select>
+            <noscript><button class="secondary">{{ _t('opdr.koppel') }}</button></noscript>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </table>
+  </section>
+
+  <section>
+    <h2>{{ _t('opdr.log_kop') }}</h2>
+    <table>
+      <tr><th>{{ _t('opdr.th_tijd') }}</th><th>{{ _t('opdr.th_opdracht') }}</th><th>{{ _t('opdr.th_actie') }}</th><th>{{ _t('opdr.th_details') }}</th><th>{{ _t('opdr.th_door') }}</th></tr>
+      {% for ev in events %}
+      <tr><td>{{ ev.created_at | be }}</td><td>{{ ev.naam or '—' }}</td><td>{{ ev.actie }}</td>
+          <td class="muted">{{ ev.details or '' }}</td><td>{{ ev.door }}</td></tr>
+      {% else %}
+      <tr><td colspan="5" class="muted">{{ _t('opdr.niets_gelogd') }}</td></tr>
+      {% endfor %}
+    </table>
+  </section>
+</main>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,140 @@
+# =============================================================================
+# docker-compose.yml  -  De hele fase-1-stack in één bestand
+# =============================================================================
+# WAT:   Vijf containers op de AI-box:
+#          - db          : PostgreSQL (de exploit-tracker)
+#          - orchestrator: FastAPI web-UI + API + aanval-logica
+#          - attacker    : Kali-container die de aanval-commando's draait
+#          - scanner     : lichte nmap/testssl/nuclei-container (profiel 'diep', 13-12)
+#          - zap         : OWASP ZAP voor de passieve baseline (profiel 'diep', 13-12)
+# WAAROM: Eén 'docker compose up -d' zet alles op. De host-Debian (met je
+#         GPU/CUDA/Ollama) blijft schoon: de Kali-tools zitten geïsoleerd IN de
+#         attacker-container, niet op de host (dat was juist de reden om GEEN
+#         Kali-repo op de host te zetten).
+#
+# Starten:  cd orchestrator && cp config/config.env.example config/config.env
+#           (config invullen) && docker compose up -d --build
+# Bekijken: http://<AI-box-IP>:8000
+# =============================================================================
+
+services:
+
+  # ---------------------------------------------------------------------------
+  # Database. Leest POSTGRES_* uit config.env en laadt bij de EERSTE start
+  # automatisch het schema + de seed (map /docker-entrypoint-initdb.d).
+  # ---------------------------------------------------------------------------
+  db:
+    image: postgres:16
+    container_name: pentest-db
+    restart: unless-stopped
+    env_file: ./config/config.env
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Alfabetische volgorde: 01_schema vóór 02_seed.
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ./db/seed.sql:/docker-entrypoint-initdb.d/02_seed.sql:ro
+    healthcheck:
+      # WAAROM: de orchestrator mag pas starten als de DB echt klaar is.
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ---------------------------------------------------------------------------
+  # Orchestrator: de web-UI + API + aanval-logica.
+  # Mount de docker-socket zodat hij commando's in de attacker-container kan
+  # starten ('docker exec'). LET OP: toegang tot de docker-socket = root op de
+  # host. Aanvaardbaar op deze toegewijde AI-box; zie README (veiligheid).
+  # ---------------------------------------------------------------------------
+  orchestrator:
+    build:
+      context: .
+      dockerfile: Dockerfile.orchestrator
+      # Commit-id voor de versie-aanduiding in het dashboard (zet auto-deploy.sh;
+      # bij een handmatige build zonder GIT_COMMIT staat er 'onbekend').
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-onbekend}
+        # Over & updates (13-12): semver-label van een release-update en de builddatum
+        # (zetten self-update.sh / auto-deploy.sh). Leeg = VERSION-bestand / onbekend.
+        APP_VERSIE: ${APP_VERSIE:-}
+        BUILD_DATUM: ${BUILD_DATUM:-}
+    container_name: pentest-orchestrator
+    restart: unless-stopped
+    env_file: ./config/config.env
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-8090}:8000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock   # om de attacker aan te sturen
+      - ./results:/app/results                       # ruwe aanval-output bewaren
+      - ./config:/app/config:ro
+      # Over & updates (13-12): hier legt de app een updateverzoek; de host-updater
+      # (deploy/self-update.sh via de systemd-path-unit) schrijft er de status. Enkel
+      # deze map is schrijfbaar; config/ blijft read-only.
+      - ./update:/app/update
+    extra_hosts:
+      # Zodat de container de Ollama op de HOST kan bereiken (host.docker.internal).
+      - "host.docker.internal:host-gateway"
+
+  # ---------------------------------------------------------------------------
+  # Attacker: langdraaiende Kali-container die de aanval-commando's uitvoert.
+  # network_mode: host  -> gebruikt de netwerkstack van de AI-box, zodat hij je
+  # doel-VLANs kan bereiken (de AI-box routeert daar al naartoe).
+  # 'sleep infinity' houdt hem aan; de orchestrator exec't er commando's in.
+  # ---------------------------------------------------------------------------
+  attacker:
+    build:
+      context: .
+      dockerfile: Dockerfile.attacker
+    container_name: pentest-attacker
+    restart: unless-stopped
+    network_mode: host
+    # WAAROM capabilities: nmap heeft voor -sS (SYN-scan) raw sockets nodig.
+    cap_add:
+      - NET_RAW
+      - NET_ADMIN
+    command: ["sleep", "infinity"]
+
+  # ---------------------------------------------------------------------------
+  # Scanner (logreview 13-12): lichte container met nmap, testssl.sh en nuclei voor
+  # het web-pentestprofiel "diep (niet-destructief)". GEEN Kali, geen exploit-tools.
+  # host-netwerk om de eigen VLANs te bereiken (zoals de attacker), maar: niet-root,
+  # alle capabilities weg (nmap -sT heeft geen raw sockets nodig), read-only
+  # bestandssysteem met enkel /tmp schrijfbaar, geen privilege-escalatie.
+  # ---------------------------------------------------------------------------
+  scanner:
+    build:
+      context: .
+      dockerfile: Dockerfile.scanner
+    container_name: pentest-scanner
+    restart: unless-stopped
+    network_mode: host
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    command: ["sleep", "infinity"]
+
+  # ---------------------------------------------------------------------------
+  # ZAP (logreview 13-12): officiële OWASP ZAP-image, enkel voor de PASSIEVE baseline-
+  # scan van het diepe profiel. Vaste versie (geen 'latest'). Doet niets tot de
+  # orchestrator 'zap-baseline.py' exec't; Java draait dus enkel tijdens een scan.
+  # /zap/wrk is een tmpfs: rapporten blijven nooit op schijf achter.
+  # ---------------------------------------------------------------------------
+  zap:
+    image: ghcr.io/zaproxy/zaproxy:2.16.1
+    container_name: pentest-zap
+    restart: unless-stopped
+    network_mode: host
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /zap/wrk:size=64m,mode=1777
+      - /tmp:size=512m,mode=1777
+    command: ["sleep", "infinity"]
+
+volumes:
+  pgdata:

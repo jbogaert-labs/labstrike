@@ -1,0 +1,29 @@
+# =============================================================================
+# .coveragerc  -  Dekkingsmeting voor de CI (backlog D7)
+# =============================================================================
+# WAT:   meet welke regels van backend/ de tests raken. De CI eist (1) een
+#        ondergrens voor het geheel en (2) via diff-cover dat de regels die een PR
+#        toevoegt of wijzigt grotendeels getest zijn.
+# WAAROM: het totaal zegt weinig over nieuwe code: 65% gemiddeld kan een PR met 0%
+#        verbergen. De diff-drempel houdt nieuwe code eerlijk; de ondergrens voorkomt
+#        dat het geheel stilletjes zakt.
+# =============================================================================
+[run]
+source = backend
+omit =
+    backend/tests/*
+branch = False
+
+[report]
+# Ondergrens van het geheel. Stand 30-11 na ronde N (Proxmox, scope, cross-site,
+# rundiff, opdrachtroutes, CF-patchstatus, rapport): 97,6 %. Grens op 95: ~2,5
+# punten marge zodat een PR die enkel code toevoegt niet op afronding struikelt
+# (backlog N10; eerder 62 -> 73 -> 79 -> 82 -> 85 -> 88 -> 94 in E12, F11, G11,
+# H11, I11, J11).
+# Optrekken als het stijgt, nooit verlagen om een PR door te laten.
+fail_under = 95
+skip_covered = False
+show_missing = False
+exclude_lines =
+    pragma: no cover
+    if __name__ == .__main__.:

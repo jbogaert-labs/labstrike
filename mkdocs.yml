@@ -1,0 +1,56 @@
+# Documentatiesite (MkDocs Material + mkdocs-static-i18n), vaste regel publieke release
+# (Jonas 14-12): Engels = pagina.md, Nederlands = pagina.nl.md in docs/. Publiceren naar
+# Pages gebeurt centraal via de org-workflow; deze repo bouwt enkel (mkdocs build --strict).
+# De overige docs/*.md zijn interne (Nederlandstalige) ontwikkeldocs: niet op de site.
+site_name: AI pentest orchestrator
+site_url: https://docs.jbogaert.be/pentest/
+repo_url: https://github.com/jbogaert-labs/pentest
+docs_dir: docs
+site_dir: site
+theme:
+  name: material
+  palette:
+    scheme: slate
+  features:
+    - navigation.sections
+    - search.suggest
+    - content.code.copy
+    # GEEN navigation.instant: dat botst met de taalwissel van mkdocs-static-i18n.
+plugins:
+  - search
+  - i18n:
+      docs_structure: suffix
+      languages:
+        - locale: en
+          default: true
+          name: English
+          build: true
+        - locale: nl
+          name: Nederlands
+          build: true
+          nav_translations:
+            Home: Start
+            Install: Installatie
+            Configuration: Configuratie
+            Backup & restore: Back-up en herstel
+            Updating: Updaten
+            Security: Beveiliging
+nav:
+  - Home: index.md
+  - Install: install.md
+  - Configuration: configuration.md
+  - Backup & restore: backup.md
+  - Updating: updating.md
+  - Security: security.md
+  - FAQ: faq.md
+# Interne ontwikkeldocs (enkel Nederlands, verwijzen naar code) horen niet op de site.
+exclude_docs: |
+  /*.md
+  !/index*.md
+  !/install*.md
+  !/configuration*.md
+  !/backup*.md
+  !/updating*.md
+  !/security*.md
+  !/faq*.md
+  /publiek/

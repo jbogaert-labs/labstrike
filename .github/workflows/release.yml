@@ -1,0 +1,171 @@
+# =============================================================================
+# .github/public-workflows/release.yml  -  Release in de PUBLIEKE repo (jbogaert-labs/pentest)
+# =============================================================================
+# WAT:   publish-to-public.yml (org) kopieert deze map naar .github/workflows/ van de
+#        publieke repo. Daar draait dit zodra Jonas in de webinterface een Release
+#        publiceert (Releases > Draft a new release > tag vX.Y.Z > Publish):
+#          (1) controle: VERSION == tag, NAMESPACE == eigenaar van de repo, en
+#              deploy/compose.yaml + de plugin-compose pinnen exact deze versie;
+#          (2) images bouwen en pushen, multi-arch (linux/amd64 + linux/arm64), met
+#              build-provenance (attestation):
+#                ghcr.io/<eigenaar>/pentest-orchestrator  (Dockerfile.orchestrator)
+#                ghcr.io/<eigenaar>/pentest-db            (Dockerfile.db, schema ingebakken)
+#              tags: <versie>, <major>.<minor>, latest (niet bij pre-releases);
+#          (3) de digests onder de release-notes zetten (de tekst van Jonas blijft staan);
+#          (4) docs/ + mkdocs.yml bouwen (mkdocs build --strict) en naar GitHub Pages
+#              zetten (docs.jbogaert.be/pentest/).
+# WAAROM EIGEN JOB (Jonas 14-12): het org-sjabloon public-release.yml bouwt één image uit
+#        een Dockerfile in de root; deze app heeft er twee met eigen namen.
+# VEILIG: enkel GITHUB_TOKEN (packages/pages), geen andere secrets; maakt geen Release of
+#        tag (dat doet Jonas); de attacker-image wordt bewust nooit gebouwd.
+# =============================================================================
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  controle:
+    runs-on: ubuntu-24.04
+    outputs:
+      versie: ${{ steps.v.outputs.versie }}
+      eigenaar: ${{ steps.v.outputs.eigenaar }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.release.tag_name }}
+      - id: v
+        name: Versie, namespace en pins controleren
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+' || { echo "::error::Tag $TAG is geen vX.Y.Z"; exit 1; }
+          V="${TAG#v}"
+          test "$(cat VERSION)" = "$V" || { echo "::error::VERSION ($(cat VERSION)) != tag ($TAG)"; exit 1; }
+          NS="$(cat NAMESPACE)"
+          EIG="$(echo "$OWNER" | tr 'A-Z' 'a-z')"
+          test "$NS" = "$EIG" || { echo "::error::NAMESPACE ($NS) != eigenaar ($EIG)"; exit 1; }
+          # Installer en plugin moeten exact deze images pinnen.
+          for f in deploy/compose.yaml deploy/plugin/compose.yml deploy/plugin/lokale-ai/pentest/compose.yml; do
+            n=$(grep -c "image: ghcr.io/$NS/pentest-[a-z]*:$V$" "$f")
+            test "$n" = 3 || { echo "::error::$f pint niet op ghcr.io/$NS/…:$V"; exit 1; }
+          done
+          echo "versie=$V" >> "$GITHUB_OUTPUT"
+          echo "eigenaar=$EIG" >> "$GITHUB_OUTPUT"
+
+  images:
+    needs: controle
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    strategy:
+      matrix:
+        include:
+          - naam: pentest-orchestrator
+            dockerfile: Dockerfile.orchestrator
+          - naam: pentest-db
+            dockerfile: Dockerfile.db
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.release.tag_name }}
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ needs.controle.outputs.eigenaar }}/${{ matrix.naam }}
+          tags: |
+            type=raw,value=${{ needs.controle.outputs.versie }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ github.event.release.tag_name }},enable=${{ !github.event.release.prerelease }}
+            type=raw,value=latest,enable=${{ !github.event.release.prerelease }}
+      - id: datum
+        run: echo "nu=$(date -u '+%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
+      - id: push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            GIT_COMMIT=${{ github.sha }}
+            APP_VERSIE=${{ github.event.release.tag_name }}
+            BUILD_DATUM=${{ steps.datum.outputs.nu }}
+          cache-from: type=gha,scope=${{ matrix.naam }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.naam }}
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ghcr.io/${{ needs.controle.outputs.eigenaar }}/${{ matrix.naam }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+      - name: Digest noteren
+        run: |
+          mkdir -p digest
+          echo "- \`ghcr.io/${{ needs.controle.outputs.eigenaar }}/${{ matrix.naam }}:${{ needs.controle.outputs.versie }}\` → \`${{ steps.push.outputs.digest }}\` (linux/amd64, linux/arm64)" > "digest/${{ matrix.naam }}.md"
+          cat "digest/${{ matrix.naam }}.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ matrix.naam }}
+          path: digest/
+
+  notes:
+    # Digests onder de release-notes; de tekst die Jonas schreef blijft staan.
+    needs: [controle, images]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digest-*
+          merge-multiple: true
+          path: digest
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          BODY: ${{ github.event.release.body }}
+        run: |
+          printf '%s\n' "$BODY" > notes.md
+          if ! grep -q '^### Images' notes.md; then { echo; echo "### Images"; cat digest/*.md; } >> notes.md; fi
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
+
+  docs:
+    needs: controle
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.release.tag_name }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install mkdocs-material mkdocs-static-i18n && mkdocs build --strict -d site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,61 @@
+# =============================================================================
+# Dockerfile.orchestrator  -  De web-UI + API + aanval-logica
+# =============================================================================
+# WAT:   Python-container met FastAPI. Praat met de database, met de
+#        attacker-container (via de docker-socket) en straks met Ollama/Proxmox.
+# WAAROM slim-image: klein en snel. We hebben GEEN Kali-tools hier nodig —
+#        aanvallen draaien in de aparte attacker-container. Zo blijft deze
+#        container (en de host) schoon.
+# =============================================================================
+FROM python:3.12-slim
+
+# Niet als root draaien binnen de container (least privilege).
+# (De docker-socket is wel gemount; zie README over dat risico.)
+WORKDIR /app
+
+# Systeembibliotheken voor WeasyPrint (PDF-rapport): Pango voor tekstopmaak en
+# DejaVu-fonts zodat é/ë/€ en de monospace-bewijsblokken overal hetzelfde renderen.
+# WAAROM --no-install-recommends + lijst wissen: image zo klein mogelijk houden.
+# libharfbuzz-subset0: font-subsetting; WeasyPrint 70 waarschuwt dat het verplicht wordt.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core \
+ && rm -rf /var/lib/apt/lists/*
+
+# Eerst alleen requirements kopiëren -> betere build-cache bij codewijzigingen.
+COPY backend/requirements.txt /app/requirements.txt
+RUN pip install --no-cache-dir -r /app/requirements.txt
+# Rooktest bij het bouwen (backlog D6): kan WeasyPrint in DEZE image een PDF maken?
+# WAAROM: een upgrade van WeasyPrint/Pango breekt anders pas op de box, bij het eerste
+# klantrapport. Nu faalt de image-build (ook in de CI) meteen.
+RUN python -c "from weasyprint import HTML; assert HTML(string='<p>é ë €</p>').write_pdf()[:4] == b'%PDF'"
+
+# App-code en templates.
+COPY backend/ /app/backend/
+COPY web/ /app/web/
+# Hulpscripts voor op eigen hosts: downloadbaar op /infra met versie + sha256 (14-12).
+COPY scripts/segmentatie-meetpunt.py scripts/docker-inventaris.py scripts/host-inventaris.py /app/scripts/
+# Semver-versie (Beheer > Over & updates leest dit als er geen release-label is).
+COPY VERSION /app/VERSION
+# Builddatum-terugval (webcheck 13-12 punt 3): een handmatige 'docker compose up --build'
+# zonder BUILD_DATUM toonde "onbekend". Deze laag wordt opnieuw gebouwd zodra backend/,
+# web/ of VERSION wijzigt, dus de datum hoort bij de build met deze code.
+RUN date -u '+%FT%TZ' > /app/BUILD_DATUM
+# Welke git-commit draait er? auto-deploy.sh geeft GIT_COMMIT mee (via
+# docker-compose.yml); het dashboard toont het rechtsboven. WAAROM: na een
+# automatische uitrol wil je zien welke PR live staat zonder op de box te kijken.
+# Laat staan als laatste ARG: een nieuwe commit maakt enkel deze laag opnieuw.
+ARG GIT_COMMIT=onbekend
+ENV ORCH_VERSIE=$GIT_COMMIT
+# Over & updates: release-label (bv. v1.2.0) en builddatum, gezet door de deploy-scripts.
+ARG APP_VERSIE=
+ARG BUILD_DATUM=
+ENV ORCH_APP_VERSIE=$APP_VERSIE ORCH_BUILD_DATUM=$BUILD_DATUM
+
+# Resultatenmap (ook als volume gemount in docker-compose.yml).
+RUN mkdir -p /app/results
+
+EXPOSE 8000
+
+# uvicorn serveert de FastAPI-app. 1 worker is genoeg voor een homelab-tool en
+# houdt de in-memory toestand simpel.
+CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -1,0 +1,4 @@
+{# Logreview 13-12: vóór een zware of diepe run de box op de whitelist van CrowdSec/fail2ban
+   laten zetten. WAAROM: anders bant de doelhost (of NPM) de orchestrator midden in de run en
+   lijkt alles 'niet bereikbaar', of erger: de ban raakt ook andere diensten van de box. #}
+<p class="muted whitelist-advies">{% if bron_ip() %}{{ _th('alg.whitelist_advies_ip', ip=bron_ip()) }}{% else %}{{ _th('alg.whitelist_advies') }}{% endif %}</p>

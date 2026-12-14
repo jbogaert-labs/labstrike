@@ -1,0 +1,73 @@
+<!doctype html>
+<!--
+  web/templates/meldingen.html  -  Instellingenblok "Meldingen (ntfy)"
+  WAT:   toont hoe de ntfy-meldingen ingesteld staan (URL, topic, token verborgen,
+         minimale prioriteit, klik-URL) en heeft een knop "Testmelding sturen".
+  WAAROM: handleiding ntfy 8/12/2026 (regel 6). Alleen tonen, niet wijzigen: config/
+         is read-only gemount en het token hoort in een 600-bestand, nooit in de DB.
+-->
+<html lang="{{ ui_taal() }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ _t('meld.kop') }} · orchestrator</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
+    main { max-width: 800px; margin: 0 auto; padding: 16px; }
+    a { color: #9ecbff; }
+    .muted { color: #9aa4b2; font-size: 13px; }
+    .ok { color: #3fb950; } .bad { color: #ff7b72; } .warn { color: #e3b341; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 6px 0 14px; }
+    th, td { text-align: left; padding: 6px; border-bottom: 1px solid #2a2f3a; vertical-align: top; }
+    th { width: 34%; font-weight: 600; }
+    code { background: #161a22; padding: 1px 4px; border-radius: 4px; }
+    button { background: #161a22; color: #e6e6e6; border: 1px solid #2a2f3a; border-radius: 6px; padding: 6px 12px; }
+  </style>
+</head>
+<body>
+<main>
+  {% include "_gebruiker.html" %}
+  <p><a href="/">{{ _t('alg.terug_dashboard') }}</a></p>
+  <h1>{{ _t('meld.kop') }}</h1>
+  <p class="muted">{{ _t('meld.uitleg', n=s.dedup_min) }}</p>
+
+  {% if test == 'ok' %}<p class="ok" id="testresultaat">✓ {{ info|_w }}</p>
+  {% elif test == 'fout' %}<p class="bad" id="testresultaat">✗ {{ _t('meld.test_fout', info=info|_w) }}</p>{% endif %}
+
+  <table>
+    <tr><th>{{ _t('alg.status') }}</th><td>{% if s.aan %}<span class="ok">{{ _t('meld.aan') }}</span>{% else %}<span class="warn">{{ _t('meld.uit') }}</span> <span class="muted">({{ _t('meld.geen_token') }})</span>{% endif %}</td></tr>
+    <tr><th>Server (NTFY_URL)</th><td><code>{{ s.url or '—' }}</code></td></tr>
+    <tr><th>Topic (NTFY_TOPIC)</th><td><code>{{ s.topic or '—' }}</code></td></tr>
+    {# Het token zelf komt nooit in de pagina: enkel of het er is en waar het vandaan komt. #}
+    <tr><th>Token</th><td>{% if s.token_bron == 'omgeving' %}●●●●●● <span class="muted">{{ _t('meld.tok_env') }}</span>
+      {% elif s.token_bron == 'bestand' %}●●●●●● <span class="muted">{{ _t('meld.tok_file') }}</span>
+      {% else %}<span class="warn">{{ _t('meld.niet_ingesteld') }}</span>{% endif %}</td></tr>
+    <tr><th>{{ _t('meld.min_prio') }}</th><td>{{ s.min_prioriteit }} ({{ s.min_prioriteit_naam }})
+      <span class="muted">· {{ _t('meld.prio_tabel') }}</span></td></tr>
+    <tr><th>{{ _t('meld.min_ernst') }}</th><td>{{ s.min_severity }}</td></tr>
+    <tr><th>{{ _t('meld.klik') }}</th><td>{% if s.ui_url %}<code>{{ s.ui_url }}</code>{% else %}<span class="warn">{{ _t('alg.geen') }}</span> <span class="muted">({{ _t('meld.zet_ui') }})</span>{% endif %}</td></tr>
+    <tr><th>{{ _t('meld.timeout') }}</th><td>{{ s.timeout|int }} s</td></tr>
+  </table>
+
+  <h2>{{ _t('meld.problemen') }}</h2>
+  {% if problemen %}
+  <table id="problemen">
+    <tr><th>{{ _t('meld.pid') }}</th><td><b>{{ _t('meld.stand') }}</b></td></tr>
+    {% for p in problemen %}
+    <tr><th><code>{{ p.probleem_id }}</code></th>
+      <td>{% if p.open %}<span class="bad">{{ _t('meld.open') }}</span> · {{ _t('meld.items', n=(p['items'] or {})|length) }}{% else %}<span class="ok">{{ _t('meld.opgelost') }}</span>{% endif %}
+        {% if p.prioriteit %} · {{ _t('meld.prio', n=p.prioriteit) }}{% endif %}
+        {% if p.herhalingen %} · {{ _t('meld.herhaald', n=p.herhalingen) }}{% endif %}
+        <span class="muted">· {{ p.info or '' }}</span></td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">{{ _t('meld.geen') }}</p>{% endif %}
+
+  <form method="post" action="/instellingen/meldingen/test">
+    <button {% if not s.aan %}disabled title="{{ _t('meld.eerst_token') }}"{% endif %}>{{ _t('meld.test') }}</button>
+  </form>
+  <p class="muted">{{ _th('meld.wijzigen') }}</p>
+</main>
+</body>
+</html>

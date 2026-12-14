@@ -1,0 +1,45 @@
+<!doctype html>
+<!--
+  web/templates/rapportjob.html  -  Wachtpagina voor een rapport-PDF (backlog D12)
+  WAT:   toont of de PDF nog wacht, bezig is, klaar is (downloadlink) of mislukte.
+         Ververst zichzelf elke 3 s zolang het niet klaar is (meta refresh, geen JS,
+         dus geen CSP-uitzondering nodig).
+  WAAROM: de PDF wordt in de achtergrond gemaakt; zo blijft je browser niet hangen.
+-->
+<html lang="{{ ui_taal() }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% if job.status in ('wachten', 'bezig') %}<meta http-equiv="refresh" content="3">{% endif %}
+  <title>{{ _t('rjob.titel') }} · orchestrator</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
+    main { max-width: 760px; margin: 0 auto; padding: 16px; }
+    a { color: #9ecbff; }
+    .muted { color: #9aa4b2; font-size: 13px; }
+    .ok { color: #3fb950; } .bad { color: #ff7b72; }
+    .knop { display: inline-block; padding: 8px 14px; border-radius: 6px; background: #1f6feb; color: #fff; text-decoration: none; }
+  </style>
+</head>
+<body>
+<main>
+  {% include "_gebruiker.html" %}
+  <p><a href="/opdrachten">{{ _t('rjob.terug') }}</a></p>
+  <h1>{{ _t('rjob.kop', n=job.opdracht_id, taal=job.taal|upper) }}</h1>
+  {% if job.status == 'wachten' %}
+    <p>{{ _t('rjob.wachtrij') }}{% if voor_jou %} ({{ _t('rjob.voor_jou', n=voor_jou) }}){% endif %}. {{ _t('rjob.ververst') }}</p>
+  {% elif job.status == 'bezig' %}
+    <p>{{ _t('rjob.bezig', s=bezig_sec) }} {{ _t('rjob.ververst') }}</p>
+  {% elif job.status == 'klaar' %}
+    <p class="ok">✓ {{ _t('rjob.klaar') }}</p>
+    <p><a class="knop" href="/rapporten/{{ job.id }}/download">{{ _t('rjob.download', naam=job.naam) }}</a></p>
+    <p class="muted">{{ _t('rjob.bewaar', uur=bewaar_uur) }}</p>
+  {% else %}
+    <p class="bad">✗ {{ _t('rjob.mislukt') }}: {{ job.fout|_w }}</p>
+    <p><a href="/opdrachten/{{ job.opdracht_id }}/rapport?taal={{ job.taal }}&amp;formaat=pdf">{{ _t('rjob.opnieuw') }}</a></p>
+  {% endif %}
+  <p class="muted">{{ _t('rjob.html_vraag') }} <a href="/opdrachten/{{ job.opdracht_id }}/rapport?taal={{ job.taal }}">{{ _t('rjob.html_link') }}</a>.</p>
+</main>
+</body>
+</html>

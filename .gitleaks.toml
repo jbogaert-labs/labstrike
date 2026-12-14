@@ -1,0 +1,29 @@
+# =============================================================================
+# .gitleaks.toml  -  Geheimenscan (CI-job 'gitleaks', release-check 14-12)
+# =============================================================================
+# WAT:   standaardregels van gitleaks + een smalle uitzonderingslijst voor bewuste
+#        nep-geheimen. WAAROM: de redactietests moeten echte-ogende tokens, wachtwoorden
+#        en sleutelkoppen gebruiken om te bewijzen dat ze uit logs en bevindingen
+#        verdwijnen; die zijn verzonnen. Elke andere treffer laat de CI falen.
+# NIEUWE UITZONDERING: enkel voor verzonnen testwaarden, met het bestand erbij genoemd.
+# =============================================================================
+title = "pentesting"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Verzonnen testgeheimen en vals-positieven"
+paths = [
+  # Redactie-/logfiltertests: nep-tokens, nep-wachtwoorden en een nep-sleutelkop.
+  '''^tests/test_(actielog|logfilter|redactie|infra_npm)\.py$''',
+  # Gecompileerde Python (nooit in git, wel lokaal in de werkmap).
+  '''__pycache__/''',
+]
+regexTarget = "match"
+regexes = [
+  # Veldlabel "Proxmox-API" in backend/infra_proxmox.py (geen sleutel).
+  '''Proxmox-API",''',
+  # sshd-optie in de vertalingen (web/locales/*.json).
+  '''PermitEmptyPasswords no\.''',
+]

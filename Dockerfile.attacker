@@ -1,0 +1,39 @@
+# =============================================================================
+# Dockerfile.attacker  -  De Kali-container die de aanvallen uitvoert
+# =============================================================================
+# WAT:   Een Kali-rolling-container met de aanval-tools. De orchestrator voert
+#        hierin commando's uit (via de docker-socket). Draait met host-netwerk,
+#        zodat hij je doel-VLANs bereikt (zie docker-compose.yml).
+# WAAROM Kali in een CONTAINER i.p.v. een repo op de host: de tools zitten
+#        geïsoleerd. Je host-Debian met GPU/CUDA/Ollama blijft onaangeroerd.
+#
+# Fase 1: alleen nmap (+ basis). Per fase voegen we gericht toe wat een aanval
+# nodig heeft, zodat het image niet onnodig zwaar wordt.
+# Web-fase: nikto + sqlmap erbij voor spoor 1 (web-exploits op :80). WAAROM deze
+# twee apart van nmap: de http-enum/.git-/config-leak/http-vuln-checks draaien als
+# nmap-NSE (zaten al in nmap), maar nikto (webserver-scan) en sqlmap (SQL-injectie)
+# zijn eigen tools. Ze zijn nodig om de web-catalogus volledig te laten draaien.
+# =============================================================================
+FROM kalilinux/kali-rolling
+
+# DEBIAN_FRONTEND=noninteractive -> geen vragen tijdens de build.
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      nmap \
+      nikto \
+      sqlmap \
+      iproute2 \
+      ca-certificates \
+      coreutils \
+ && apt-get clean \
+ && rm -rf /var/lib/apt/lists/*
+
+# WAAROM: hier komen later de bestaande scan-scripts (01_scan.sh, modules/...)
+# in, zodat de orchestrator ze kan hergebruiken. Voor fase 1 nog niet nodig.
+# COPY ../pentest/scripts/ /opt/scan-scripts/
+
+# De container doet uit zichzelf niets; de orchestrator exec't er commando's in.
+# 'sleep infinity' (gezet in docker-compose.yml) houdt hem aan.
+CMD ["sleep", "infinity"]

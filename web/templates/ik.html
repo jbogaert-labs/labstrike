@@ -1,0 +1,140 @@
+<!doctype html>
+<!--
+  web/templates/ik.html  -  "Wie ben ik" (backlog B11)
+  WAT:   je account, je Authentik-groepen, welke daarvan beheerrecht geven, de rol
+         die daaruit volgt, je sessie en de login-stand van het dashboard.
+  WAAROM: rollen komen uit groepen in Authentik; zonder deze pagina kon je enkel
+         raden waarom een knop 'alleen-lezen' gaf. Enkel lezen, nooit tokens.
+  V4:    lokaal account of Authentik als bron, en expliciet koppelen/ontkoppelen
+         met opnieuw wachtwoord + MFA (nooit automatisch, principe Jonas 1-12).
+-->
+<html lang="{{ ui_taal() }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ _t('ik.kop') }} · orchestrator</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
+    main { max-width: 760px; margin: 0 auto; padding: 16px; }
+    a { color: #9ecbff; }
+    .muted { color: #9aa4b2; font-size: 13px; }
+    .ok { color: #3fb950; } .bad { color: #ff7b72; } .warn { color: #e3b341; }
+    .pill { display: inline-block; padding: 1px 8px; border-radius: 10px; background: #1f2430; font-size: 12px; margin: 0 4px 4px 0; }
+    .pill.beheer { background: #1d3a24; color: #8fe0a0; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 6px 0 14px; }
+    th, td { text-align: left; padding: 6px; border-bottom: 1px solid #2a2f3a; vertical-align: top; }
+    th { width: 34%; color: #9aa4b2; font-weight: 500; }
+    input { background: #1f2430; color: #e6e6e6; border: 1px solid #2a2f3a; border-radius: 6px; padding: 5px 8px; }
+    .melding { padding: 8px 12px; border-radius: 6px; background: #1f2430; }
+    button { background: #3a1414; color: #ffb4b4; border: 1px solid #803030; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  </style>
+</head>
+<body>
+<main>
+  {% include "_gebruiker.html" %}
+  <p><a href="/">{{ _t('alg.terug_dashboard') }}</a></p>
+  <h1>{{ _t('ik.kop') }}</h1>
+
+  <h2>{{ _t('ik.stand') }}</h2>
+  <p>
+  {% if ik.stand == 'uit' %}{{ _th('ik.stand_uit') }}
+  {% elif ik.stand == 'vergrendeld' %}{{ _th('ik.stand_vergrendeld') }}
+  {% else %}{{ _th('ik.stand_aan', modus=ik.modus) }}{% if ik.proxy_actief %}, {{ _t('ik.proxy_aan') }}{% endif %}).{% endif %}
+  </p>
+
+  <h2>{{ _t('ik.account') }}</h2>
+  {% if ik.gebruiker %}
+  <table>
+    <tr><th>{{ _t('ik.naam') }}</th><td>{{ ik.gebruiker.naam }}</td></tr>
+    <tr><th>{{ _t('ik.gebruikersnaam') }}</th><td>{{ ik.gebruiker.gebruikersnaam }}</td></tr>
+    {% if ik.gebruiker.email %}<tr><th>{{ _t('ik.email') }}</th><td>{{ ik.gebruiker.email }}</td></tr>{% endif %}
+    <tr><th>{{ _t('ik.via') }}</th><td>{% if ik.via == 'proxy' %}{{ _t('ik.via_proxy') }}{% elif ik.via == 'lokaal' %}{{ _t('ik.via_lokaal') }}{% else %}OIDC (Authentik){% endif %}</td></tr>
+    {% if ik.lokaal_account %}<tr><th>{{ _t('ik.gekoppeld') }}</th><td><code>{{ ik.lokaal_account }}</code></td></tr>{% endif %}
+    <tr><th>{{ _t('ik.naam_log') }}</th><td><code>{{ ik.actor }}</code> · <a href="/logboek?actor={{ ik.actor | urlencode }}">{{ _t('ik.mijn_acties') }}</a></td></tr>
+    {# Backlog E9: onder deze namen telt een bevinding als "van jou" (veld eigenaar). #}
+    <tr><th>{{ _t('ik.eigenaar_als') }}</th><td>{% for n in ik.namen %}<code>{{ n }}</code>{% if not loop.last %}, {% endif %}{% endfor %} · <a href="/?mijn=1#bevindingen">{{ _t('ik.mijn_bev') }}</a></td></tr>
+    {% if ik.login_ts %}
+    <tr><th>{{ _t('ik.sessie') }}</th><td>{{ _t('ik.sessie_tijd', van=ik.login_ts|bt, tot=ik.verloopt_ts|bt) }} <span class="muted">({{ _t('ik.sessie_max', n=max_uur) }})</span></td></tr>
+    {% endif %}
+  </table>
+  {% else %}
+  <p class="muted">{{ _t('ik.niet_ingelogd') }}{% if ik.stand == 'aan' %} <a href="/auth/aanmelden?next=/ik">{{ _t('ik.inloggen') }}</a>{% endif %} {{ _th('ik.acties_als', actor=ik.actor) }}</p>
+  {% endif %}
+
+  <h2>{{ _t('ik.groepen') }}</h2>
+  {% if ik.gebruiker and ik.via == 'lokaal' %}
+    <p class="muted">{{ _th('ik.rol_lokaal', rol=ik.rol_lokaal) }}</p>
+  {% elif ik.gebruiker %}
+    <p>{% for gr in ik.groepen %}<span class="pill{% if gr.beheer %} beheer{% endif %}" title="{% if gr.beheer %}{{ _t('ik.geeft_beheer') }}{% endif %}">{{ gr.naam }}{% if gr.beheer %} · {{ _t('ik.beheer') }}{% endif %}</span>{% else %}<span class="muted">{{ _th('ik.geen_groepen') }}</span>{% endfor %}</p>
+  {% endif %}
+  <p>{{ _t('ik.rol') }}: {% if ik.mag_beheren %}<b class="ok">{{ _t('ik.beheer') }}</b> ({{ _t('ik.mag_wijzigen') }}){% else %}<b class="warn">{{ _t('balk.alleen_lezen') }}</b> ({{ _t('ik.stop_mag') }}){% endif %}.</p>
+  <p class="muted">
+    {% if ik.stand == 'uit' %}{{ _t('ik.geen_rolcontrole') }}
+    {% elif ik.stand == 'vergrendeld' %}{{ _t('ik.vergrendeld_lezen') }}
+    {% elif ik.beheer_groepen %}{{ _t('ik.beheer_via') }}: {% for b in ik.beheer_groepen %}<code>{{ b }}</code>{% if not loop.last %}, {% endif %}{% endfor %} (<code>AUTH_BEHEER_GROUPS</code>).
+    {% else %}{{ _th('ik.beheer_leeg') }}{% endif %}
+    {% if ik.toegang_groepen %}{{ _t('ik.toegang_via') }}: {% for b in ik.toegang_groepen %}<code>{{ b }}</code>{% if not loop.last %}, {% endif %}{% endfor %} (<code>AUTH_ALLOWED_GROUPS</code>).{% endif %}
+  </p>
+  {# V4: koppelen met een lokaal account. Enkel expliciet, met opnieuw wachtwoord +
+     MFA-code van dat account. Geeft geen extra rechten. #}
+  {% set km = request.query_params.get('koppeling') %}
+  {% if ik.gebruiker and ik.via != 'proxy' and (ik.kan_koppelen or ik.lokaal_account or ik.via == 'lokaal') %}
+  <h2>{{ _t('ik.koppeling') }}</h2>
+  {% if km %}<p class="melding">{% if km in ('ok','weg','fout','bezet','storing') %}{{ _t('ik.km.' ~ km) }}{% else %}{{ _t('ik.niet_vanuit_sessie') }}{% endif %}</p>{% endif %}
+  {% if ik.kan_koppelen %}
+  <p class="muted">{{ _t('ik.koppel_uitleg') }}</p>
+  <form method="post" action="/ik/koppelen">
+    <p><input name="gebruiker" placeholder="{{ _t('ik.ph_gebruiker') }}" autocomplete="username" required maxlength="64">
+       <input name="wachtwoord" type="password" placeholder="{{ _t('ik.ph_wachtwoord') }}" autocomplete="current-password" required maxlength="1024">
+       <input name="mfa_token" placeholder="{{ _t('ik.ph_code') }}" inputmode="numeric" autocomplete="one-time-code" required maxlength="7" size="7">
+       <button type="submit" style="background:#1f2430;color:#e6e6e6;border-color:#2a2f3a">{{ _t('ik.koppelen') }}</button></p>
+  </form>
+  {% elif ik.lokaal_account or ik.via == 'lokaal' %}
+  <p class="muted">{% if ik.via == 'lokaal' %}{{ _t('ik.ontkoppel_lokaal') }}{% else %}{{ _t('ik.ontkoppel') }}{% endif %} {{ _t('ik.bevestig_mfa') }}</p>
+  <form method="post" action="/ik/ontkoppelen" data-bevestig="{{ _t('ik.ontkoppel_vraag') }}">
+    <p><input name="wachtwoord" type="password" placeholder="{{ _t('ik.ph_wachtwoord') }}" autocomplete="current-password" required maxlength="1024">
+       <input name="mfa_token" placeholder="{{ _t('ik.ph_code') }}" inputmode="numeric" autocomplete="one-time-code" required maxlength="7" size="7">
+       <button type="submit">{{ _t('ik.ontkoppelen') }}</button></p>
+  </form>
+  {% endif %}
+  {% endif %}
+  {# V5: API-tokens van je lokale account (voor extensies/API-clients). Het token zelf
+     staat nergens; enkel het begin om het te herkennen. #}
+  {% if ik.tokens is not none %}
+  {% set tm = request.query_params.get('token') %}
+  <h2>{{ _t('ik.tokens') }}</h2>
+  {% if tm %}<p class="melding">{% if tm in ('ingetrokken','fout','te-veel','storing') %}{{ _t('ik.tm.' ~ tm) }}{% else %}{{ _t('ik.niet_vanuit_sessie') }}{% endif %}</p>{% endif %}
+  <p class="muted">{{ _th('ik.tokens_uitleg', rol=ik.rol_lokaal) }}</p>
+  {% if ik.tokens %}
+  <table>
+    <tr><th>Token</th><td><b>{{ _t('ik.token_kop') }}</b></td></tr>
+    {% for tk in ik.tokens %}
+    <tr><th><code>{{ tk.prefix }}…</code> {{ tk.label }}</th><td>{{ tk.aangemaakt_op | bt }} · {% if tk.laatst_gebruikt %}{{ tk.laatst_gebruikt | bt }}{% else %}{{ _t('ik.nooit') }}{% endif %}
+      {% if tk.ingetrokken_op %}<span class="muted">· {{ _t('ik.ingetrokken') }}</span>{% else %}
+      <form method="post" action="/ik/tokens/intrekken" style="display:inline" data-bevestig="{{ _t('ik.intrek_vraag') }}">
+        <input type="hidden" name="id" value="{{ tk.id }}"><button type="submit">{{ _t('ik.intrekken') }}</button></form>{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+  <form method="post" action="/ik/tokens">
+    <p><input name="label" placeholder="{{ _t('ik.ph_waarvoor') }}" maxlength="60">
+       <input name="wachtwoord" type="password" placeholder="{{ _t('ik.ph_wachtwoord') }}" autocomplete="current-password" required maxlength="1024">
+       <input name="mfa_token" placeholder="{{ _t('ik.ph_code') }}" inputmode="numeric" autocomplete="one-time-code" required maxlength="7" size="7">
+       <button type="submit" style="background:#1f2430;color:#e6e6e6;border-color:#2a2f3a">{{ _t('ik.nieuw_token') }}</button></p>
+  </form>
+  {% endif %}
+  {# Backlog D5: alle sessies intrekken. Enkel zichtbaar voor een beheerder met
+     login aan; ook je eigen sessie vervalt (daarna opnieuw inloggen). #}
+  {% if ik.stand == 'aan' and ik.mag_beheren and ik.gebruiker %}
+  <h2>{{ _t('ik.sessies') }}</h2>
+  <p class="muted">{{ _t('ik.sessies_uitleg') }}</p>
+  <form method="post" action="/auth/sessies-intrekken"
+        data-bevestig="{{ _t('ik.sessies_vraag') }}">
+    <button type="submit">{{ _t('ik.sessies_knop') }}</button>
+  </form>
+  {% endif %}
+</main>
+<script src="/static/app.js" defer></script>
+</body>
+</html>

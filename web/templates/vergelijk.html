@@ -1,0 +1,80 @@
+<!doctype html>
+<!--
+  web/templates/vergelijk.html  -  Twee runs, of een doel op twee data, vergelijken
+  WAT:   nieuw / opgelost / erger / beter / ongewijzigd tussen twee momenten.
+  WAAROM: backlog A2. "Opgelost" is enkel zeker als de latere run het doel kon
+         bereiken; anders staat er "niet meer gezien (onzeker)". Enkel lezen.
+-->
+<html lang="{{ ui_taal() }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ _t('verg.titel') }} · {{ doel.ip }} · orchestrator</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
+    main { max-width: 1000px; margin: 0 auto; padding: 16px; }
+    a { color: #9ecbff; }
+    .muted { color: #9aa4b2; font-size: 13px; }
+    .warn { color: #e3b341; } .ok { color: #3fb950; } .bad { color: #ff7b72; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 6px 0 14px; }
+    th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #2a2f3a; vertical-align: top; }
+    .kpi { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+    .kpi div { border: 1px solid #2a2f3a; border-radius: 8px; padding: 6px 12px; min-width: 90px; }
+    .kpi b { display: block; font-size: 20px; }
+    h2 { font-size: 15px; margin-top: 18px; }
+    form { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; }
+    input, select, button { background: #161a22; color: #e6e6e6; border: 1px solid #2a2f3a; border-radius: 6px; padding: 4px 8px; }
+  </style>
+</head>
+<body>
+<main>
+  {% include "_gebruiker.html" %}
+  <p><a href="/targets/{{ doel.id }}">← {{ doel.ip }}{% if doel.hostname %} ({{ doel.hostname }}){% endif %}</a> · <a href="/">{{ _t('alg.dashboard') }}</a></p>
+  {% if modus == 'runs' %}
+  <h1>Run #{{ res.a.id }} → run #{{ res.b.id }}</h1>
+  <p class="muted">#{{ res.a.id }} {{ res.a.exploit_naam }} · {{ res.a.created_at | bt }} &nbsp;→&nbsp;
+     #{{ res.b.id }} {{ res.b.exploit_naam }} · {{ res.b.created_at | bt }}
+     {% if res.b.doel_bereikbaar %}<span class="ok">· {{ _t('verg.bereikbaar') }}</span>{% else %}<span class="warn">· {{ _t('verg.onbereikbaar') }}</span>{% endif %}</p>
+  {% else %}
+  <h1>{{ doel.ip }}: {{ res.van.strftime('%d-%m-%Y') }} → {{ res.tot.strftime('%d-%m-%Y') }}</h1>
+  <p class="muted">{{ _t('verg.toestand', n=res.modules_tot) }}</p>
+  {% endif %}
+
+  {% if fout %}<p class="bad">{{ fout|_w }}</p>{% endif %}
+  {% for w in res.waarschuwingen %}<p class="warn">⚠ {{ w }}</p>{% endfor %}
+
+  {% set v = res.verschil %}
+  <div class="kpi">
+    <div><b class="bad">{{ v.telling.nieuw }}</b>{{ _t('verg.nieuw') }}</div>
+    <div><b class="ok">{{ v.telling.opgelost }}</b>{{ _t('verg.opgelost') }}</div>
+    <div><b class="bad">{{ v.telling.erger }}</b>{{ _t('verg.erger') }}</div>
+    <div><b class="ok">{{ v.telling.beter }}</b>{{ _t('verg.beter') }}</div>
+    <div><b>{{ v.telling.ongewijzigd }}</b>{{ _t('verg.ongewijzigd') }}</div>
+  </div>
+
+  {% for sleutel in ['nieuw', 'erger', 'opgelost', 'beter', 'ongewijzigd'] %}{% set kop = _t('verg.kop.' ~ sleutel) %}
+  {% if v[sleutel] %}
+  <h2>{{ kop }} ({{ v[sleutel] | length }})</h2>
+  <table>
+    <tr><th>{{ _t('alg.ernst') }}</th><th>{{ _t('alg.bevinding') }}</th><th>{{ _t('alg.poort') }}</th><th>{{ _t('verg.status_nu') }}</th>{% if sleutel == 'opgelost' %}<th>{{ _t('verg.zeker') }}</th>{% endif %}</tr>
+    {% for i in v[sleutel] %}
+    <tr><td>{% if i.was %}{{ i.was }} → {% endif %}{{ i.severity }}</td>
+        <td>{{ i.title }} <span class="muted">{{ i.id }}</span></td>
+        <td>{% if i.port %}{{ i.port }}/{{ i.proto }}{% else %}—{% endif %}</td>
+        <td class="muted">{{ i.status or '—' }}</td>
+        {% if sleutel == 'opgelost' %}<td>{% if i.zeker %}<span class="ok">{{ _t('alg.ja') }}</span>{% else %}<span class="warn">{{ _t('verg.onzeker') }}</span>{% endif %}</td>{% endif %}</tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+  {% endfor %}
+
+  <h2>{{ _t('verg.andere') }}</h2>
+  <form method="get" action="/targets/{{ doel.id }}/vergelijk">
+    <label class="muted">{{ _t('verg.van') }}<br><input type="date" name="van" value="{{ standaard_van }}"></label>
+    <label class="muted">{{ _t('verg.tot') }}<br><input type="date" name="tot" value="{{ standaard_tot }}"></label>
+    <button>{{ _t('verg.knop') }}</button>
+  </form>
+</main>
+</body>
+</html>

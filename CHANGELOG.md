@@ -1,0 +1,204 @@
+# Changelog
+
+All notable changes are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/). Each release on GitHub copies its section
+as release notes; the app shows them on *About & updates*.
+
+## [Unreleased]
+
+## [0.9.0] - 2026-12-14
+
+First public, versioned release. It bundles everything built so far, including the
+plugin images on GHCR (see *Added* below).
+
+### Highlights
+- **Safety first:** attacks only run inside the active engagement's scope, a never-touch
+  list always wins, production targets get read-only scans only, and every destructive
+  attack needs a disposable clone, explicit permission and an automatic Proxmox snapshot
+  (enforced in the runner, the scheduler *and* a database trigger).
+- **Kill switch** in the UI and as a file sentinel; autonomous runs only in a fixed window.
+- **Findings tracker:** severities, triage with reasons, owners, deadlines and SLA,
+  targeted retests, duplicate merging, hardening score with coverage.
+- **Local AI verdict** per finding and run (Ollama), with backoff when the model is down.
+- **Engagements:** scope, time window, maximum destructiveness, authorisation document,
+  reports in client style (HTML/PDF, English and Dutch), CSV/JSON export, archive with
+  SHA-256 manifest.
+- **Immutable action log** (append-only, hash chain).
+- **Web pentest module** for your own sites and apps, with a prioritised fix report.
+- **Sign-in:** local accounts with MFA, optional Authentik (OIDC / forward auth) on top.
+- **Notifications** via ntfy (new/worse/resolved only, one problem ID per issue).
+- **ClusterForge integration** (optional): inventory sync, findings push, patch status.
+- **About & updates** (Admin): version, commit and build date; release check on GitHub
+  Releases with release notes; one-click self-update with backup, health check and
+  automatic rollback; "Managed by ClusterForge" mode with the exact update steps.
+- **Multilingual UI** (English, Dutch): every screen, statuses and severities included;
+  language per user and a default per installation. Add a language with one JSON file.
+- Configurable documentation and "Buy me a coffee" links (no pop-ups, nothing hardcoded).
+
+### Getting started
+- One-line install:
+  `curl -fsSL https://docs.jbogaert.be/pentest/install.sh | bash` (Linux, amd64/arm64)
+  and `irm https://docs.jbogaert.be/pentest/install.ps1 | iex` (Windows, Docker
+  Desktop). Checks CPU, RAM and disk, offers to install Docker, creates `.env` with random
+  secrets and never overwrites it, so the same command also updates. Uses
+  `deploy/compose.yaml` (prebuilt images for linux/amd64 and linux/arm64, safe read-only
+  edition, port 8090).
+- Requirements table (minimum and recommended) in the README and the install docs.
+- From source: `deploy/install.sh` (git checkout, full stack), Docker Compose.
+- Release workflow runs when a GitHub Release is published by hand and only adds the
+  image digests to it.
+- Documentation site (MkDocs, English and Dutch): install, configuration, backup,
+  updating, FAQ.
+- Demo data (`db/seed_demo.sql`) to try the app without your own network.
+
+### License
+- GNU AGPL-3.0 (`LICENSE`). A "Source code" link in the footer bar (`BRONCODE_URL`)
+  covers the network-use clause.
+
+
+### Added
+- First public release in `jbogaert-labs/pentest`: images `ghcr.io/jbogaert-labs/pentest-orchestrator`
+  and `ghcr.io/jbogaert-labs/pentest-db` (amd64 + arm64), documentation at docs.jbogaert.be/pentest/.
+- `NAMESPACE` holds the GitHub/GHCR owner in one place; `python scripts/namespace.py --zet <org>`
+  rewrites every repo, image and Discussions link, and the tests fail when one drifts.
+- `CONTRIBUTING.md`; secret scanning with gitleaks in CI (`.gitleaks.toml`).
+- New GitHub start page (README in English and Dutch) with logo and screenshots from demo
+  data (`docs/assets/`), and `deploy/env.example` for a manual Compose install.
+- *About & updates*: "💖 Sponsor on GitHub" and "☕ Buy me a coffee" buttons (`SPONSOR_URL`,
+  `KOFFIE_URL`, both set by default; empty hides the button). `DOCS_URL` now defaults to
+  the documentation site.
+- Plugins that are not stable yet are labelled **Experimental** in the app (the six
+  infrastructure modules and the database module; list in `backend/stabiliteit.py`).
+
+### Changed
+- Example values instead of real internal addresses and host names in the docs
+  (`docs/aanvalsplan.md`, `docs/runbook.md`, ...) and in `config/config.env.example`
+  (`SCHEDULER_DESTRUCTIVE_SUBNETS` is empty there too).
+
+### Fixed
+- Dashboard, report and `/metrics` now count open findings the same way: findings on
+  archived targets or targets in `SCOPE_NEVER_TOUCH` no longer count.
+- A target in the never-touch list is labelled "never touch" instead of "production".
+- *About & updates* no longer claims "Managed by ClusterForge" just because a
+  ClusterForge integration URL is set (`UPDATE_BEHEER=auto` now means `zelf`); the build
+  date falls back to the date written during the image build.
+- `/webpentest`, `/infra`, `/dbpentest` and `/opdrachten` show the same version as the dashboard.
+- The language picker no longer stretches on sub-pages.
+- `/infra` shows why a light scan failed, with a link to the run.
+- Bilingual: titles and fix advice of all findings (web, infra, database), the verdict,
+  the dashboard messages after an action and the 403/413/500 error pages now follow the
+  chosen language. ntfy messages now use the box language (`APP_TAAL`); module Markdown
+  downloads and free-form backend error reasons (scope refusals, failed runs) follow
+  the chosen language too.
+
+### Security
+- Swagger `/docs`, `/redoc` and `/openapi.json` are off by default (`API_DOCS=false`).
+- `/.well-known/security.txt` (RFC 9116), reachable without login (`SECURITY_CONTACT`).
+
+### Added
+- Own TLS score (SSL Labs-like) and header score (Observatory-like) per web run, measured
+  locally by the box (no external service), shown on the run page, the overview and the
+  Markdown report; included in the weekly light web scan.
+- Public docs follow the release rule: `docs/<page>.md` (English) + `<page>.nl.md`
+  (Dutch), MkDocs Material + mkdocs-static-i18n, new Security page. The docs workflow only
+  builds (`mkdocs build --strict`); publishing to Pages happens centrally.
+- Version line in the header of the three helper scripts; `/infra` offers them for
+  download with their sha256.
+
+### Changed
+- No installation-specific defaults anymore: `NTFY_URL`, `CLUSTERFORGE_RUN_STATUS_URL`,
+  `WEBPENTEST_ALLOWLIST` and `SCHEDULER_DESTRUCTIVE_SUBNETS` are empty by default (off /
+  nothing allowed). The AI server (host of `OLLAMA_URL`, if it is an IP) is always refused
+  as a web/database target, next to `SCOPE_NEVER_TOUCH`.
+
+### Privacy
+- No telemetry. The only outbound connections are the ones you configure (see PRIVACY.md);
+  the release check runs only when you click it.
+
+### Added
+- **Plugin delivery (published images):** `deploy/plugin/compose.yml` installs the
+  orchestrator from pinned GHCR images without a checkout or build
+  (`ghcr.io/jbogaert-labs/pentest-orchestrator` and the new `ghcr.io/jbogaert-labs/pentest-db`
+  with the schema built in, `Dockerfile.db`). Non-destructive only: no Docker socket, no
+  attacker container, scheduler/destructive/ClusterForge fixed off, empty scope, login
+  required, database on a unix socket only. Includes a ready catalog entry for Lokale AI
+  (`deploy/plugin/lokale-ai/pentest/`). The release workflow now pushes both images and
+  lists their digests. See `deploy/plugin/README.md`.
+- `SCOPE_ALLOWED_SUBNETS` also accepts commas; a missing `config/eigen-projecten.json` now
+  means "no own projects" instead of an error; without a session-secret file the session
+  key is generated once in `RESULTS_DIR` so logins survive a restart.
+- **Autonomous light scans:** the box itself runs the light (read-only) profile of the web
+  and infra modules on saved targets, in a configurable window (default the :45-:00
+  pentest window) and rhythm (default weekly), with ntfy notifications without IP
+  addresses. Heavy or destructive checks never run autonomously. See `docs/lichte-scans.md`.
+- **CLI** `python -m backend.scan --licht --module ...` to start light scans on the box
+  without logging in to the dashboard.
+- **Web pentest profile "deep (non-destructive)"**: the light checks plus nmap on all TCP
+  ports (safe scripts only, own LAN addresses only), testssl.sh, nuclei (safe tags,
+  rate-limited, no external callbacks) and an OWASP ZAP baseline (passive). The tools run in
+  a new lightweight `scanner` container (no Kali; non-root, no capabilities, read-only) and
+  a `zap` container. Manual only, with the extra confirmation. See `docs/webpentest.md`.
+- **Web pentest via NPM**: connect to the NPM IP (own LAN VIP) and send the host name as Host
+  header and TLS SNI, so a proxy host is tested by its real name without Cloudflare. The page
+  lists the host names from the last NPM check that pass the web scope.
+- **Zabbix and ntfy**: Zabbix agent (10050) is in the light port lists (SSH/hosts and
+  segmentation, management port), 10051 and 2586 in heavy. An open agent gets one read-only
+  `agent.version` query; an answer means it accepts more than the Zabbix server. The web pentest
+  recognises an ntfy server and reports anonymous read access and open sign-up (GET only).
+- **Light scans outside the manifest**: `LICHTE_SCANS_EXTRA_WEB` adds web targets (e.g. the ntfy
+  server) to the autonomous light scans, behind the same scope gate.
+- **Whitelist advice** (CrowdSec/fail2ban) next to every heavy/deep confirmation, with the box IP
+  from `ORCHESTRATOR_BRON_IP`.
+
+- **Fewer false positives** (security bundle supplement 3): a self-signed certificate or plain
+  http on an own internal VIP is *info* (no more grade F), also for testssl/nuclei in the deep
+  profile; regreSSHion based on the SSH banner is *info*; the CVE table says it is banner-based
+  and not counted; nmap CPEs split `10.0p2` into version + update (far fewer wrong CVE matches);
+  port 53 open on every probe host is recognised as a firewall DNS redirect; ZAP's
+  anti-CSRF-token heuristic and CORS without credentials on ntfy are *info*.
+
+### Security
+- Audit secrets of the infra and database modules (Proxmox/Authentik tokens, NPM login,
+  database audit password) are now stored **encrypted** (AES-256-GCM, bound to the target).
+  Key in `config/geheim_sleutel` (`GEHEIM_SLEUTEL_FILE`); existing plain-text files are
+  encrypted on first read. The page still shows only the last 4 characters.
+
+### Changed
+- Network segmentation page explains that the orchestrator's own zone needs its own line
+  with at least one probe host; clearer error message.
+- No separate Kali machine any more: new attack runs default to the attacker container.
+
+### Fixed
+- A stopped or interrupted web/infra/database run no longer stays "running" until a restart:
+  the stop button and the next light-scan round clean it up.
+- Web pentest: targets can be marked **behind NPM** (form checkbox or `achter_npm` in the
+  manifest). Missing HTTPS is then *info*; direct reachability of the backend outside NPM
+  is reported as *medium*.
+- The AI sweep skips findings on never-touch targets (old runs) instead of retrying them.
+- Starting a run no longer marks a run that is still alive in another process (CLI) as
+  failed: runs keep a heartbeat and only runs without one are cleaned up.
+- Scripts that only import the infra core now find all infra modules (they register
+  themselves).
+- SSH/hosts module: port 3389 (or 5900) is only reported as RDP (or VNC) after a harmless
+  protocol check; another service on that port (e.g. an Authentik LDAP outpost) is *info*.
+- Network segmentation without a policy reports open ports as *info* and suggests a
+  starting policy based on the zones.
+- Duplicate keys in `config/config.env` are reported at startup and by auto-deploy (names
+  only); `scripts/config_ontdubbel.py --schrijf` comments out the ignored earlier lines.
+- The AI sweep no longer fails as a whole on one old destructive run whose target is now
+  production: the database safety trigger only re-checks a run when its status, target,
+  attack or snapshot changes (still hard on insert and on every status change).
+- An nmap run where no single port answered (target off or filtered) is now *aborted:
+  target unreachable* instead of *succeeded*; the scheduler skips the rest of that target
+  for the cycle.
+- Web pentest: no HSTS finding when the target is an IP address (browsers ignore HSTS on
+  IPs); a note asks to test the host name instead.
+- Web pentest: single-page-app fallbacks (index.html on every path) no longer show up in
+  the endpoint list.
+
+### Added (logging)
+- Persistent log file `results/logs/orchestrator.log` (rotating, same redaction as the
+  container log; `LOG_BESTAND`, `LOG_BESTAND_MB`, `LOG_BESTAND_AANTAL`), so logs survive a
+  container recreate. Every web and infra check is logged (name, duration, number of new
+  findings; never content or secrets).

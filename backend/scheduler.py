@@ -1,0 +1,438 @@
+# =============================================================================
+# backend/scheduler.py  -  Autonome runs in het :45-:00-venster (fase 5)
+# =============================================================================
+# WAT:   Een achtergrond-lus die in het pentest-venster van elk uur (minuut 45-59)
+#        vanzelf de hele cyclus draait: voor elk in-scope doel de ingeschakelde
+#        exploits uitvoeren (via runner.execute_run, dus langs de scope- én
+#        snapshot-poort), en daarna de hertest-lus (verdwenen bevinding = opgelost).
+# WAAROM het venster: het uurschema van de box is 00-15 ai-verslag, 20-40 media-
+#        upscaling, 45-00 pentesting. Autonoom aanvallen mag ALLEEN in dat venster,
+#        zodat het nooit botst met de andere taken op de box. Deze lus is de harde
+#        implementatie van die regel.
+#
+# VEILIG:
+#   - Standaard UIT (SCHEDULER_ENABLED=false); aanzetten is een bewuste keuze.
+#   - Per uur max één autonome cyclus (scheduler_log), ook na een herstart.
+#   - Destructieve exploits draaien autonoom alleen als SCHEDULER_INCLUDE_
+#     DESTRUCTIVE aanstaat; de snapshot-poort in de runner blijft hoe dan ook.
+#   - Scope blijft via de runner afgedwongen: de AI-box (nooit-aanraken) en elk
+#     niet-in-scope doel worden geweigerd. De scheduler kan dat niet omzeilen.
+#   - Draait als één achtergrond-thread; blokkerende docker/nmap-calls houden de
+#     web-UI niet op (die blijft in de event-loop).
+# =============================================================================
+from __future__ import annotations
+
+import ipaddress
+import os
+import threading
+from datetime import datetime, timezone
+
+from . import db
+from . import runner
+from . import hertest
+from . import cleanup
+from . import ai
+from . import rundiff
+from . import engagements
+from .config import config
+from .logging_setup import log
+from . import actielog
+
+_log = log("scheduler")
+
+_thread: threading.Thread | None = None
+_stop = threading.Event()
+
+
+def _venster() -> tuple[int, int] | None:
+    """Q8: het venster (begin, einde) in minuten, of None als de instelling onzin is.
+    WAAROM: SCHEDULER_WINDOW_END_MIN=70 liet rest_seconden 10 minuten te veel geven
+    (de run-timeout liep dan tot na :00, in het media-blok), en begin >= einde of een
+    negatieve waarde gaf stil gedrag. Fail-closed: onzin = venster dicht + één fout
+    in het log."""
+    b, e = config.SCHEDULER_WINDOW_START_MIN, config.SCHEDULER_WINDOW_END_MIN
+    if not (0 <= b < e <= 60):
+        sleutel = f"venster:{b}-{e}"
+        if sleutel not in _al_gewaarschuwd:
+            _al_gewaarschuwd.add(sleutel)
+            _log.error("SCHEDULER_WINDOW_START_MIN/END_MIN = %s/%s ongeldig (nodig: 0 <= begin "
+                       "< einde <= 60) -> geen autonome cycli.", b, e)
+        return None
+    return b, e
+
+
+def _utc(nu: datetime | None) -> datetime:
+    """Q8: altijd in UTC rekenen. WAAROM: in de nacht van de wintertijd komt 02:xx
+    Brusselse tijd twee keer voor; in UTC bestaat elk uur maar één keer. Een tijd
+    zonder tijdzone wordt als UTC gelezen (zoals datetime.now(timezone.utc))."""
+    nu = nu or datetime.now(timezone.utc)
+    return nu.replace(tzinfo=timezone.utc) if nu.tzinfo is None else nu.astimezone(timezone.utc)
+
+
+def in_venster(nu: datetime | None = None) -> bool:
+    """Zit 'nu' in het pentest-venster (standaard minuut 45-59)?"""
+    v, nu = _venster(), _utc(nu)
+    return v is not None and v[0] <= nu.minute < v[1]
+
+
+def rest_seconden(nu: datetime | None = None) -> int:
+    """Hoeveel seconden blijft het venster nog open? 0 = buiten het venster.
+    Q8: naar beneden afgerond, inclusief microseconden (om :59:59.5 is dat 0, niet 1)."""
+    v, nu = _venster(), _utc(nu)
+    if v is None or not in_venster(nu):
+        return 0
+    verstreken = nu.minute * 60 + nu.second + nu.microsecond / 1_000_000
+    return max(0, int(v[1] * 60 - verstreken))
+
+
+def mag_cyclus_starten(nu: datetime | None = None) -> bool:
+    """Mag een AUTONOME cyclus nu nog beginnen? Binnen het venster EN vóór
+    SCHEDULER_LAATSTE_START_MIN. WAAROM: een inhaalcyclus na een herstart om :57
+    loopt anders door tot na :00 (testronde 30/11: cycli om 01:58 en 23:47)."""
+    nu = _utc(nu)
+    return in_venster(nu) and nu.minute < config.SCHEDULER_LAATSTE_START_MIN
+
+
+def _te_weinig_tijd() -> bool:
+    """Minder dan SCHEDULER_MIN_REST_MIN over: geen nieuwe run meer starten."""
+    return rest_seconden() < config.SCHEDULER_MIN_REST_MIN * 60
+
+
+def killswitch_actief() -> bool:
+    """Ligt de scheduler stil door de kill-switch? True als OF het sentinel-bestand
+    bestaat (hands-on 'touch' op de box) OF de DB-vlag scheduler_control.killswitch
+    aanstaat (UI-knop). WAAROM twee paden: het ./config-volume is read-only in de
+    container, dus de UI zet de vlag in de DB; het bestand is het losse noodpad dat
+    óók werkt als de UI/DB niet meewerkt. Eén van beide actief = geen autonome runs.
+    Fail-safe maar niet-fataal: kan de DB niet gelezen worden, dan telt alleen het
+    bestand en loggen we een waarschuwing (we blokkeren de thread niet op een DB-fout)."""
+    # 1. Bestand-sentinel (onafhankelijk van de DB; snelste noodrem).
+    try:
+        if config.SCHEDULER_KILLSWITCH_FILE and os.path.exists(config.SCHEDULER_KILLSWITCH_FILE):
+            return True
+    except OSError:
+        pass
+    # 2. DB-vlag (gezet via de UI-knop).
+    try:
+        rij = db.query("SELECT killswitch FROM scheduler_control WHERE id = 1")
+        if rij and rij[0].get("killswitch"):
+            return True
+    except Exception as e:
+        _log.warning("kill-switch DB-check mislukt (bestand-sentinel blijft gelden): %s", e)
+    return False
+
+
+def _in_destructief_subnet(ip_str: str) -> bool:
+    """Valt dit doel-IP binnen een van de toegestane AUTONOOM-destructief-subnetten
+    (standaard het wegwerp-VLAN 10.0.250.0/24)? WAAROM: autonoom destructief mag
+    enkel op een wegwerp-kloon in het wegwerp-VLAN. Fail-safe: een ongeldig IP of een
+    IP buiten het bereik -> False, dus geen destructieve autonome run op dat doel."""
+    try:
+        ip = ipaddress.ip_address(ip_str)
+    except ValueError:
+        return False
+    for net in config.SCHEDULER_DESTRUCTIVE_SUBNETS:
+        try:
+            netwerk = ipaddress.ip_network(net, strict=False)
+        except ValueError:
+            continue  # een foute subnet-regel mag de check niet laten crashen
+        if not _destructief_subnet_aanvaardbaar(netwerk):
+            continue
+        if ip in netwerk:
+            return True
+    return False
+
+
+_al_gewaarschuwd: set[str] = set()
+
+
+def _destructief_subnet_aanvaardbaar(netwerk) -> bool:
+    """Backlog L8: een te breed of gevaarlijk destructief-subnet telt niet mee.
+    WAAROM: één tikfout in config.env (192.168.0.0/16, 0.0.0.0/0) zou anders elk
+    productie-doel autonoom destructief maken zodra het als wegwerp gemarkeerd staat.
+    Regel: hooguit één VLAN (IPv4 /24 of smaller, IPv6 /64 of smaller) en nooit een
+    subnet met een NOOIT-AANRAKEN-adres (de AI-box). Eén waarschuwing per subnet."""
+    reden = None
+    if netwerk.prefixlen < (24 if netwerk.version == 4 else 64):
+        reden = "breder dan één VLAN"
+    else:
+        for adres in config.SCOPE_NEVER_TOUCH:
+            try:
+                if ipaddress.ip_network(adres, strict=False).overlaps(netwerk):
+                    reden = f"bevat het nooit-aanraken-adres {adres}"
+                    break
+            except (ValueError, TypeError):
+                continue
+    if reden and str(netwerk) not in _al_gewaarschuwd:
+        _al_gewaarschuwd.add(str(netwerk))
+        _log.error("SCHEDULER_DESTRUCTIVE_SUBNETS: %s genegeerd (%s) -> daar autonoom enkel "
+                   "read-only.", netwerk, reden)
+    return reden is None
+
+
+def _al_gedraaid_dit_uur(nu: datetime) -> bool:
+    """Is er in het HUIDIGE klokuur al een autonome cyclus gestart? Zo voorkomen we
+    dat de lus (die elke minuut kijkt) meerdere keren in hetzelfde venster start."""
+    # Q8: in UTC, zodat het dubbele uur van de wintertijd twee aparte uren blijft.
+    begin_uur = _utc(nu).replace(minute=0, second=0, microsecond=0)
+    rij = db.query(
+        """SELECT 1 FROM scheduler_log
+           WHERE trigger = 'auto' AND started_at >= %s LIMIT 1""",
+        (begin_uur,),
+    )
+    return bool(rij)
+
+
+# U5: één cyclus tegelijk. WAAROM: twee snelle klikken op "Cyclus nu draaien" (of
+# een klik tijdens de autonome cyclus om :45) startten twee volledige cycli naast
+# elkaar, over dezelfde doelen. Niet wachten maar weigeren: een tweede cyclus achter
+# de eerste aan zou buiten het venster kunnen doorlopen.
+_cyclus_slot = threading.Lock()
+CYCLUS_BEZIG = "er loopt al een cyclus"
+
+
+def run_cycle(trigger: str = "auto") -> dict:
+    """Neemt het cyclus-slot (zonder te wachten) en draait dan _run_cycle_met_log.
+    Is er al een cyclus bezig, dan gebeurt er niets behalve een regel in het
+    actielogboek, en krijg je {afgebroken: True, reden: CYCLUS_BEZIG} terug."""
+    if not _cyclus_slot.acquire(blocking=False):
+        _log.warning("cyclus (%s) niet gestart: %s", trigger, CYCLUS_BEZIG)
+        actielog.log_actie("scheduler.cyclus_geweigerd", resultaat=f"trigger={trigger}: {CYCLUS_BEZIG}")
+        return {"afgebroken": True, "runs": 0, "reden": CYCLUS_BEZIG}
+    try:
+        return _run_cycle_met_log(trigger)
+    finally:
+        _cyclus_slot.release()
+
+
+def _run_cycle_met_log(trigger: str = "auto") -> dict:
+    """Schil rond _run_cycle voor het actielogboek.
+    WAT:   logt 'scheduler.cyclus_start' en 'scheduler.cyclus_einde' (met samenvatting).
+    WAAROM: zo zie je in het logboek welke aanval-regels bij welke cyclus horen. Een
+    autonome cyclus ('auto') logt als actor 'scheduler'; een handmatige cyclus houdt
+    de actor van de UI-request (wie op de knop drukte)."""
+    actor = "scheduler" if trigger == "auto" else actielog.huidige_actor()
+    with actielog.als_actor(actor):
+        actielog.log_actie("scheduler.cyclus_start", resultaat=f"trigger={trigger}",
+                           details={"destructief_toegestaan": config.SCHEDULER_INCLUDE_DESTRUCTIVE})
+        try:
+            # Via de bundel-schil (run-diff -> één ntfy-melding per cyclus).
+            res = _run_cycle_gebundeld(trigger)
+        except Exception as e:
+            actielog.log_actie("scheduler.cyclus_einde", resultaat=f"FOUT: {e}")
+            raise
+        actielog.log_actie("scheduler.cyclus_einde", resultaat=(
+            f"afgebroken ({res.get('reden', 'buiten venster')})" if res.get("afgebroken") else "klaar"),
+            details=res)
+        return res
+
+
+def _run_cycle_gebundeld(trigger: str = "auto") -> dict:
+    # INTEGRATIE: heette in de run-diff-PR '_run_cycle', net als de schil van het
+    # actielogboek; na samenvoegen overschreef de ene def de andere en viel de
+    # bundeling stil weg. Daarom een eigen naam: run_cycle (actielog) ->
+    # _run_cycle_gebundeld (ntfy-bundel) -> _run_cycle (de eigenlijke cyclus).
+    """Draait één volledige cyclus over alle in-scope doelen. Geeft een samenvatting
+    terug en logt die in scheduler_log. 'trigger' = 'auto' (venster) of 'handmatig'.
+
+    De run-verschillen (nieuw/weg/erger) van alle runs in deze cyclus worden
+    gebundeld tot ÉÉN ntfy-melding op het einde (ook bij een afgebroken cyclus),
+    i.p.v. één bericht per (doel, aanval). Niets veranderd = geen melding."""
+    with rundiff.gebundeld():
+        return _run_cycle(trigger)
+
+
+def _run_cycle(trigger: str) -> dict:
+    """De eigenlijke cyclus (zie run_cycle); apart zodat de bundel er rond kan."""
+    log = db.execute(
+        "INSERT INTO scheduler_log (trigger) VALUES (%s) RETURNING id", (trigger,)
+    )
+    log_id = log["id"]
+
+    # OPDRACHT-POORT voor de cyclus. Fail-safe: geen actieve opdracht = geen
+    # cyclus. Een autonome ('auto') cyclus mag bovendien alleen als de opdracht
+    # autonoom_toegestaan heeft; een handmatige cyclus is Jonas' eigen klik.
+    opdracht = engagements.actief()
+    if not opdracht:
+        _log.warning("geen actieve opdracht -> cyclus (%s) niet gestart", trigger)
+        _sluit_log(log_id, 0, 0, 0, afgebroken=True, reden="geen actieve opdracht")
+        return {"afgebroken": True, "runs": 0, "reden": "geen actieve opdracht"}
+    if trigger == "auto" and not opdracht.get("autonoom_toegestaan"):
+        _sluit_log(log_id, 0, 0, 0, afgebroken=True,
+                   reden=f"opdracht '{opdracht['naam']}' staat geen autonome runs toe")
+        return {"afgebroken": True, "runs": 0, "reden": "opdracht niet autonoom"}
+
+    # Welke exploits mogen mee? Read-only altijd; destructief alleen als toegestaan.
+    if config.SCHEDULER_INCLUDE_DESTRUCTIVE:
+        exploits = db.query(
+            "SELECT * FROM exploit_catalog WHERE enabled = TRUE ORDER BY destructiveness, id"
+        )
+    else:
+        exploits = db.query(
+            "SELECT * FROM exploit_catalog WHERE enabled = TRUE AND destructiveness = 'read-only' ORDER BY id"
+        )
+
+    # Enkel de doelen van de actieve opdracht. De runner checkt dit ook nog eens
+    # per run; hier filteren we vooraf zodat de log niet volloopt met weigeringen.
+    targets = db.query(
+        "SELECT * FROM targets WHERE in_scope = TRUE AND engagement_id = %s ORDER BY ip",
+        (opdracht["id"],),
+    )
+    # Exploits boven het maximum van de opdracht vallen er vooraf al uit.
+    maxi = engagements.DESTRUCTIVITEIT.index(opdracht.get("max_destructiveness") or "read-only")
+    exploits = [x for x in exploits if engagements.DESTRUCTIVITEIT.index(x["destructiveness"]) <= maxi]
+
+    n_runs = 0
+    n_findings = 0
+    n_opgelost = 0
+    for target in targets:
+        # Productie-doel? Dan autonoom ALLEEN read-only scans. De runner weigert een
+        # destructieve run op een niet-wegwerp doel sowieso (doeltype-poort); dit
+        # slaat zo'n run proactief over, zodat we de log niet vol geblokkeerde runs
+        # zetten en geen tijd verspillen in het venster.
+        # Destructief autonoom mag alleen op een wegwerp-doel dat óók expliciet
+        # pentest_allowed heeft (CF/Jonas) ÉN in het wegwerp-VLAN (10.0.250.0/24)
+        # zit. Alle drie fail-safe: elk ontbrekend stuk -> enkel read-only op dit doel.
+        # Het :45-:00-venster (hieronder) is het toegestane aanval-venster. De VLAN-
+        # poort is de extra 'autonoom'-rem: zonder mens die meekijkt nooit destructief
+        # buiten het wegwerp-VLAN, ook niet als een productie-doel per ongeluk als
+        # wegwerp + pentest_allowed gemarkeerd zou staan.
+        wegwerp = (target.get("doeltype") or "productie") == "wegwerp"
+        in_wegwerp_vlan = _in_destructief_subnet(str(target["ip"]))
+        # U2: na een mislukte rollback ook geen destructieve run (de runner weigert
+        # die toch; zo vult de cyclus de historiek niet met geblokkeerde runs).
+        mag_destructief = (wegwerp and bool(target.get("pentest_allowed")) and in_wegwerp_vlan
+                           and not target.get("rollback_fout"))
+        onbereikbaar = False
+        for exploit in exploits:
+            if exploit["destructiveness"] != "read-only" and not mag_destructief:
+                continue
+            # Logreview 13-12 (bug 2): doel bleek onbereikbaar (uit) -> rest van dit doel
+            # deze cyclus overslaan i.p.v. elke aanval een lege 'geslaagd'-run te geven.
+            if onbereikbaar:
+                break
+            # Kill-switch per direct? Dan de cyclus meteen afbreken (geen nieuwe run).
+            if killswitch_actief():
+                _log.warning("kill-switch actief -> cyclus (%s) afgebroken na %s runs", trigger, n_runs)
+                _sluit_log(log_id, n_runs, n_findings, n_opgelost, afgebroken=True, reden="kill-switch")
+                return {"afgebroken": True, "runs": n_runs, "reden": "kill-switch"}
+            # Buiten het venster geraakt tijdens een lange cyclus? Netjes stoppen,
+            # zodat we nooit buiten :45-:00 blijven aanvallen.
+            # Ook stoppen als er te weinig tijd over is voor nog een run.
+            if trigger == "auto" and (not in_venster() or _te_weinig_tijd()):
+                _sluit_log(log_id, n_runs, n_findings, n_opgelost, afgebroken=True)
+                return {"afgebroken": True, "runs": n_runs}
+            # Autonoom: de run mag niet langer duren dan het venster nog open is.
+            res = runner.execute_run(target, exploit,
+                                     max_sec=rest_seconden() if trigger == "auto" else None)
+            n_runs += 1
+            if res.get("onbereikbaar"):
+                onbereikbaar = True
+                _log.warning("doel %s onbereikbaar -> overige aanvallen deze cyclus overgeslagen", target["id"])
+            n_findings += len(res.get("finding_ids") or [])
+            n_opgelost += len(res.get("opgeloste_findings") or [])
+
+    # Na de aanval-ronde: hertest-lus (bevestigt fixes van eerdere cycli).
+    if config.SCHEDULER_HERTEST:
+        for target in targets:
+            # Kill-switch of venster-einde? Hertest is read-only maar we respecteren
+            # beide remmen ook hier, zodat 'stop' echt alles stillegt.
+            if killswitch_actief():
+                break
+            if trigger == "auto" and (not in_venster() or _te_weinig_tijd()):
+                break
+            h = hertest.hertest_target(target["id"])
+            n_opgelost += len(h.get("opgeloste_findings") or [])
+
+    # Nog-niet-beoordeelde (open) bevindingen alsnog door de AI halen — ook die het
+    # pentesting-project rechtstreeks pushte. Niet-fataal. Automatische aanroep:
+    # respecteert de AI-backoff/pauze, dus een falende Ollama wordt hier niet extra
+    # belast (zie ai.automatisch_toegestaan).
+    try:
+        ai.beoordeel_onbeoordeeld()
+    except Exception as e:
+        _log.warning("AI-sweep onbeoordeelde bevindingen mislukt: %s", e)
+
+    # Opruimen: verlaten orchestrator-snapshots weg (robuustheid, fase 5).
+    try:
+        cleanup.ruim_verlaten_snapshots()
+    except Exception as e:
+        _log.warning("snapshot-cleanup in cyclus mislukt: %s", e)
+
+    _sluit_log(log_id, n_runs, n_findings, n_opgelost)
+    _log.info("cyclus (%s) klaar: %s runs, %s bevindingen, %s opgelost",
+              trigger, n_runs, n_findings, n_opgelost)
+    return {"afgebroken": False, "runs": n_runs, "findings": n_findings, "opgelost": n_opgelost}
+
+
+def _sluit_log(log_id, n_runs, n_findings, n_opgelost, afgebroken=False, reden="buiten venster"):
+    tekst = f"{n_runs} runs, {n_findings} bevindingen, {n_opgelost} opgelost"
+    if afgebroken:
+        tekst += f" (afgebroken: {reden})"
+    db.execute(
+        "UPDATE scheduler_log SET finished_at = now(), samenvatting = %s WHERE id = %s",
+        (tekst, log_id),
+    )
+
+
+def _loop():
+    """De achtergrond-lus: kijkt periodiek of het venster open is en er dit uur nog
+    niet gedraaid is; zo ja, draait één cyclus."""
+    while not _stop.is_set():
+        try:
+            nu = datetime.now(timezone.utc)
+            # Kill-switch heeft voorrang op alles: ligt die aan, dan start er geen
+            # enkele autonome cyclus, ongeacht het venster.
+            if killswitch_actief():
+                pass
+            # mag_cyclus_starten i.p.v. in_venster: geen late inhaalcyclus na een
+            # herstart (bv. om :57) die tot na :00 doorloopt.
+            elif mag_cyclus_starten(nu) and not _al_gedraaid_dit_uur(nu):
+                _log.info("venster open (:%02d) -> autonome cyclus start", nu.minute)
+                run_cycle("auto")
+        except Exception as e:
+            # Een fout in één cyclus mag de scheduler-thread niet doden; de volgende
+            # ronde probeert opnieuw. (De runner logt de details per run al.)
+            _log.error("scheduler-lus ving een fout op: %s", e)
+        # Wachten met kleine stappen zodat stop() snel aanslaat.
+        _stop.wait(config.SCHEDULER_POLL_SECONDS)
+
+
+def start() -> None:
+    """Start de achtergrond-thread, maar alleen als de scheduler aanstaat."""
+    global _thread
+    if not config.SCHEDULER_ENABLED:
+        return
+    if _thread and _thread.is_alive():
+        return
+    _stop.clear()
+    _thread = threading.Thread(target=_loop, name="orchestrator-scheduler", daemon=True)
+    _thread.start()
+    _log.info("scheduler gestart (venster minuut %s-%s, destructief-autonoom=%s, "
+              "wegwerp-VLAN=%s, kill-switch-bestand=%s)",
+              config.SCHEDULER_WINDOW_START_MIN, config.SCHEDULER_WINDOW_END_MIN,
+              config.SCHEDULER_INCLUDE_DESTRUCTIVE,
+              ",".join(config.SCHEDULER_DESTRUCTIVE_SUBNETS),
+              config.SCHEDULER_KILLSWITCH_FILE)
+    if killswitch_actief():
+        _log.warning("LET OP: kill-switch staat AAN bij opstart -> scheduler draait niets tot die uit is")
+
+
+def stop() -> None:
+    """Stopt de achtergrond-thread (voor een nette shutdown)."""
+    _stop.set()
+
+
+def set_killswitch(aan: bool, door: str = "ui") -> None:
+    """Zet de DB-kill-switch aan of uit (UI-knop). De achtergrond-thread blijft leven,
+    maar killswitch_actief() laat 'm per direct niets meer draaien. Het losse bestand-
+    sentinel staat hier los van; die blijft gelden zolang het bestand bestaat."""
+    db.execute(
+        """UPDATE scheduler_control
+           SET killswitch = %s, changed_at = now(), changed_by = %s WHERE id = 1""",
+        (aan, door),
+    )
+    _log.warning("kill-switch (DB) gezet op %s door %s", "AAN" if aan else "uit", door)
+    # Onveranderlijk vastleggen wie de noodrem trok of losliet.
+    actielog.log_actie("scheduler.killswitch", resultaat="AAN" if aan else "uit",
+                       details={"door": door})

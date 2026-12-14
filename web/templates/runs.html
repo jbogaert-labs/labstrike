@@ -1,0 +1,80 @@
+<!doctype html>
+<!--
+  web/templates/runs.html  -  Alle runs, gepagineerd (backlog B9)
+  WAT:   elke run ooit, nieuwste eerst, per 50, met filter op status en doel.
+  WAAROM: dashboard en doelpagina tonen enkel de laatste 25/30; oudere runs waren
+         enkel bereikbaar als je het nummer al kende. Enkel lezen: start niets.
+-->
+<html lang="{{ ui_taal() }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ _t('runs.titel') }} · orchestrator</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
+    main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+    a { color: #9ecbff; }
+    .muted { color: #9aa4b2; font-size: 13px; }
+    .ok { color: #3fb950; } .bad { color: #ff7b72; } .warn { color: #e3b341; }
+    .pill { display: inline-block; padding: 1px 7px; border-radius: 10px; background: #1f2430; font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 6px 0 14px; }
+    th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #2a2f3a; }
+    .tabel-wrap { overflow-x: auto; }
+    button, select { background: #161a22; color: #e6e6e6; border: 1px solid #2a2f3a; border-radius: 6px; padding: 4px 8px; }
+    .bladeren { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+<main>
+  {% include "_gebruiker.html" %}
+  <p><a href="/">{{ _t('alg.terug_dashboard') }}</a></p>
+  <h1>{{ _t('runs.kop') }}</h1>
+  <p class="muted">{{ _t('runs.aantal', n=totaal) }}{% if status or doel is not none %} {{ _t('runs.met_filter') }}{% endif %} · {{ _t('runs.nieuwste_eerst') }}</p>
+
+  {# GET-formulier: de filter staat in de URL, dus deelbaar en terug-knop-vriendelijk.
+     data-auto-submit (app.js) verstuurt bij wijzigen; de knop blijft voor zonder JS. #}
+  <form method="get" action="/runs" class="bladeren">
+    <label>{{ _t('alg.status') }}
+      <select name="status" data-auto-submit>
+        <option value="">{{ _t('alg.alle') }}</option>
+        {% for s in statussen %}<option value="{{ s }}" {% if s == status %}selected{% endif %}>{{ s|_w }}</option>{% endfor %}
+      </select></label>
+    <label>{{ _t('alg.doel') }}
+      <select name="doel" data-auto-submit>
+        <option value="">{{ _t('alg.alle') }}</option>
+        {% for d in doelen %}<option value="{{ d.id }}" {% if d.id == doel %}selected{% endif %}>{{ d.ip }}{% if d.hostname %} ({{ d.hostname }}){% endif %}</option>{% endfor %}
+      </select></label>
+    <button>{{ _t('alg.filter') }}</button>
+  </form>
+
+  {% if runs %}
+  <div class="tabel-wrap">
+  <table>
+    <tr><th>#</th><th>{{ _t('alg.doel') }}</th><th>{{ _t('alg.aanval') }}</th><th>{{ _t('alg.status') }}</th><th>{{ _t('alg.snapshot') }}</th><th>{{ _t('alg.oordeel') }}</th><th>{{ _t('alg.score') }}</th><th>{{ _t('alg.wanneer') }}</th></tr>
+    {% for r in runs %}
+    <tr>
+      <td><a href="/runs/{{ r.id }}">#{{ r.id }}</a></td>
+      <td><a href="/targets/{{ r.target_id }}">{{ r.ip }}</a>{% if r.hostname %} <span class="muted">{{ r.hostname }}</span>{% endif %}</td>
+      <td>{{ r.exploit_naam }}{% if r.is_hertest %} <span class="pill">{{ _t('alg.hertest') }}</span>{% endif %}</td>
+      <td><span class="pill{% if r.status == 'afgebroken' %} bad{% endif %}" {% if r.afbreek_reden %}title="{{ r.afbreek_reden|_w }}"{% endif %}>{{ r.status|_w }}</span></td>
+      <td>{% if r.snapshot_id %}{% if r.rolled_back %}<span class="ok" title="{{ r.proxmox_snapname }}">↺ {{ _t('alg.teruggerold') }}</span>{% else %}<span class="warn" title="{{ r.proxmox_snapname }}">● {{ _t('alg.staat_nog') }}</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td>{% if r.status == 'geslaagd' %}{{ r.ai_oordeel|_w }}{% else %}<span class="muted">{{ _t('alg.nvt') }}</span>{% endif %}</td>
+      <td>{{ r.score if r.score is not none else '—' }}</td>
+      <td class="muted">{{ (r.finished_at or r.started_at) | bt }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  </div>
+  {# Bladeren: de filters blijven behouden in de links. #}
+  {% set f %}{% if status %}&status={{ status | urlencode }}{% endif %}{% if doel is not none %}&doel={{ doel }}{% endif %}{% endset %}
+  <p class="bladeren">
+    {% if pagina > 1 %}<a href="/runs?pagina={{ pagina - 1 }}{{ f }}">{{ _t('alg.nieuwer') }}</a>{% endif %}
+    <span class="muted">{{ _t('alg.pagina_van', pagina=pagina, paginas=paginas) }}</span>
+    {% if pagina < paginas %}<a href="/runs?pagina={{ pagina + 1 }}{{ f }}">{{ _t('alg.ouder') }}</a>{% endif %}
+  </p>
+  {% else %}<p class="muted">{{ _t('runs.geen') }}{% if status or doel is not none %} {{ _t('runs.met_filter') }}{% endif %}.</p>{% endif %}
+</main>
+<script src="/static/app.js" defer></script>
+</body>
+</html>

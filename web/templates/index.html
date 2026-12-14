@@ -1,0 +1,915 @@
+<!doctype html>
+<!--
+  web/templates/index.html  -  Het dashboard
+  WAT:   Toont op één plek: scope-waarschuwing, status attacker-container,
+         hardening-scores, open bevindingen (met AI-oordeel), de dekkingsmatrix
+         (target × exploit), doelen (+ toevoegen + aanval/hertest starten), de
+         scheduler-historiek en de recente runs.
+  WAAROM server-rendered (geen zware JS): makkelijk te begrijpen en te debuggen;
+         alles wat de orchestrator weet staat hier zichtbaar bij elkaar.
+-->
+<html lang="{{ ui_taal() }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {# Live-status: ververs de pagina vanzelf zolang er een aanval 'bezig' is. #}
+  {% if live_actief %}<meta http-equiv="refresh" content="8">{% endif %}
+  <title>AI-pentest-orchestrator</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
+    header { background: #171a21; padding: 14px 20px; border-bottom: 1px solid #2a2f3a; }
+    h1 { font-size: 18px; margin: 0; }
+    main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+    section { background: #171a21; border: 1px solid #2a2f3a; border-radius: 8px; padding: 14px 16px; margin: 14px 0; }
+    h2 { font-size: 15px; margin: 0 0 10px; color: #9ecbff; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #262b35; }
+    th { color: #9aa4b2; font-weight: 600; }
+    input, select, button { font: inherit; padding: 6px 8px; background: #0f1115; color: #e6e6e6; border: 1px solid #2a2f3a; border-radius: 6px; }
+    button { background: #1f6feb; border-color: #1f6feb; cursor: pointer; }
+    button.secondary { background: #0f1115; border-color: #2a2f3a; }
+    .banner { background: #3a1d1d; border: 1px solid #5a2a2a; color: #ffbcbc; padding: 8px 12px; border-radius: 6px; font-size: 13px; }
+    .ok { color: #57d977; } .bad { color: #ff7b72; } .warn { color: #ffcf5a; }
+    .pill { padding: 1px 7px; border-radius: 10px; font-size: 12px; background: #262b35; }
+    /* Tabs (zie <nav id="tabs">) */
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 14px 0 4px; border-bottom: 1px solid #2a2f3a; }
+    .tabs button { background: transparent; border: 1px solid transparent; border-bottom: none;
+                   border-radius: 8px 8px 0 0; color: #9aa4b2; padding: 8px 14px; }
+    .tabs button.actief { background: #161a21; border-color: #2a2f3a; color: #e6e6e6; font-weight: 600; }
+    .score { font-weight: 700; }
+    form.inline { display: inline; }
+    .muted { color: #9aa4b2; font-size: 12px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    /* Severity-kleuren voor de bevindingen-tabel. */
+    .sev-KRITIEK { color: #ff7b72; font-weight: 700; }
+    .sev-HOOG { color: #ffa657; font-weight: 600; }
+    .sev-MIDDEL { color: #ffcf5a; }
+    .sev-LAAG { color: #9ecbff; }
+    .sev-INFO { color: #9aa4b2; }
+    /* Dekkingsmatrix: compacte cellen met een glyph per (doel, exploit). */
+    .matrix td, .matrix th { text-align: center; padding: 4px 6px; }
+    .matrix th.tgt, .matrix td.tgt { text-align: left; white-space: nowrap; }
+    .cell { display: inline-block; min-width: 20px; }
+    .oordeel-kwetsbaar { color: #ff7b72; } .oordeel-niet-kwetsbaar { color: #57d977; }
+    .oordeel-onzeker { color: #ffcf5a; } .oordeel-nog-niet-beoordeeld { color: #9aa4b2; }
+    /* Fasen-paneel: één chip per fase, gekleurd naar de stand. */
+    .fase { display:inline-block; min-width:94px; padding:3px 8px; border-radius:6px; font-size:12px; border:1px solid #2a2f3a; }
+    .fase-leeg { color:#9aa4b2; }
+    .fase-bezig { background:#20304a; color:#9ac4ff; border-color:#30567f; }
+    .fase-schoon { background:#163016; color:#9ae6a0; border-color:#2f6a33; }
+    .fase-kwetsbaar { background:#3a1d1d; color:#ff9a9a; border-color:#803030; }
+    .live-row { background:#161f2e; }
+    /* Veiligheidsbanner (#2): status in één oogopslag, gekleurd naar het risico. */
+    .safety { border-radius: 8px; padding: 10px 14px; margin: 14px 0; border: 1px solid #2a2f3a; }
+    .safety-veilig { background:#12240f; border-color:#2f6a33; }
+    .safety-letop  { background:#2a2410; border-color:#7f6a30; }
+    .safety-gevaar { background:#3a1d1d; border-color:#803030; }
+    .safety-kop { font-size: 14px; margin-bottom: 6px; }
+    .safety-pills { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; color:#c9d1d9; }
+    .spill { white-space: nowrap; }
+    .safety-mismatch { margin-top:8px; padding-top:8px; border-top:1px solid #803030; color:#ffbcbc; font-size:12px; }
+    /* Scope-overzicht: één tegel per poort-niveau (geblokkeerd / scans / aanvalbaar). */
+    .tegels { display:flex; gap:10px; flex-wrap:wrap; }
+    .tegel { flex:1 1 160px; border:1px solid #2a2f3a; border-radius:8px; padding:10px 12px; }
+    .tegel b { font-size:22px; display:block; }
+    /* Backlog D3: KPI-tegels zijn links naar een tab; kleur enkel bij aandacht. */
+    .kpi { margin:10px 0 12px; }
+    .kpi a.tegel { color:inherit; text-decoration:none; flex:1 1 120px; }
+    .kpi a.tegel:hover { border-color:#4a5468; }
+    .kpi .kpi-rood { border-color:#803030; background:#2a1414; }
+    .kpi .kpi-rood b { color:#ff7b72; }
+    .kpi .kpi-geel { border-color:#6a5a20; background:#2a2412; }
+    .kpi .kpi-geel b { color:#ffcf5a; }
+    .niv-geblokkeerd { color:#9aa4b2; } .niv-scans { color:#57d977; } .niv-aanvalbaar { color:#ffcf5a; }
+    .tegel.niv-aanvalbaar { border-color:#6a5a20; background:#2a2412; }
+    a { color:#9ecbff; text-decoration:none; } a:hover { text-decoration:underline; }
+    /* Compacte inline triage-knoppen in de open-bevindingen-tabel. */
+    form.triage { display:flex; gap:4px; align-items:center; flex-wrap:nowrap; }
+    form.triage select, form.triage input { padding:3px 6px; font-size:12px; }
+    form.triage button { padding:3px 8px; }
+    /* Noodrem-balk + grote STOP-knop (prominent bovenaan). */
+    .noodrem { border-color:#5a2a2a; }
+    .noodrem-actief { background:#3a1d1d; border-color:#803030; }
+    .stopbtn { background:#c0392b; border-color:#c0392b; font-size:15px; font-weight:700; padding:10px 18px; }
+    /* 'verweesd/hangend'-markering (data-hygiëne): rood, opvallend. */
+    .verweesd { color:#ff7b72; font-weight:600; }
+    tr.verweesd-row { background:#2a1414; }
+    button[disabled] { opacity:.5; cursor:not-allowed; }
+    details.beheer > summary { cursor:pointer; color:#9ecbff; }
+    .beheer-body { padding:8px 0 2px; }
+    .beheer-body select, .beheer-body button, .beheer-body input { padding:4px 8px; font-size:12px; }
+  </style>
+</head>
+<body>
+  <header><h1>AI-pentest-orchestrator <span class="muted">· {{ _t('idx.ondertitel') }}</span></h1>
+    {# Link naar het onveranderlijke actielogboek (wie deed wat, wanneer, waarop). #}
+    <a href="/logboek" style="font-size:13px">📜 {{ _t('idx.nav_log') }}</a>
+    <a href="/samenvatting" style="font-size:13px">📈 {{ _t('idx.nav_week') }}</a>
+    {# ntfy 8/12: instellingenblok Meldingen (ntfy) met testknop. #}
+    <a href="/instellingen/meldingen" style="font-size:13px">🔔 {{ _t('idx.nav_meld') }}</a>
+    {# 13-12: web-pentest van de eigen webapps vóór ze online gaan. #}
+    <a href="/webpentest" style="font-size:13px">🌐 {{ _t('wp.kop') }}</a>
+    {# 13-12: database-pentest van de eigen PostgreSQL-/MariaDB-clusters. #}
+    <a href="/dbpentest" style="font-size:13px">🗄️ {{ _t('idx.nav_db') }}</a>
+    {# 13-12: infra-pentestmodules (segmentatie, Docker, SSH, Proxmox, Authentik, NPM). #}
+    <a href="/infra" style="font-size:13px">🧱 {{ _t('idx.nav_infra') }}</a></header>
+  <main>
+    {% include "_gebruiker.html" %}
+
+    {# ---- Veiligheidsbanner (#2): de belangrijkste veiligheidsstatus bovenaan, in
+       één oogopslag. Rood = autonome destructieve modus bewapend, geel = scheduler
+       actief (niet-destructief), groen = veilig-idle. Plus een SCOPE-MISMATCH-regel
+       zodra een doel in_scope staat maar door de scope-poort geweigerd wordt. ---- #}
+    {% set insc = targets | selectattr('in_scope') | list %}
+    {% set insc_count = insc | length %}
+    {% set buiten_count = (targets | length) - insc_count %}
+    {% set insc_wegwerp = insc | selectattr('doeltype', 'equalto', 'wegwerp') | list %}
+    {% if scheduler_aan and scheduler_destructief %}{% set niveau = 'gevaar' %}
+    {% elif scheduler_aan %}{% set niveau = 'letop' %}
+    {% else %}{% set niveau = 'veilig' %}{% endif %}
+    <div class="safety safety-{{ niveau }}">
+      <div class="safety-kop">
+        {% if niveau == 'gevaar' %}{{ _th('idx.gevaar') }}
+        {% elif niveau == 'letop' %}{{ _th('idx.letop') }}
+        {% else %}{{ _th('idx.veilig') }}{% endif %}
+      </div>
+      <div class="safety-pills">
+        <span class="spill">Scheduler: {% if scheduler_aan %}<span class="warn">{{ _t('doel.aan') }}</span>{% else %}<span class="ok">{{ _t('doel.uit') }}</span>{% endif %}</span>
+        <span class="spill">{{ _t('idx.destr_auto') }}: {% if scheduler_destructief %}<span class="bad">{{ _t('doel.aan') }}</span>{% else %}<span class="ok">{{ _t('doel.uit') }}</span>{% endif %}</span>
+        <span class="spill">{{ _t('idx.venster') }}: {% if venster.open %}<span class="warn">{{ _t('idx.open') }}</span>{% else %}<span class="ok">{{ _t('idx.dicht') }}</span>{% endif %} <span class="muted">({{ _t('idx.nu') }} :{{ '%02d' | format(venster.minuut) }} · {{ _t('idx.venster_kl') }} :{{ '%02d' | format(venster.start) }}–:00)</span></span>
+        <span class="spill">{{ _t('opdr.th_inscope') }}: {% if insc_count %}<span class="warn">{{ insc_count }}</span>{% else %}<span class="ok">0</span>{% endif %} <span class="muted">· {{ _t('idx.n_buiten', n=buiten_count) }}</span>{% if insc_wegwerp %} · <span class="bad">{{ _t('idx.n_wegwerp', n=insc_wegwerp|length) }}</span>{% endif %}</span>
+        <span class="spill">Attacker: {% if attacker_ok %}<span class="ok">● {{ _t('idx.actief') }}</span>{% else %}<span class="bad">● {{ _t('idx.weg') }}</span>{% endif %}</span>
+      </div>
+      {% if scope_mismatches %}
+      <div class="safety-mismatch">
+        ⚠ <b>SCOPE-MISMATCH</b> — {{ _t('idx.mismatch', n=scope_mismatches|length) }}:
+        {% for m in scope_mismatches %}<span class="pill">{{ m.ip }}{% if m.reden %} · {{ m.reden|_w }}{% endif %}</span> {% endfor %}
+        <span class="muted">{{ _t('idx.mismatch_fix') }}</span>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="banner">
+      {{ _th('idx.juridisch') }}
+    </div>
+
+    {# Actieve opdracht (engagement). WAAROM bovenaan: de scope-poort gebruikt de
+       scope van deze opdracht; zonder actieve opdracht draait er niets. #}
+    {% set opdr = actieve_opdracht() %}
+    {% if opdr %}
+    <div class="banner" style="background:#1d2a3a;color:#9ac4ff;border-color:#30567f">
+      {{ _t('idx.actieve_opdr') }}: <b>{{ opdr.naam }}</b> · scope {{ opdr.scope_subnets | join(', ') }}
+      · max {{ opdr.max_destructiveness }} · <a href="/opdrachten">{{ _t('idx.opdr_beheren') }}</a>
+      {# Backlog G7: mag er nu iets draaien binnen de opdracht (tijd, dagvenster,
+         toestemming)? Zo zie je naast de STOP-knop meteen waarom er niets loopt. #}
+      {% set nu = opdracht_nu_open(opdr) %}
+      <br><span id="nu-open">{% if nu.open %}<span class="ok">● {{ _t('idx.nu_open') }}</span>
+        <span class="muted">({{ _t('idx.poorten') }})</span>{% else %}<span class="bad">● {{ _t('idx.nu_dicht') }}</span>: {{ nu.reden|_w }}{% if nu.opent_om %}
+        · {{ _th('idx.opent', tijd=nu.opent_om|bt) }}{% else %} · {{ _t('idx.niet_meer') }}{% endif %}{% endif %}</span>
+    </div>
+    {% else %}
+    <div class="banner" style="background:#3a1d1d;color:#ff9a9a;border-color:#803030">
+      {{ _th('idx.geen_opdr') }} <a href="/opdrachten">{{ _t('idx.activeer') }}</a>.
+    </div>
+    {% endif %}
+
+    {# Flash-melding na een redirect (bv. een geblokkeerde aanval). Zonder dit zag
+       je na een blokkade enkel het dashboard, zonder reden. #}
+    {% if melding %}
+    <div class="banner" style="{% if melding.soort == 'fout' %}background:#3a1d1d;color:#ff9a9a;border-color:#803030{% elif melding.soort == 'ok' %}background:#163016;color:#9ae6a0;border-color:#2f6a33{% else %}background:#1d2a3a;color:#9ac4ff;border-color:#30567f{% endif %}">
+      {{ melding.tekst }}
+    </div>
+    {% endif %}
+
+    {# NOODREM bovenaan en prominent (review-punt 3): één grote STOP-knop die de
+       autonome scheduler per direct stillegt. Staat de kill-switch al aan, dan toont
+       deze balk rood 'STOP actief' met een Vrijgeven-knop. #}
+    <section class="noodrem{% if killswitch_aan %} noodrem-actief{% endif %}">
+      <div class="row">
+        <div>
+          {% if killswitch_aan %}
+            <span class="bad" style="font-size:15px;font-weight:700">■ {{ _t('idx.stop_actief') }}</span>
+          {% else %}
+            <b>{{ _t('idx.noodrem') }}</b> <span class="muted">— {{ _t('idx.noodrem_uitleg') }}</span>
+          {% endif %}
+        </div>
+        <div style="margin-left:auto" class="row">
+          {% if killswitch_aan %}
+          <form class="inline" action="/scheduler/killswitch" method="post"
+                data-bevestig="{{ _t('idx.ks_uit_bev') }}">
+            <input type="hidden" name="aan" value="uit">
+            <button type="submit" class="secondary" title="{{ _t('idx.vrijgeven_title') }}">▶ {{ _t('idx.vrijgeven') }}</button>
+          </form>
+          {% else %}
+          {# /scheduler/stop: werkt ook zonder login (vergrendeld dashboard). #}
+          <form class="inline" action="/scheduler/stop" method="post"
+                data-bevestig="{{ _t('idx.ks_aan_bev') }}">
+            <button type="submit" class="stopbtn" title="{{ _t('idx.stop_title') }}">■ STOP scheduler</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+      <p class="muted" style="margin:8px 0 0">{{ _th('idx.zonder_ui') }}</p>
+    </section>
+
+    {# Rapport per opdracht: HTML (bekijken) of PDF (voor de klant), NL of EN.
+       Puur lezen; start niets. Zonder opdrachten-model staat hier enkel 'Homelab'. #}
+    {% if rapport_opdrachten %}
+    <section data-tab="koppelingen">
+      <h2>{{ _t('idx.rapporten') }}</h2>
+      <table>
+        {% for o in rapport_opdrachten %}
+        <tr><td>{{ o.naam }}{% if o.actief %} <span class="pill">{{ _t('opdr.actief_klein') }}</span>{% endif %}
+              {% if o.klant %}<span class="muted"> · {{ o.klant }}</span>{% endif %}</td>
+            <td style="text-align:right">
+              <a href="/opdrachten/{{ o.id }}/rapport?taal=nl" target="_blank">HTML NL</a> ·
+              <a href="/opdrachten/{{ o.id }}/rapport?taal=en" target="_blank">HTML EN</a> ·
+              <a href="/opdrachten/{{ o.id }}/rapport?taal=nl&amp;formaat=pdf">PDF NL</a> ·
+              <a href="/opdrachten/{{ o.id }}/rapport?taal=en&amp;formaat=pdf">PDF EN</a></td></tr>
+        {% endfor %}
+      </table>
+    </section>
+    {% endif %}
+
+    <section>
+      <div class="row">
+        <div>{{ _t('idx.attacker') }}:
+          {% if attacker_ok %}<span class="ok">● {{ _t('idx.actief') }}</span>{% else %}<span class="bad">● {{ _t('idx.niet_bereikbaar') }}</span>{% endif %}
+          <span class="muted"> · {{ _t('idx.proxmox') }}:</span>
+          {% if proxmox_health.ok is none %}<span class="muted" title="{{ proxmox_health.info }}">● {{ proxmox_health.info|_w }}</span>
+          {% elif proxmox_health.ok %}<span class="ok" title="{{ proxmox_health.info }}">● {{ _t('idx.bereikbaar') }}</span>
+          {% else %}<span class="bad" title="{{ proxmox_health.info }}">● {{ _t('idx.onbereikbaar') }}</span>{% endif %}
+          <span class="muted"> · Scheduler:</span>
+          {% if killswitch_aan %}<span class="bad">■ STOP</span>
+          {% elif scheduler_aan %}<span class="ok">{{ _t('doel.aan') }}</span> <span class="muted">({{ _t('idx.venster_kl') }} :45–:00)</span>{% else %}<span class="muted">{{ _t('doel.uit') }}</span>{% endif %}
+        </div>
+        <div style="margin-left:auto" class="row">
+          {# 'Cyclus nu draaien' is bewust uitgeschakeld als er geen in-scope wegwerp-doel
+             in VLAN 250 is: dan heeft een cyclus geen destructief doel en voorkomen we een
+             per ongeluk gestarte brede run (review-punt 3). Read-only recon kan dan nog via
+             een losse aanval per doel. #}
+          <form class="inline" action="/scheduler/run-now" method="post"
+                data-bevestig="{{ _t('idx.cyclus_bev') }}">
+            <button type="submit" class="secondary"{% if not heeft_vlan250_doel %} disabled title="{{ _t('idx.cyclus_geen') }}"{% else %} title="{{ _t('idx.cyclus_title') }}"{% endif %}>{{ _t('idx.cyclus') }}</button>
+          </form>
+          <form class="inline" action="/cleanup/snapshots" method="post"
+                data-bevestig="{{ _t('idx.snap_bev') }}">
+            <button type="submit" class="secondary" title="{{ _t('idx.snap_title') }}">{{ _t('idx.snap_op') }}</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="row">
+        <div><b>{{ _t('idx.venster') }}</b> (:{{ '%02d' | format(venster.start) }}–:00):
+          {% if venster.open %}<span class="ok">● {{ _t('idx.open') }}</span>{% else %}<span class="muted">● {{ _t('idx.dicht') }}</span>{% endif %}
+          <span class="muted">({{ _t('idx.nu') }} :{{ '%02d' | format(venster.minuut) }})</span>
+        </div>
+        <div class="muted" style="margin-left:auto">
+          {{ _t('idx.destr_auto') }}: {% if scheduler_destructief %}<span class="warn">{{ _t('doel.aan') }}</span>{% else %}<span class="muted">{{ _t('doel.uit') }}</span>{% endif %}
+          · {{ _th('idx.volgorde') }}
+        </div>
+      </div>
+      <p class="muted">{{ _th('idx.venster_uitleg') }}</p>
+      <p class="muted">{{ _th('idx.destr_uitleg', vlan=wegwerp_vlan) }}</p>
+    </section>
+
+    {# Scope- & doeltype-overzicht: wat laten de poorten NU effectief toe? Berekend in
+       main._poort_status (zelfde volgorde als de runner), puur informatief. #}
+    {# TABS (testronde 30/11: de pagina was te lang). Elke sectie hieronder heeft
+       data-tab; een klein script toont enkel de gekozen groep en onthoudt de keuze
+       (#tab in de URL + localStorage). Zonder JavaScript zie je gewoon alles.
+       Noodrem, status en venster hierboven blijven altijd zichtbaar. #}
+    {# Backlog D3: KPI-kop. Eén rij kerncijfers; elke tegel linkt naar de tab waar
+       het detail staat. Rood/geel enkel als er iets aandacht vraagt. #}
+    <div class="tegels kpi" aria-label="{{ _t('idx.kpi') }}">
+      <a class="tegel{% if kpi.kritiek %} kpi-rood{% endif %}" href="#bevindingen"><b>{{ kpi.kritiek }}</b>{{ _t('idx.kpi_kritiek') }}</a>
+      <a class="tegel{% if kpi.hoog %} kpi-geel{% endif %}" href="#bevindingen"><b>{{ kpi.hoog }}</b>{{ _t('idx.kpi_hoog') }}</a>
+      <a class="tegel{% if kpi.over_termijn %} kpi-rood{% endif %}" href="#bevindingen"><b>{{ kpi.over_termijn }}</b>{{ _t('idx.kpi_over') }}</a>
+      <a class="tegel" href="#bevindingen"><b>{{ kpi.nieuw_week }}</b>{{ _t('idx.kpi_nieuw') }}</a>
+      <a class="tegel" href="#bevindingen" title="{{ _t('idx.kpi_gem_title', n=kpi.score_doelen) }}"><b>{{ kpi.gem_score if kpi.gem_score is not none else '—' }}</b>{{ _t('idx.kpi_gem') }}</a>
+      <a class="tegel" href="#runs">{% set c = kpi.laatste_cyclus %}<b{% if c %} style="font-size:15px"{% endif %}>{% if c %}{{ c.started_at | bt }}{% else %}—{% endif %}</b>{{ _t('idx.kpi_cyclus') }}{% if c %} <span class="muted">({{ c.trigger }})</span>{% endif %}</a>
+    </div>
+
+    <nav class="tabs" id="tabs" aria-label="{{ _t('idx.tabs') }}">
+      <button type="button" data-tab="bevindingen">{{ _t('wp.bevindingen') }} <span class="pill">{{ open_findings | length }}</span></button>
+      <button type="button" data-tab="doelen">{{ _t('idx.doelen') }} <span class="pill">{{ targets | length }}</span></button>
+      <button type="button" data-tab="runs">Runs{% if hangende_runs or hangende_cycli %} <span class="pill" style="background:#5a2a2a">⚠</span>{% endif %}</button>
+      <button type="button" data-tab="koppelingen">{{ _t('idx.koppelingen') }}</button>
+    </nav>
+
+    <section data-tab="doelen">
+      {# Backlog B2: doelen die niet meer in de CF-inventaris staan. Enkel een voorstel:
+         er wordt nooit iets automatisch weggehaald. #}
+      {% if cf_verdwenen %}
+      <div class="flash" style="border-color:#e3b341">
+        <b>{{ _t('idx.cf_weg', n=cf_verdwenen|length) }}</b>
+        {{ _t('idx.cf_weg_uitleg') }}
+        <ul style="margin:6px 0 0">
+          {% for t in cf_verdwenen %}
+          <li>{{ t.hostname or t.ip }} <span class="muted">{{ t.ip }} · {{ _t('idx.weg_sinds', wanneer=t.cf_verdwenen_sinds|bt) }}</span>
+            <form class="inline" action="/targets/{{ t.id }}/archiveer" method="post" style="display:inline"
+                  data-bevestig="{{ _t('doel.arch_bev', ip=t.ip) }}">
+              <button type="submit" class="secondary">{{ _t('doel.arch_knop') }}</button></form></li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+      <h2>{{ _t('idx.scope_kop') }} <span class="muted">· {{ _t('idx.scope_sub') }}</span></h2>
+      <div class="tegels">
+        <div class="tegel niv-geblokkeerd"><b>{{ poort_telling.geblokkeerd }}</b>⊘ {{ _t('idx.geen_runs') }} <span class="muted">({{ _t('doel.buiten_scope') }})</span></div>
+        <div class="tegel niv-scans"><b>{{ poort_telling.scans }}</b>🛡 {{ _t('idx.enkel_ro') }}</div>
+        <div class="tegel niv-aanvalbaar"><b>{{ poort_telling.aanvalbaar }}</b>⚠ {{ _t('idx.aanvalbaar') }} <span class="muted">({{ _t('idx.met_snap') }})</span></div>
+      </div>
+      {% set aanvalbaar = targets | selectattr('id', 'in', aanvalbaar_ids) | list %}
+      {% if aanvalbaar %}
+      <p style="margin:10px 0 0"><span class="warn">{{ _t('idx.nu_aanvalbaar') }}:</span>
+        {% for t in aanvalbaar %}<a href="/targets/{{ t.id }}">{{ t.ip }}{% if t.hostname %} ({{ t.hostname }}){% endif %}</a>{% if not loop.last %}, {% endif %}{% endfor %}
+      </p>
+      {% else %}<p class="muted" style="margin:10px 0 0">{{ _t('idx.niets_aanvalbaar') }}</p>{% endif %}
+    </section>
+
+    <section data-tab="doelen">
+      <h2>{{ _t('idx.fasen_kop') }} <span class="muted">· {{ _t('idx.fasen_sub') }}</span></h2>
+      {% set insc = targets | selectattr('in_scope') | list %}
+      {% if insc %}
+      <div style="overflow-x:auto">
+      <table>
+        <tr><th>{{ _t('alg.doel') }}</th>{% for f in fasen %}<th>{{ f|_w }}</th>{% endfor %}<th>{{ _t('idx.d_hertest') }}</th></tr>
+        {% for t in insc %}
+        <tr>
+          <td><a href="/targets/{{ t.id }}">{{ t.ip }}</a>{% if t.hostname %} <span class="muted">({{ t.hostname }})</span>{% endif %}</td>
+          {% for f in fasen %}
+            {% set cel = fase_matrix.get(t.id, {}).get(f) %}
+            <td>
+              {% if f != 'A-recon' and t.doeltype != 'wegwerp' %}<span class="fase fase-leeg" title="{{ _t('idx.prod_title') }}">🛡 {{ _t('alg.nvt') }}</span>
+              {% elif cel and cel.bezig %}<span class="fase fase-bezig" title="{{ _t('idx.n_bezig', n=cel.bezig) }}">● {{ _t('doel.bezig') }}</span>
+              {% elif cel and cel.kwetsbaar %}<span class="fase fase-kwetsbaar" title="{{ _t('doel.kwetsbaar') }} · {{ cel.laatste }}">✗ {{ _t('doel.kwetsbaar') }}</span>
+              {% elif cel and cel.geslaagd %}<span class="fase fase-schoon" title="{{ _t('doel.n_geslaagd', n=cel.geslaagd) }} · {{ cel.laatste }}">✓ {{ _t('doel.gedaan') }}</span>
+              {% elif cel and cel.geblokkeerd %}<span class="fase fase-leeg" title="{{ _t('idx.gebl_title') }}">⊘ {{ _t('doel.geblokkeerd') }}</span>
+              {% else %}<span class="fase fase-leeg">· {{ _t('doel.nog_niet') }}</span>{% endif %}
+            </td>
+          {% endfor %}
+          <td>
+            {% set n = opgelost_per_target.get(t.id, 0) %}
+            {% if n %}<span class="fase fase-schoon" title="{{ _t('idx.ht_opgelost_title', n=n) }}">✓ {{ _t('idx.n_opgelost', n=n) }}</span>
+            {% else %}<span class="fase fase-leeg">—</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </table>
+      </div>
+      <p class="muted">{{ _t('idx.fasen_noot') }}</p>
+      {% else %}<p class="muted">{{ _t('idx.geen_insc') }}</p>{% endif %}
+    </section>
+
+    <section data-tab="bevindingen">
+      <h2>{{ _t('idx.scores_kop') }}</h2>
+      {% if scores %}
+      <table>
+        <tr><th>{{ _t('alg.doel') }}</th><th>{{ _t('alg.score') }}</th><th>{{ _t('idx.dekking') }}</th><th>{{ _t('idx.open_bev') }}</th><th>{{ _t('idx.hertest') }}</th></tr>
+        {% for s in scores %}
+        {# Score pas tonen bij voldoende dekking (review-punt 6): een doel dat amper
+           getest is start op 100 en dat oogt misleidend 'veilig'. Drempel: minstens
+           3 van de ingeschakelde exploits getest. Zo niet -> 'onvoldoende dekking'. #}
+        {% set getest = dekking_per_target.get(s.target_id, 0) %}
+        {# Noemer = wat op dit doel mag draaien (productie: enkel read-only). Drempel 3,
+           of alles wat mag als dat minder is (anders haalt een doel het nooit). #}
+        {% set noemer = dekking_noemer.get(s.target_id, totaal_exploits) %}
+        {% set genoeg = noemer > 0 and getest >= [3, noemer] | min %}
+        <tr>
+          <td><a href="/targets/{{ s.target_id }}">{{ s.ip }}</a>{% if s.hostname %} <span class="muted">({{ s.hostname }})</span>{% endif %}</td>
+          <td class="score">{% if genoeg %}{{ s.score }}{% else %}<span class="muted" title="{{ _t('doel.te_weinig') }}">— {{ _t('doel.onvoldoende') }}</span>{% endif %}</td>
+          <td class="muted" title="{{ _t('idx.dekking_title') }}{% if noemer < totaal_exploits %} ({{ _t('idx.prod_ro') }}){% endif %}">{{ getest }}/{{ noemer }}</td>
+          <td>{{ s.open_findings }}</td>
+          <td>
+            <form class="inline" action="/hertest" method="post"
+                  data-bevestig="{{ _t('idx.ht_bev', ip=s.ip) }}">
+              <input type="hidden" name="target_id" value="{{ s.target_id }}">
+              <button type="submit" class="secondary" title="{{ _t('idx.ht_title') }}">{{ _t('idx.hertest') }}</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </table>
+      {% else %}<p class="muted">{{ _t('idx.geen_insc') }}</p>{% endif %}
+    </section>
+
+    <section data-tab="bevindingen">
+      <h2>{{ _t('idx.open_bev') }}
+        {# Backlog D1: over termijn = verlopen handmatige deadline of verlopen SLA. #}
+        {% if verlopen_deadlines %}<span class="verweesd" style="font-size:14px">· ⏰ {{ _t('idx.n_over', n=verlopen_deadlines) }}</span>{% endif %}
+        <form class="inline" action="/ai/beoordeel-open" method="post" style="float:right"
+              data-bevestig="{{ _t('idx.ai_bev') }}">
+          <button type="submit" class="secondary" title="{{ _t('idx.ai_title') }}">{{ _t('idx.ai_knop') }}</button>
+        </form>
+      </h2>
+      {# Live AI-sweep-status: loopt er nu een beoordeling, en hoe ver staat die? #}
+      <p class="muted" style="margin-top:0">
+        {{ _t('idx.ai_beoordeling') }}:
+        {% if sweep.bezig %}<span style="color:#9ac4ff">● {{ _t('doel.bezig') }} — {{ _t('idx.x_van_y', x=sweep.beoordeeld, y=sweep.gevonden) }}</span> <span class="muted">({{ _t('idx.ververst') }})</span>
+        {% elif sweep.laatste %}{{ _t('idx.laatste_sweep', wanneer=sweep.laatste.klaar|bt) }}:
+          {# "0 van 0" was verwarrend (testronde 30/11): zeg dan dat er niets openstond. #}
+          {% if sweep.laatste.ok and not sweep.laatste.gevonden %}<span class="ok">{{ _t('idx.geen_onbeoordeeld') }}</span>
+          {% elif sweep.laatste.ok %}<span class="ok">{{ _t('idx.x_van_y', x=sweep.laatste.beoordeeld, y=sweep.laatste.gevonden) }}</span>
+          {% else %}<span class="bad">{{ sweep.laatste.reden|_w }}</span>{% if sweep.laatste.gevonden is defined %} ({{ sweep.laatste.beoordeeld }}/{{ sweep.laatste.gevonden }}){% endif %}{% endif %}
+          {% if sweep.laatste.runs_bijgewerkt %}<span class="muted"> · {{ _t('idx.runs_oordeel', n=sweep.laatste.runs_bijgewerkt) }}</span>{% endif %}
+        {% else %}{{ _t('idx.geen_sweep') }}{% endif %}
+        · {{ _th('idx.wachten', n=onbeoordeeld) }}
+      </p>
+      {# Backoff/pauze van de AUTOMATISCHE sweep: na mislukte sweeps remt die af
+         (wachttijd verdubbelt) en na N fouten op rij ligt hij stil tot 'Hervat'.
+         Zo zie je meteen waarom er geen nieuwe oordelen bijkomen. #}
+      {% if sweep.backoff and sweep.backoff.gepauzeerd %}
+      {# div i.p.v. p: een <form> binnen <p> is ongeldige HTML (browser sluit de p af). #}
+      <div class="bad" style="margin:0 0 .6em">
+        ■ {{ _t('idx.sweep_pauze') }}: {{ sweep.backoff.pauze_reden|_w }}
+        <form class="inline" action="/ai/sweep-hervat" method="post" style="display:inline"
+              data-bevestig="{{ _t('idx.hervat_bev') }}">
+          <button type="submit" class="secondary">{{ _t('idx.hervat') }}</button>
+        </form>
+      </div>
+      {% elif sweep.backoff and sweep.backoff.fouten_op_rij %}
+      <div class="muted" style="margin:0 0 .6em">
+        <span class="bad">{{ _t('idx.remt') }}:</span>
+        {{ _t('idx.fouten', x=sweep.backoff.fouten_op_rij, y=sweep.max_fouten) }},
+        {{ _t('idx.volgende') }} {% if sweep.backoff.volgende_poging %}{{ sweep.backoff.volgende_poging | bt }}{% else %}{{ _t('idx.volgende_ronde') }}{% endif %}.
+        <form class="inline" action="/ai/sweep-hervat" method="post" style="display:inline">
+          <button type="submit" class="secondary" title="{{ _t('idx.backoff_title') }}">Reset backoff</button>
+        </form>
+      </div>
+      {% elif sweep.interval_min %}
+      <p class="muted" style="margin-top:0">{{ _t('idx.sweep_interval', n=sweep.interval_min) }}</p>
+      {% endif %}
+      {# Backlog D1: SLA-beleid + wat over termijn is, langst over eerst. Ingeklapt:
+         de volledige lijst staat hieronder; dit is de "wat eerst"-weergave. #}
+      <p class="muted" style="margin:0 0 .4em">{{ _t('idx.termijn_uitleg') }}
+        ({% for e, d in sla_beleid.items() %}{{ e|_w|lower }} {{ d }} d{% if not loop.last %}, {% endif %}{% else %}{{ _t('idx.sla_uit') }}{% endfor %}; <code>SLA_DAGEN</code>).</p>
+      {% if over_termijn %}
+      <details class="over-termijn" style="margin:0 0 .8em"><summary><span class="verweesd">⏰ {{ _t('idx.over_kop', n=over_termijn|length) }}</span></summary>
+        <table>
+          <tr><th>{{ _t('alg.ernst') }}</th><th>{{ _t('alg.doel') }}</th><th>{{ _t('alg.bevinding') }}</th><th>{{ _t('idx.termijn') }}</th><th>{{ _t('idx.eigenaar') }}</th></tr>
+          {% for f in over_termijn %}
+          <tr>
+            <td class="sev-{{ f.severity }}">{{ f.severity|_w }}</td>
+            <td><a href="/targets/{{ f.target_id }}">{{ f.ip or f.host }}</a></td>
+            <td>{{ f.title }}</td>
+            <td><span class="verweesd">{{ _t('doel.d_over', n=-f.termijn.rest) }}</span> <span class="muted">({{ 'deadline' if f.termijn.bron == 'deadline' else 'SLA' }} {{ f.termijn.vervalt.strftime('%d-%m-%Y') }})</span></td>
+            <td>{{ f.eigenaar or '—' }}</td>
+          </tr>
+          {% endfor %}
+        </table>
+      </details>
+      {% endif %}
+      {# Backlog E9: enkel de bevindingen waarvan jij eigenaar bent (server-side filter). #}
+      {% if mijn_ingelogd %}
+      <p class="mijn-balk">{% if mijn %}{{ _th('idx.enkel_jouw', n=mijn_aantal) }} · <a href="/#bevindingen">{{ _t('idx.alles_tonen') }}</a>
+        {% else %}<a href="/?mijn=1#bevindingen">{{ _t('idx.mijn', n=mijn_aantal) }}</a> <span class="muted">· {{ _t('idx.eigenaar_jij') }}</span>{% endif %}</p>
+      {% elif mijn %}
+      <p class="muted">{{ _t('idx.mijn_login') }}</p>
+      {% endif %}
+      {% if open_tabel %}
+      {# Backlog B4: filterbalk (zoeken, ernst) via /static/app.js; puur weergave. #}
+      <table data-filter>
+        <tr><th>{{ _t('alg.ernst') }}</th><th>{{ _t('alg.doel') }}</th><th>{{ _t('alg.bevinding') }}</th><th>{{ _t('alg.status') }}</th><th>{{ _t('alg.ai_oordeel') }}</th><th>{{ _t('doel.ai_score') }}</th><th>Triage <span class="muted">· {{ _t('doel.handmatig') }}</span></th></tr>
+        {% for f in open_tabel %}
+        <tr data-ernst="{{ f.severity }}">
+          <td class="sev-{{ f.severity }}">{{ f.severity|_w }}</td>
+          <td>{% if f.target_id %}<a href="/targets/{{ f.target_id }}">{{ f.ip or f.host }}</a>{% else %}{{ f.ip or f.host }}{% endif %}{% if f.hostname %} <span class="muted">({{ f.hostname }})</span>{% endif %}</td>
+          <td>{{ f.title }} <span class="muted">· {{ f.port }}/{{ f.proto }}</span>
+            {% if f.ai_toelichting %}<br><span class="muted">{{ f.ai_toelichting }}</span>{% endif %}
+          </td>
+          <td><span class="pill">{{ f.status|_w }}</span>
+            {# Opvolgen: eigenaar + deadline (rood als verlopen). Aanpassen + hertesten
+               gebeurt op de detailpagina van het doel. #}
+            {% if f.eigenaar %}<br><span class="muted">{{ f.eigenaar }}</span>{% endif %}
+            {# Backlog D1: termijn (deadline of SLA): rood = over, geel = ≤ 7 dagen. #}
+            {% set tm = f.termijn %}
+            {% if tm %}<br><span class="{% if tm.staat == 'over' %}verweesd{% elif tm.staat == 'bijna' %}warn{% else %}muted{% endif %}" title="{{ _t('idx.handm_deadline') if tm.bron == 'deadline' else _t('idx.sla_ernst') }}">
+              ⏰ {% if tm.staat == 'over' %}{{ _t('doel.d_over', n=-tm.rest) }}{% else %}{{ _t('doel.d_nog', n=tm.rest) }}{% endif %} · {{ _t('idx.tegen') if tm.bron == 'deadline' else 'SLA' }} {{ tm.vervalt.strftime('%d-%m-%Y') }}</span>{% endif %}
+          </td>
+          <td class="oordeel-{{ f.ai_oordeel }}">{{ f.ai_oordeel|_w }}</td>
+          <td class="score">{{ f.ai_score if f.ai_score is not none else '—' }}</td>
+          {# Snelle handmatige triage vanaf het dashboard (terug naar /). Dezelfde,
+             puur-administratieve route als op de detailpagina; raakt geen aanvalpoort. #}
+          <td>
+            <form class="triage" action="/findings/{{ f.id }}/status" method="post"
+                  data-bevestig="{{ _t('doel.status_bev') }}">
+              <select name="status">
+                {% for s in triage_statussen %}<option value="{{ s }}"{% if s == f.status %} selected{% endif %}>{{ s|_w }}{% if s in triage_afsluitend %} ({{ _t('doel.sluit') }}){% endif %}</option>{% endfor %}
+              </select>
+              <input name="notitie" placeholder="{{ _t('idx.reden') }}" size="10">
+              {# Backlog D2: vervaldatum, enkel gebruikt bij 'Geaccepteerd risico'. #}
+              <input type="date" name="risico_tot" title="{{ _t('doel.risico_tot', n=risico_max_dagen) }}">
+              <button type="submit" class="secondary">{{ _t('doel.zet') }}</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </table>
+      <p class="muted">{{ _th('idx.triage_noot') }}</p>
+      {% elif mijn and mijn_ingelogd %}<p class="muted">{{ _t('idx.geen_mijn') }}</p>
+      {% else %}<p class="muted">{{ _t('idx.geen_open') }}</p>{% endif %}
+    </section>
+
+    {# Data-hygiëne: verweesde / buiten-scope bevindingen apart (review-punt data-hygiëne).
+       Dit zijn open bevindingen zonder gekoppeld doel, of op een doel dat niet in scope
+       staat — vaak uit runs die daar nooit hadden mogen draaien. Ze horen niet in de
+       werklijst hierboven, maar blijven zichtbaar en handmatig te archiveren (triage ->
+       'Buiten scope' / 'Vals positief' / 'Geaccepteerd risico'). #}
+    {% if verweesde_findings %}
+    <section data-tab="bevindingen" style="border-color:#5a2a2a">
+      <h2><span class="verweesd">⚠ {{ _t('idx.verweesd_kop') }}</span>
+        <span class="muted">· {{ verweesde_findings | length }} — {{ _t('idx.verweesd_sub') }}</span></h2>
+      <table>
+        <tr><th>{{ _t('alg.ernst') }}</th><th>{{ _t('alg.doel') }}</th><th>{{ _t('alg.bevinding') }}</th><th>{{ _t('idx.reden_kop') }}</th><th>{{ _t('alg.status') }}</th><th>Triage</th></tr>
+        {% for f in verweesde_findings %}
+        <tr class="verweesd-row">
+          <td class="sev-{{ f.severity }}">{{ f.severity|_w }}</td>
+          <td>{% if f.target_id %}<a href="/targets/{{ f.target_id }}">{{ f.ip or f.host }}</a>{% else %}<span class="muted">{{ f.host }}</span>{% endif %}{% if f.hostname %} <span class="muted">({{ f.hostname }})</span>{% endif %}</td>
+          <td>{{ f.title }} <span class="muted">· {{ f.port }}/{{ f.proto }}</span></td>
+          <td class="muted">{% if not f.target_id %}{{ _t('idx.geen_doel') }}{% else %}{{ _t('idx.doel_buiten') }}{% endif %}</td>
+          <td><span class="pill">{{ f.status|_w }}</span></td>
+          <td>
+            <form class="triage" action="/findings/{{ f.id }}/status" method="post"
+                  data-bevestig="{{ _t('doel.status_bev') }}">
+              <select name="status">
+                {# Voorselectie 'Buiten scope' (verplichte reden): dat is wat een verweesde
+                   of buiten-scope bevinding meestal is. #}
+                {% for s in triage_statussen %}<option value="{{ s }}"{% if s == 'Buiten scope' %} selected{% endif %}>{{ s|_w }}{% if s in triage_afsluitend %} ({{ _t('doel.sluit') }}){% endif %}</option>{% endfor %}
+              </select>
+              <input name="notitie" placeholder="{{ _t('idx.reden') }}" size="10">
+              {# Backlog D2: vervaldatum, enkel gebruikt bij 'Geaccepteerd risico'. #}
+              <input type="date" name="risico_tot" title="{{ _t('doel.risico_tot', n=risico_max_dagen) }}">
+              <button type="submit" class="secondary">{{ _t('doel.zet') }}</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </table>
+    </section>
+    {% endif %}
+
+    {# Data-hygiëne: hangende / verweesde runs & cycli zichtbaar maken (geen opruiming).
+       Een run die te lang op 'bezig' staat (container weg/crash) blijft anders 'live'
+       lijken. Deze sectie maakt ze rood zichtbaar; het echte opruimen loopt apart. #}
+    {% if hangende_runs or hangende_cycli %}
+    <section data-tab="runs" style="border-color:#5a2a2a">
+      <h2><span class="verweesd">⚠ {{ _t('idx.hangend_kop') }}</span>
+        <span class="muted">· {{ _t('idx.hangend_sub') }}</span></h2>
+      {% if hangende_runs %}
+      <table>
+        <tr><th>Run</th><th>{{ _t('alg.doel') }}</th><th>{{ _t('alg.aanval') }}</th><th>{{ _t('idx.gestart') }}</th><th>{{ _t('alg.status') }}</th></tr>
+        {% for r in hangende_runs %}
+        <tr class="verweesd-row">
+          <td><a href="/runs/{{ r.id }}">#{{ r.id }}</a></td>
+          <td>{{ r.ip }}{% if r.hostname %} <span class="muted">({{ r.hostname }})</span>{% endif %}</td>
+          <td>{{ r.exploit_naam }}{% if r.is_hertest %} <span class="pill">{{ _t('alg.hertest') }}</span>{% endif %}</td>
+          <td class="muted">{{ r.started_at | bt }}</td>
+          <td><span class="verweesd">● {{ _t('idx.verweesd_hangt') }}</span></td>
+        </tr>
+        {% endfor %}
+      </table>
+      {% endif %}
+      {% if hangende_cycli %}
+      <p class="muted" style="margin-bottom:4px">{{ _t('idx.hangende_cycli') }}:</p>
+      <table>
+        <tr><th>{{ _t('idx.cyclus_kol') }}</th><th>Trigger</th><th>{{ _t('idx.gestart') }}</th><th>{{ _t('alg.status') }}</th></tr>
+        {% for c in hangende_cycli %}
+        <tr class="verweesd-row">
+          <td>#{{ c.id }}</td><td><span class="pill">{{ c.trigger }}</span></td>
+          <td class="muted">{{ c.started_at | bt }}</td>
+          <td><span class="verweesd">● {{ _t('idx.verweesd_nooit') }}</span></td>
+        </tr>
+        {% endfor %}
+      </table>
+      {% endif %}
+      {# Watchdog: hangende runs worden automatisch afgesloten (status 'afgebroken' + reden).
+         Snapshots blijven altijd onaangeroerd; die opruimen gebeurt bewust apart. #}
+      <p class="muted">{% if watchdog_min %}{{ _t('idx.watchdog', n=watchdog_min) }}{% else %}{{ _t('idx.watchdog_uit') }}{% endif %}
+        {{ _t('idx.watchdog_snap') }}</p>
+    </section>
+    {% endif %}
+
+    {# Door de watchdog afgebroken runs, met de reden voluit. Apart van 'recente runs'
+       omdat zo'n run ouder kan zijn dan de laatste 25 (bv. #122). #}
+    {% if afgebroken_runs %}
+    <section data-tab="runs">
+      <h2>⏹ {{ _t('idx.afgebroken_kop') }} <span class="muted">· {{ _t('idx.afgebroken_sub') }}</span></h2>
+      <table>
+        <tr><th>Run</th><th>{{ _t('alg.doel') }}</th><th>{{ _t('alg.aanval') }}</th><th>{{ _t('idx.gestart') }}</th><th>{{ _t('idx.afgebroken') }}</th><th>{{ _t('idx.reden_kop') }}</th></tr>
+        {% for r in afgebroken_runs %}
+        <tr>
+          <td><a href="/runs/{{ r.id }}">#{{ r.id }}</a></td>
+          <td>{{ r.ip }}{% if r.hostname %} <span class="muted">({{ r.hostname }})</span>{% endif %}</td>
+          <td>{{ r.exploit_naam }}{% if r.is_hertest %} <span class="pill">{{ _t('alg.hertest') }}</span>{% endif %}</td>
+          <td class="muted">{{ r.started_at | bt }}</td>
+          <td class="muted">{{ r.finished_at | bt }}</td>
+          <td>{{ r.afbreek_reden or '—' }}</td>
+        </tr>
+        {% endfor %}
+      </table>
+    </section>
+    {% endif %}
+
+    <section data-tab="doelen">
+      <h2>{{ _t('idx.matrix_kop') }} <span class="muted">· {{ _t('idx.matrix_sub') }}</span></h2>
+      {% if targets and exploits %}
+      <div style="overflow-x:auto">
+      <table class="matrix">
+        <tr>
+          <th class="tgt">{{ _t('alg.doel') }} \ Exploit</th>
+          {% for e in exploits %}<th title="{{ e.naam }}">{{ e.id | replace('EXP-','') }}</th>{% endfor %}
+        </tr>
+        {% for t in targets %}{% if t.in_scope %}
+        <tr>
+          <td class="tgt">{{ t.ip }}{% if t.hostname %} <span class="muted">({{ t.hostname }})</span>{% endif %}</td>
+          {% for e in exploits %}
+            {% set cel = matrix.get(t.id, {}).get(e.id) %}
+            <td>
+              {% if cel and cel.last_run_status %}
+                {% if cel.ai_oordeel == 'kwetsbaar' %}<span class="cell oordeel-kwetsbaar" title="{{ _t('doel.kwetsbaar') }} · {{ cel.last_tested }}">✗</span>
+                {% elif cel.last_run_status == 'geslaagd' %}<span class="cell ok" title="{{ _t('idx.niets_gevonden') }} · {{ cel.last_tested }}">✓</span>
+                {% elif cel.last_run_status == 'geblokkeerd' %}<span class="cell warn" title="{{ _t('doel.geblokkeerd') }}">⊘</span>
+                {% else %}<span class="cell warn" title="{{ cel.last_run_status }}">!</span>{% endif %}
+              {% else %}<span class="cell muted" title="{{ _t('idx.niet_getest') }}">·</span>{% endif %}
+            </td>
+          {% endfor %}
+        </tr>
+        {% endif %}{% endfor %}
+      </table>
+      </div>
+      <p class="muted">{{ _t('idx.legende') }}</p>
+      {% else %}<p class="muted">{{ _t('idx.matrix_leeg') }}</p>{% endif %}
+    </section>
+
+    {# Exploit-catalogus (review-punt 4): de dekkingsmatrix toont enkel INGESCHAKELDE
+       exploits met afgekorte id's, waardoor de web-exploits (categorie 'web') nergens
+       expliciet zichtbaar waren. Dit paneel toont de volledige catalogus per categorie
+       met destructiviteit en of de exploit aanstaat. Ontbreken de web-exploits hier, dan
+       is db/seed_web.sql nog niet geladen (reseed-commando staat in de PR-omschrijving). #}
+    <section data-tab="koppelingen">
+      <h2>{{ _t('idx.cat_kop') }} <span class="muted">· {{ _t('idx.cat_sub') }}</span></h2>
+      {% if exploit_catalogus %}
+      {% for categorie, lijst in exploit_catalogus.items() %}
+      <h3 style="font-size:13px;color:#9aa4b2;margin:10px 0 4px">{{ categorie }} <span class="muted">({{ lijst | length }})</span></h3>
+      <table>
+        <tr><th>{{ _t('opdr.th_naam') }}</th><th>Type</th><th>{{ _t('idx.destructiviteit') }}</th><th>{{ _t('idx.aan_kol') }}</th></tr>
+        {% for e in lijst %}
+        <tr>
+          <td title="{{ e.id }}">{{ e.naam }}</td>
+          <td class="muted">{{ e.id | replace('EXP-','') }}</td>
+          <td>{% if e.destructiveness == 'read-only' %}<span class="ok">read-only</span>{% elif e.destructiveness == 'intrusive' %}<span class="warn">intrusive</span>{% else %}<span class="bad">exploit</span>{% endif %}</td>
+          <td>{% if e.enabled %}<span class="ok">● {{ _t('doel.aan') }}</span>{% else %}<span class="muted">○ {{ _t('doel.uit') }}</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </table>
+      {% endfor %}
+      {% set web = exploit_catalogus.get('web') %}
+      {% if not web %}<p class="muted">{{ _th('idx.geen_web') }}</p>{% endif %}
+      {% else %}<p class="muted">{{ _th('idx.cat_leeg') }}</p>{% endif %}
+    </section>
+
+    <section data-tab="doelen">
+      <h2>{{ _t('idx.doelen') }}</h2>
+      <div class="muted" style="margin-top:0;margin-bottom:10px">
+        <form class="inline" action="/clusterforge/sync" method="post">
+          <button type="submit" class="secondary" title="{{ _t('idx.sync_title') }}">⟳ {{ _t('idx.sync') }}</button>
+        </form>
+        {% if cf_sync_actief %}<span class="ok" title="{{ _t('idx.sync_gezet') }}">● {{ _t('idx.sync_ok') }}</span>{% else %}<span class="muted" title="{{ _t('idx.sync_zet') }}">○ {{ _t('idx.sync_uit') }}</span>{% endif %}
+        <span class="muted">— {{ _th('idx.sync_noot') }}</span>
+      </div>
+      {# Eén compacte rij per doel (review-punt 1). De beheeracties (doeltype/aanval/
+         rollback-toggles + aanval starten) zaten vroeger uitgeklapt in elke rij, wat met
+         14 doelen onleesbaar werd; ze zitten nu achter 'Beheer ▸' per doel (of op de
+         detailpagina). De toggles tonen de HUIDIGE stand als badge + een losse, duidelijk
+         benoemde actieknop ('Maak …' / 'Zet …'), i.p.v. het dubbelzinnige '→ productie'. #}
+      <table>
+        <tr><th>IP</th><th>{{ _t('opdr.th_naam') }}</th><th>VLAN</th><th>{{ _t('idx.effectief') }}</th><th>{{ _t('alg.snapshot') }}</th><th>Scope</th><th>{{ _t('opdr.th_doeltype') }}</th><th>{{ _t('alg.aanval') }}</th><th>{{ _t('idx.beheer') }}</th></tr>
+        {% for t in targets %}
+        {% set p = poorten[t.id] %}
+        <tr>
+          <td><a href="/targets/{{ t.id }}" title="{{ _t('idx.details_doel') }}">{{ t.ip }}</a></td>
+          <td>{{ t.hostname }}</td>
+          <td>{{ t | vlan }}</td>
+          <td><span class="niv-{{ p.niveau }}" title="{{ p.uitleg }}">{{ p.label|_w }}</span></td>
+          <td>{% if t.vm_id %}<span class="ok" title="{{ t.proxmox_node }} · {{ t.vm_type }} {{ t.vm_id }}">● {{ _t('idx.snapbaar') }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+          <td>{% if t.in_scope %}<span class="ok">{{ _t('idx.in_scope') }}</span>{% else %}<span class="bad">{{ _t('idx.buiten') }}</span>{% endif %}</td>
+          <td>{% if nooit_aanraken(t.ip) %}<span class="bad">⛔ {{ _t('doeltype.nooit') }}</span>{% elif t.doeltype == 'wegwerp' %}<span class="warn" title="{{ _t('idx.kloon_title') }}">⚠ {{ _t('doeltype.wegwerp') }}</span>{% else %}<span class="ok" title="{{ _t('idx.prodnode_title') }}">🛡 {{ _t('doeltype.productie') }}</span>{% endif %}</td>
+          <td>{% if t.doeltype == 'wegwerp' %}{% if t.pentest_allowed %}<span class="warn">⚠ {{ _t('doel.aan') }}</span>{% else %}<span class="muted">○ {{ _t('doel.uit') }}</span>{% endif %}{% else %}<span class="muted">{{ _t('alg.nvt') }}</span>{% endif %}</td>
+          <td>
+            <details class="beheer">
+              <summary>{{ _t('idx.beheer') }} ▸</summary>
+              <div class="beheer-body">
+                {# Doeltype: stand + losse actieknop. #}
+                <div class="row">
+                  <span class="muted">{{ _t('opdr.th_doeltype') }} — {{ _t('idx.nu') }}:</span>
+                  {% if nooit_aanraken(t.ip) %}<span class="bad">{{ _t('doeltype.nooit') }}</span>{% elif t.doeltype == 'wegwerp' %}<span class="warn">{{ _t('doeltype.wegwerp') }}</span>{% else %}<span class="ok">{{ _t('doeltype.productie') }}</span>{% endif %}
+                  {% if t.doeltype == 'wegwerp' %}
+                  <form class="inline" action="/targets/{{ t.id }}/doeltype" method="post">
+                    <input type="hidden" name="doeltype" value="productie">
+                    <button type="submit" class="secondary" title="{{ _t('idx.maak_prod_title') }}">{{ _t('idx.maak_prod') }}</button>
+                  </form>
+                  {% else %}
+                  <form class="inline" action="/targets/{{ t.id }}/doeltype" method="post"
+                        data-bevestig="{{ _t('doel.wegwerp_bev', ip=t.ip) }}">
+                    <input type="hidden" name="doeltype" value="wegwerp">
+                    <button type="submit" class="secondary" title="{{ _t('doel.wegwerp_title') }}">{{ _t('idx.maak_wegwerp') }}</button>
+                  </form>
+                  {% endif %}
+                </div>
+                {% if t.doeltype == 'wegwerp' %}
+                <div class="row" style="margin-top:6px">
+                  <span class="muted">{{ _t('idx.aanval_toest') }} — {{ _t('idx.nu') }}:</span>
+                  {% if t.pentest_allowed %}<span class="warn">{{ _t('doel.aan') }}</span>{% else %}<span class="muted">{{ _t('doel.uit') }}</span>{% endif %}
+                  <form class="inline" action="/targets/{{ t.id }}/pentest_allowed" method="post"
+                        {% if not t.pentest_allowed %}data-bevestig="{{ _t('doel.aanval_bev', ip=t.ip) }}"{% endif %}>
+                    <input type="hidden" name="aan" value="{{ 'uit' if t.pentest_allowed else 'aan' }}">
+                    <button type="submit" class="secondary">{{ _t('idx.zet_uit') if t.pentest_allowed else _t('idx.zet_aan') }}</button>
+                  </form>
+                  <span class="muted">· Rollback — {{ _t('idx.nu') }}:</span>
+                  {% if t.rollback_allowed %}<span class="ok">{{ _t('doel.aan') }}</span>{% else %}<span class="muted">{{ _t('doel.uit') }}</span>{% endif %}
+                  <form class="inline" action="/targets/{{ t.id }}/rollback_allowed" method="post">
+                    <input type="hidden" name="aan" value="{{ 'uit' if t.rollback_allowed else 'aan' }}">
+                    <button type="submit" class="secondary">{{ _t('idx.zet_uit') if t.rollback_allowed else _t('idx.zet_aan') }}</button>
+                  </form>
+                </div>
+                {% endif %}
+                {# Aanval starten: zelfde /run-route (alle poorten blijven gelden). #}
+                <form action="/run" method="post" class="row" style="margin-top:6px"
+                      data-bevestig="{{ _t('idx.start_bev', ip=t.ip) }}{% if t.doeltype == 'wegwerp' %} {{ _t('idx.start_wegwerp') }}{% else %} {{ _t('idx.start_prod') }}{% endif %}">
+                  <input type="hidden" name="target_id" value="{{ t.id }}">
+                  <select name="exploit_id">
+                    {% for e in exploits %}<option value="{{ e.id }}">{{ e.naam }}</option>{% endfor %}
+                  </select>
+                  <button type="submit" {% if not t.in_scope %}disabled title="{{ _t('doel.buiten_scope') }}"{% endif %}>{{ _t('doel.start') }}</button>
+                </form>
+                {# Uit de lijst halen (archiveren): voor een doel dat niet meer bestaat.
+                   Zet het ook buiten scope; historiek blijft bewaard. #}
+                <form action="/targets/{{ t.id }}/archiveer" method="post" class="row" style="margin-top:6px"
+                      data-bevestig="{{ _t('idx.arch_bev2', ip=t.ip) }}">
+                  <button type="submit" class="secondary" title="{{ _t('doel.arch_title') }}">{{ _t('doel.arch_knop') }}</button>
+                </form>
+              </div>
+            </details>
+          </td>
+        </tr>
+        {% endfor %}
+      </table>
+
+      {# Gearchiveerde doelen: ingeklapt, met Terugzetten. #}
+      {% if gearchiveerde_targets %}
+      <details style="margin-top:12px"><summary class="muted">{{ _t('idx.gearch', n=gearchiveerde_targets|length) }}</summary>
+        <table>
+          {% for t in gearchiveerde_targets %}
+          <tr>
+            <td><a href="/targets/{{ t.id }}">{{ t.ip }}</a>{% if t.hostname %} <span class="muted">({{ t.hostname }})</span>{% endif %}</td>
+            <td class="muted">{{ t.gearchiveerd_op | bt }}{% if t.gearchiveerd_door %} · {{ t.gearchiveerd_door }}{% endif %}</td>
+            <td style="text-align:right">
+              <form class="inline" action="/targets/{{ t.id }}/herstel" method="post">
+                <button type="submit" class="secondary" title="{{ _t('idx.herstel_title') }}">{{ _t('doel.terugzetten') }}</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </table>
+      </details>
+      {% endif %}
+
+      <h2 style="margin-top:16px">{{ _t('idx.toevoegen_kop') }}</h2>
+      <form action="/targets" method="post" class="row">
+        <input name="ip" placeholder="10.0.20.50" required>
+        <input name="hostname" placeholder="{{ _t('idx.ph_naam') }}">
+        <input name="vlan" placeholder="VLAN (auto)" size="8">
+        <input name="rol" placeholder="{{ _t('idx.ph_rol') }}">
+        <input name="proxmox_node" placeholder="{{ _t('idx.ph_node') }}" size="10">
+        <input name="vm_id" placeholder="VMID" size="7">
+        <select name="vm_type" title="{{ _t('idx.vm_ct') }}">
+          <option value="qemu">qemu (VM)</option>
+          <option value="lxc">lxc (CT)</option>
+        </select>
+        <select name="doeltype" title="{{ _t('idx.doeltype_title') }}">
+          <option value="productie">{{ _t('idx.opt_prod') }}</option>
+          <option value="wegwerp">{{ _t('idx.opt_wegwerp') }}</option>
+        </select>
+        <label class="row"><input type="checkbox" name="in_scope" value="true"> {{ _t('idx.in_scope') }}</label>
+        <button type="submit" class="secondary">{{ _t('idx.toevoegen') }}</button>
+      </form>
+      <p class="muted">{{ _th('idx.toevoegen_noot') }}</p>
+    </section>
+
+    {# Snapshot/rollback-historiek: welke preattack-snapshots bestaan nog, van welke
+       aanval komen ze, en zijn ze al teruggerold of opgeruimd? #}
+    <section data-tab="runs">
+      <h2>{{ _t('doel.snap_kop') }} <span class="muted">· {{ _t('idx.laatste15') }}</span></h2>
+      {% set open_snaps = snapshots | rejectattr('rolled_back') | list %}
+      {% if open_snaps %}<p class="warn" style="margin-top:0">{{ _t('idx.open_snaps', n=open_snaps|length) }}</p>{% endif %}
+      {% if snapshots %}
+      <table>
+        <tr><th>{{ _t('doel.gemaakt') }}</th><th>{{ _t('alg.doel') }}</th><th>VM</th><th>{{ _t('alg.snapshot') }}</th><th>{{ _t('alg.aanval') }}</th><th>{{ _t('alg.status') }}</th></tr>
+        {% for sn in snapshots %}
+        <tr>
+          <td class="muted">{{ sn.created_at | bt }}</td>
+          <td><a href="/targets/{{ sn.target_id }}">{{ sn.ip }}</a>{% if sn.hostname %} <span class="muted">({{ sn.hostname }})</span>{% endif %}</td>
+          <td class="muted">{{ sn.proxmox_node or '—' }} · {{ sn.vm_type }} {{ sn.vm_id }}</td>
+          <td><code>{{ sn.proxmox_snapname }}</code></td>
+          <td>{% if sn.run_id %}<a href="/runs/{{ sn.run_id }}">#{{ sn.run_id }}</a> {{ sn.exploit_naam }} <span class="pill">{{ sn.run_status|_w }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+          <td>{% if sn.rolled_back %}<span class="ok">↺ {{ _t('doel.opgeruimd') }}</span>{% if sn.rolled_back_at %} <span class="muted">{{ sn.rolled_back_at | bt }}</span>{% endif %}
+              {% else %}<span class="warn">● {{ _t('alg.staat_nog') }}</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </table>
+      {% else %}<p class="muted">{{ _t('idx.geen_snaps') }}</p>{% endif %}
+    </section>
+
+    {# ClusterForge-sync-status: laatste contact per soort + recente historiek
+       (uit cf_sync_log). Toont ook welke koppelingen aan/uit staan. #}
+    <section data-tab="koppelingen">
+      <h2>{{ _t('idx.cf_kop') }}</h2>
+      <table>
+        <tr><th>{{ _t('idx.koppeling') }}</th><th>{{ _t('idx.ingesteld') }}</th><th>{{ _t('idx.laatste_contact') }}</th><th>{{ _t('alg.resultaat') }}</th></tr>
+        {% for soort, aan, uitleg in [('inventaris', cf_sync_actief, _t('idx.cf_inv')),
+                                      ('nmap-import', cf_import_aan, _t('idx.cf_nmap')),
+                                      ('findings-push', cf_findings_aan, _t('idx.cf_push'))] %}
+        {% set l = cf_status.laatste.get(soort) %}
+        <tr>
+          <td>{{ soort }} <span class="muted">· {{ uitleg }}</span></td>
+          <td>{% if aan %}<span class="ok">● {{ _t('doel.aan') }}</span>{% else %}<span class="muted">○ {{ _t('doel.uit') }}</span>{% endif %}</td>
+          <td class="muted">{{ (l.created_at if l else None) | bt }}</td>
+          <td>{% if l %}{% if l.ok %}<span class="ok">✓</span>{% else %}<span class="bad">✗</span>{% endif %} {{ l.samenvatting }}
+              {% elif not aan %}<span class="muted">—</span>
+              {# Uitleg i.p.v. een kaal 'nog geen contact' (testronde 30/11). #}
+              {% elif soort == 'inventaris' %}<span class="muted">{{ _t('idx.geen_sync') }}{% if cf_sync_interval > 0 %} — {{ _t('idx.sync_auto', n=cf_sync_interval) }}{% else %} — {{ _t('idx.sync_auto_uit') }}{% endif %}</span>
+              {% else %}<span class="muted">{{ _t('idx.cf_geen_run') }}</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </table>
+      {% if not cf_status.beschikbaar %}<p class="muted">{{ _th('idx.cf_hist') }}</p>{% endif %}
+      {% if cf_status.recent %}
+      <details style="margin-top:8px"><summary class="muted">{{ _t('idx.cf_recent', n=cf_status.recent|length) }}</summary>
+        <table>
+          {% for l in cf_status.recent %}
+          <tr>
+            <td class="muted">{{ l.created_at | bt }}</td>
+            <td><span class="pill">{{ l.soort }}</span></td>
+            <td>{% if l.ok %}<span class="ok">✓</span>{% else %}<span class="bad">✗</span>{% endif %} {{ l.samenvatting }}</td>
+            <td>{% if l.target_id %}<a href="/targets/{{ l.target_id }}">{{ l.ip }}</a>{% endif %}{% if l.run_id %} · <a href="/runs/{{ l.run_id }}">run #{{ l.run_id }}</a>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </table>
+      </details>
+      {% endif %}
+    </section>
+
+    <section data-tab="runs">
+      <h2>{{ _t('idx.cycli_kop') }} <span class="muted">· {{ _t('idx.cycli_sub') }}</span></h2>
+      {% if cycli %}
+      <table>
+        <tr><th>{{ _t('idx.gestart') }}</th><th>{{ _t('idx.klaar') }}</th><th>Trigger</th><th>{{ _t('idx.samenvatting') }}</th></tr>
+        {% for c in cycli %}
+        <tr>
+          <td class="muted">{{ c.started_at | bt }}</td>
+          <td class="muted">{{ c.finished_at | bt }}</td>
+          <td><span class="pill">{{ c.trigger }}</span></td>
+          <td>{{ c.samenvatting or '(' ~ _t('doel.bezig') ~ ')' }}</td>
+        </tr>
+        {% endfor %}
+      </table>
+      {% else %}<p class="muted">{{ _t('idx.geen_cycli') }}</p>{% endif %}
+    </section>
+
+    <section data-tab="runs">
+      {# Backlog B9: oudere runs via de gepagineerde lijst /runs. #}
+      <h2>{{ _t('idx.recente_runs') }} <span class="muted">· {{ _t('idx.laatste25') }} · <a href="/runs">{{ _t('idx.alle_runs') }}</a></span></h2>
+      {% if runs %}
+      <table>
+        <tr><th>{{ _t('alg.doel') }}</th><th>{{ _t('alg.aanval') }}</th><th>{{ _t('alg.status') }}</th><th>{{ _t('alg.snapshot') }}</th><th>{{ _t('alg.oordeel') }}</th><th>{{ _t('alg.score') }}</th><th>{{ _t('alg.wanneer') }}</th><th></th></tr>
+        {% for r in runs %}
+        <tr{% if r.status == 'bezig' %} class="live-row"{% endif %}>
+          <td>{{ r.ip }}</td>
+          <td>{{ r.exploit_naam }}{% if r.is_hertest %} <span class="pill" title="{{ _t('idx.ht_run') }}">hertest</span>{% endif %}</td>
+          {# 'afgebroken' = door de watchdog afgesloten; reden als tooltip (volledig op de run-pagina). #}
+          <td>{% if r.status == 'bezig' %}<span class="pill" style="color:#9ac4ff">● {{ r.status|_w }}</span>{% elif r.status == 'afgebroken' %}<span class="pill verweesd" title="{{ r.afbreek_reden|_w }}">⏹ {{ _t('idx.afgebroken_kl') }}</span>{% else %}<span class="pill">{{ r.status|_w }}</span>{% endif %}</td>
+          <td>
+            {% if r.snapshot_id %}
+              {% if r.rolled_back %}<span class="ok" title="{{ r.proxmox_snapname }}">● {{ _t('alg.teruggerold') }}</span>
+              {% else %}<span class="warn" title="{{ r.proxmox_snapname }} — {{ _t('idx.niet_teruggerold') }}">● {{ _t('idx.snap_actief') }}</span>{% endif %}
+            {% else %}<span class="muted" title="{{ _t('idx.ro_geen_snap') }}">—</span>{% endif %}
+          </td>
+          {# Enkel een geslaagde run krijgt een oordeel; mislukt/geblokkeerd/afgebroken = n.v.t. #}
+          <td class="oordeel-{{ r.ai_oordeel }}">{% if r.status == 'geslaagd' %}{{ r.ai_oordeel|_w }}{% else %}<span class="muted" title="{{ _t('idx.enkel_geslaagd') }}">{{ _t('alg.nvt') }}</span>{% endif %}</td>
+          <td class="score">{{ r.score if r.score is not none else '—' }}</td>
+          <td class="muted">{{ (r.finished_at or r.started_at) | bt }}</td>
+          <td><a href="/runs/{{ r.id }}">{{ _t('idx.bekijk') }}</a></td>
+        </tr>
+        {% endfor %}
+      </table>
+      {% else %}<p class="muted">{{ _t('idx.geen_runs') }}</p>{% endif %}
+    </section>
+
+  </main>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

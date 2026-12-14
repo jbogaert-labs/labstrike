@@ -1,0 +1,26 @@
+# =============================================================================
+# deploy/orchestrator-selfupdate.path  -  Start de zelfupdate zodra de app erom vraagt
+# =============================================================================
+# WAT:   Kijkt naar update/verzoek.json (de app legt dat neer bij "Bijwerken naar …"
+#        in Beheer > Over & updates) en start dan orchestrator-selfupdate.service.
+# WAAROM: de app in de container mag zelf niets op de host doen; dit is de enige,
+#        smalle brug: een bestand met een versietag, dat de host zelf valideert.
+# ENKEL voor installaties ZONDER ClusterForge (die werken bij via ClusterForge) en
+#        NIET samen met de main-volgende orchestrator-deploy.timer (die slaat zich wel
+#        vanzelf over in release-modus, zie auto-deploy.sh).
+#
+# Installeren (als root op de host):
+#   cp deploy/orchestrator-selfupdate.path deploy/orchestrator-selfupdate.service /etc/systemd/system/
+#   systemctl daemon-reload
+#   systemctl enable --now orchestrator-selfupdate.path
+# Staat je checkout niet in /root/orchestrator-stack: pas het pad hieronder en in de .service aan.
+# =============================================================================
+[Unit]
+Description=Orchestrator zelfupdate: wacht op een updateverzoek van de app
+
+[Path]
+PathExists=/root/orchestrator-stack/update/verzoek.json
+Unit=orchestrator-selfupdate.service
+
+[Install]
+WantedBy=multi-user.target

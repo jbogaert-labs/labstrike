@@ -1,0 +1,18 @@
+# =============================================================================
+# deploy/orchestrator-backup.timer  -  Elke nacht om 03:30 een back-up (B7)
+# =============================================================================
+# WAAROM 03:30: buiten het pentestvenster (:45-:00) en buiten de AI- en
+# media-blokken, dus de DB is rustig. Persistent: een gemiste nacht wordt
+# ingehaald zodra de box weer aan is.
+# =============================================================================
+[Unit]
+Description=Nachtelijke database-back-up van de orchestrator
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=5min
+Persistent=true
+Unit=orchestrator-backup.service
+
+[Install]
+WantedBy=timers.target

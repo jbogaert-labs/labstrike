@@ -1,0 +1,133 @@
+# =============================================================================
+# deploy/plugin/compose.yml  -  Pentest-orchestrator als installeerbare plugin
+# =============================================================================
+# WAT:   Drie diensten uit vastgezette (gepinde) GHCR-images, zonder bouwstap en zonder
+#        bestanden naast dit compose-bestand:
+#          - db          : PostgreSQL 16 met het schema ingebakken (Dockerfile.db).
+#                          Luistert NIET op TCP: enkel een unix-socket in een volume.
+#          - migrate     : eenmalig per start; laadt schema + generieke seeds idempotent.
+#          - orchestrator: web-UI + API (Dockerfile.orchestrator).
+#        Alle instellingen komen uit een .env naast dit bestand (Lokale AI schrijft die
+#        uit manifest.json); zie deploy/plugin/README.md voor de lijst.
+# WAAROM: Jonas 13-12: Lokale AI biedt elke dienst als plugin aan en kopieert daarvoor
+#        enkel compose.yml + .env naar de host. De bestaande stack op de eigen box
+#        (git-checkout + docker-compose.yml in de repo-root) blijft ongewijzigd.
+# VEILIG (standaard, bewust niet via .env te wijzigen):
+#        - geen docker-socket, geen attacker-/Kali-container: enkel de ingebouwde
+#          read-only modules (web, infra, db) draaien; catalogus-aanvallen kunnen niet;
+#        - scheduler uit, destructief uit, destructief-subnetten leeg, CF-koppeling uit;
+#        - scope leeg = geen enkel doel aanvaard tot de gebruiker zelf subnetten invult;
+#        - login verplicht (AUTH_ENABLED=auto); er is geen standaardaccount;
+#        - geen geheimen, IP's of hostnamen als standaardwaarde.
+# VERSIE: de image-tags hieronder zijn gelijk aan VERSION (test_plugin_release bewaakt dat).
+# =============================================================================
+
+services:
+
+  db:
+    image: ghcr.io/jbogaert-labs/pentest-db:0.9.0
+    restart: unless-stopped
+    # Geen netwerk en geen TCP-poort: enkel containers die het socket-volume mounten
+    # (migrate + orchestrator) kunnen de DB bereiken. Daarom is 'trust' op de socket
+    # veilig en hoeft de gebruiker geen DB-wachtwoord te kiezen.
+    network_mode: none
+    command: ["postgres", "-c", "listen_addresses="]
+    environment:
+      POSTGRES_DB: orchestrator
+      POSTGRES_USER: orchestrator
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - pgsock:/var/run/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -h /var/run/postgresql -U orchestrator -d orchestrator"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  migrate:
+    image: ghcr.io/jbogaert-labs/pentest-db:0.9.0
+    # Eenmalig: schema.sql + seeds opnieuw laden (idempotent), zodat een nieuwere image
+    # na een update ook het schema bijwerkt. De orchestrator wacht tot dit gelukt is.
+    restart: "no"
+    network_mode: none
+    command: ["/pentest-db/migreer.sh"]
+    environment:
+      POSTGRES_DB: orchestrator
+      POSTGRES_USER: orchestrator
+    volumes:
+      - pgsock:/var/run/postgresql
+    depends_on:
+      db:
+        condition: service_healthy
+
+  orchestrator:
+    image: ghcr.io/jbogaert-labs/pentest-orchestrator:0.9.0
+    restart: unless-stopped
+    # Host-netwerk: bereikt de eigen netwerken (scans) en Ollama op 127.0.0.1 van de
+    # host, zoals de andere Lokale-AI-plugins. Poort via PORT, adres via BIND_ADDRESS.
+    network_mode: host
+    command: ["sh", "-c", "exec uvicorn backend.main:app --host \"$$BIND_ADDRESS\" --port \"$$PORT\""]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    # Minimale rechten: geen capabilities, geen privilege-escalatie. Geen docker-socket.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      # --- Webserver ---
+      PORT: ${PORT:-8091}
+      BIND_ADDRESS: ${BIND_ADDRESS:-0.0.0.0}
+      APP_TAAL: ${APP_TAAL:-en}
+      ORCHESTRATOR_UI_URL: ${ORCHESTRATOR_UI_URL:-}
+      WEB_TOEGELATEN_ORIGINS: ${WEB_TOEGELATEN_ORIGINS:-}
+      # --- Database (unix-socket, geen wachtwoord; zie dienst db) ---
+      DB_HOST: /var/run/postgresql
+      POSTGRES_DB: orchestrator
+      POSTGRES_USER: orchestrator
+      POSTGRES_PASSWORD: ""
+      # --- Scope: leeg = niets in scope (fail-closed). Komma-gescheiden CIDR's. ---
+      SCOPE_ALLOWED_SUBNETS: ${SCOPE_ALLOWED_SUBNETS:-}
+      SCOPE_NEVER_TOUCH: ${SCOPE_NEVER_TOUCH:-}
+      WEBPENTEST_ALLOWLIST: ${WEBPENTEST_ALLOWLIST:-}
+      WEBPENTEST_LAN_VIPS: ${WEBPENTEST_LAN_VIPS:-}
+      DBPENTEST_ALLOWLIST: ${DBPENTEST_ALLOWLIST:-}
+      # --- Lichte (read-only) scans: standaard uit tot de gebruiker ze aanzet ---
+      LICHTE_SCANS_ENABLED: ${LICHTE_SCANS_ENABLED:-false}
+      # --- AI (Ollama) ---
+      AI_ENABLED: ${AI_ENABLED:-true}
+      OLLAMA_URL: ${OLLAMA_URL:-http://127.0.0.1:11434}
+      AI_MODEL_TRIAGE: ${AI_MODEL_TRIAGE:-qwen3.5:9b}
+      AI_MODEL_ANALYSE: ${AI_MODEL_ANALYSE:-qwen3.5:9b}
+      # --- Meldingen (ntfy, optioneel) ---
+      NTFY_URL: ${NTFY_URL:-}
+      NTFY_TOPIC: ${NTFY_TOPIC:-pentest}
+      NTFY_TOKEN: ${NTFY_TOKEN:-}
+      # --- Login: verplicht; lokale accounts met MFA (zie README). Geen proxy-headers. ---
+      AUTH_ENABLED: auto
+      AUTH_PROXY_IPS: ""
+      # --- Vaste veiligheidsstand van de plugin (niet via .env te wijzigen) ---
+      SCHEDULER_ENABLED: "false"
+      SCHEDULER_INCLUDE_DESTRUCTIVE: "false"
+      SCHEDULER_DESTRUCTIVE_SUBNETS: ""
+      CLUSTERFORGE_ENABLED: "false"
+      ONLY_PRIVATE_RANGES: "true"
+      # Updates lopen via een nieuwe image-tag (nieuwe catalogusversie in Lokale AI), niet
+      # via de app: er is bewust geen ./update-map gemount, dus de updateknop blijft dicht.
+      UPDATE_BEHEER: zelf
+      RESULTS_DIR: /app/results
+    volumes:
+      - pgsock:/var/run/postgresql
+      # Resultaten, logs en de automatisch gemaakte sleutels (sessie, geheimkluis).
+      - results:/app/results
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/health' % os.environ['PORT'], timeout=4)\""]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+volumes:
+  pgdata:
+  pgsock:
+  results:

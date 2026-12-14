@@ -1,0 +1,214 @@
+#!/usr/bin/env bash
+# =============================================================================
+# deploy/self-update.sh  -  Eenklik-zelfupdate naar een release, met back-up en rollback
+# =============================================================================
+# WAT:   Voert een updateverzoek uit dat de app (Beheer > Over & updates) in
+#        $UPDATE_DIR/verzoek.json legde ({"tag": "v1.2.3", ...}). Stappen:
+#          1. verzoek oppakken en de tag streng valideren (semver);
+#          2. weigeren als deze installatie door ClusterForge beheerd wordt;
+#          3. BACK-UP: pg_dump van de DB (gecontroleerd met pg_restore --list) +
+#             tar van config/ + de huidige commit, in backup/update-<tijd>/ (600/700);
+#          4. git fetch --tags; enkel een tag die echt in origin staat;
+#          5. checkout van de tag, schema + seeds (idempotent), orchestrator herbouwen
+#             (en attacker als zijn Dockerfile wijzigde), met APP_VERSIE/BUILD_DATUM;
+#          6. HEALTHCHECK: /health moet 200 geven met de nieuwe commit;
+#          7. mislukt iets na de back-up: ROLLBACK = terug naar de oude commit, DB
+#             terugzetten uit de dump, opnieuw bouwen en opnieuw de healthcheck.
+#        De voortgang staat in $UPDATE_DIR/status.json (de app toont die).
+# WAAROM: Jonas 13-12: installaties zonder ClusterForge moeten zichzelf veilig kunnen
+#        bijwerken met één klik. De app (container) mag zelf niets op de host doen;
+#        dit script draait op de host via deploy/orchestrator-selfupdate.{path,service}.
+# VEILIG: - zelfde slot als auto-deploy.sh (nooit twee uitrollen tegelijk);
+#        - de tag komt uit een bestand dat de container kan schrijven: daarom regex +
+#          'moet een bestaande git-tag zijn', en nooit door een shell geïnterpreteerd;
+#        - na een release-update volgt de box releases: deploy/.release-modus zorgt dat
+#          auto-deploy.sh hem niet stil terug naar main trekt;
+#        - geen secrets in log of status: DB-gegevens komen uit de db-container zelf.
+# Gebruik:  deploy/self-update.sh               (normaal: via de systemd-path-unit)
+#           STACK_DIR=/pad deploy/self-update.sh
+# Exit-codes: 0 = niets te doen of update gelukt, 1 = geweigerd/mislukt (teruggezet),
+#             2 = update én rollback mislukt (handmatig ingrijpen).
+# =============================================================================
+set -euo pipefail
+
+STACK_DIR="${STACK_DIR:-/root/orchestrator-stack}"
+UPDATE_DIR="${UPDATE_DIR:-$STACK_DIR/update}"
+BACKUP_DIR="${BACKUP_DIR:-$STACK_DIR/backup}"
+LOG_FILE="${LOG_FILE:-/var/log/orchestrator-selfupdate.log}"
+# Zelfde slot als auto-deploy.sh: een update en een auto-deploy mogen nooit samen lopen.
+LOCK_FILE="${LOCK_FILE:-/tmp/orchestrator-deploy.lock}"
+COMPOSE="${COMPOSE:-docker compose}"
+HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:${WEB_PORT:-8090}/health}"
+HEALTH_POGINGEN="${HEALTH_POGINGEN:-24}"     # x HEALTH_PAUZE s (standaard 2 minuten)
+HEALTH_PAUZE="${HEALTH_PAUZE:-5}"
+RELEASE_MODUS="${RELEASE_MODUS:-$STACK_DIR/deploy/.release-modus}"
+
+log() { printf '%s  %s\n' "$(date '+%F %T')" "$*" | tee -a "$LOG_FILE" >&2; }
+
+# status <fase> <stap> : schrijft status.json atomisch (tmp + mv). Enkel veilige tekens:
+# de app toont dit bestand op de pagina.
+VAN=""; NAAR=""; BACKUP=""
+status() {
+    local fase="$1" stap="${2:-}" tmp
+    stap="$(printf '%s' "$stap" | tr -cd 'A-Za-z0-9 ._:/()-' | cut -c1-160)"
+    tmp="$(mktemp "$UPDATE_DIR/.status-XXXXXX")"
+    printf '{"fase":"%s","stap":"%s","van":"%s","naar":"%s","backup":"%s","tijd":"%s"}\n' \
+        "$fase" "$stap" "$VAN" "$NAAR" "$BACKUP" "$(date -u '+%FT%TZ')" > "$tmp"
+    chmod 644 "$tmp"
+    mv -f "$tmp" "$UPDATE_DIR/status.json"
+}
+
+mkdir -p "$UPDATE_DIR"
+VERZOEK="$UPDATE_DIR/verzoek.json"
+[[ -f "$VERZOEK" ]] || { log "geen verzoek — niets te doen."; exit 0; }
+
+# --- Slot (gedeeld met auto-deploy) -------------------------------------------
+exec 9>"$LOCK_FILE"
+if ! flock -w "${LOCK_WACHT:-600}" 9; then
+    log "FOUT: slot bleef bezet; verzoek blijft staan voor de volgende poging."
+    exit 1
+fi
+
+# --- 1. Verzoek oppakken (en meteen weghalen: een fout mag niet blijven herhalen) ---
+# Geen jq nodig: we zoeken enkel het veld "tag" en laten daarna alleen semver over.
+RUW="$(head -c 4096 "$VERZOEK" | tr -d '\n' | sed -n 's/.*"tag"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
+rm -f "$VERZOEK"
+if ! [[ "$RUW" =~ ^v?[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(-[0-9A-Za-z.-]{1,40})?$ ]]; then
+    log "geweigerd: ongeldige versietag in het verzoek."
+    status geweigerd "ongeldige versietag"
+    exit 1
+fi
+TAG="$RUW"; NAAR="$TAG"
+cd "$STACK_DIR"
+if [[ ! -d .git ]]; then
+    log "FOUT: $STACK_DIR is geen git-checkout."
+    status geweigerd "geen git-checkout"
+    exit 1
+fi
+# VAN_TAG: de release-tag van de huidige stand (leeg als de box op een branch zat);
+# bij een rollback krijgt de image weer dat versielabel.
+VAN_TAG="$(git describe --tags --exact-match 2>/dev/null || true)"
+VAN="${VAN_TAG:-$(git rev-parse --short HEAD)}"
+OUD="$(git rev-parse HEAD)"
+log "zelfupdate gevraagd: $VAN -> $TAG"
+
+# --- 2. Onder ClusterForge nooit vanuit hier -------------------------------------
+BEHEER="$(sed -n 's/^[[:space:]]*UPDATE_BEHEER[[:space:]]*=[[:space:]]*//p' config/config.env 2>/dev/null | tail -n1 | tr -d '"'"'"' \r' | tr 'A-Z' 'a-z' || true)"
+if [[ "$BEHEER" == "clusterforge" ]]; then
+    log "geweigerd: deze installatie wordt door ClusterForge beheerd (UPDATE_BEHEER)."
+    status geweigerd "beheerd door ClusterForge"
+    exit 1
+fi
+
+# --- 3. Back-up (DB + config + huidige commit) -----------------------------------
+status bezig "back-up maken"
+umask 077
+mkdir -p "$BACKUP_DIR"; chmod 700 "$BACKUP_DIR"
+BDIR="$BACKUP_DIR/update-$(date +%F_%H%M%S)"
+mkdir -p "$BDIR"
+BACKUP="$(basename "$BDIR")"
+printf '%s\n' "$OUD" > "$BDIR/commit.txt"
+# Credentials komen uit de db-container zelf, niet van de command-line.
+if ! $COMPOSE exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > "$BDIR/db.dump" \
+   || ! $COMPOSE exec -T db pg_restore --list < "$BDIR/db.dump" >/dev/null 2>&1; then
+    log "FOUT: back-up van de database mislukt; update NIET uitgevoerd."
+    status mislukt "back-up mislukt - niets gewijzigd"
+    exit 1
+fi
+tar -czf "$BDIR/config.tgz" config 2>/dev/null || { log "FOUT: config-back-up mislukt; update NIET uitgevoerd."; status mislukt "config-back-up mislukt - niets gewijzigd"; exit 1; }
+chmod 600 "$BDIR"/*
+log "back-up klaar: $BDIR"
+
+# --- Hulpfuncties: bouwen en gezond? ----------------------------------------------
+bouw() {   # bouw <versie-label> <gewijzigde bestanden>
+    # WAAROM '|| return 1' overal: binnen 'if ! bouw' staat set -e uit; zonder deze
+    # checks zou een mislukte stap ongemerkt doorlopen.
+    local versie="$1" gewijzigd="$2" seed
+    export GIT_COMMIT; GIT_COMMIT="$(git rev-parse --short HEAD)"
+    export APP_VERSIE="$versie"
+    export BUILD_DATUM; BUILD_DATUM="$(date -u '+%FT%TZ')"
+    $COMPOSE exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < db/schema.sql >/dev/null || return 1
+    for seed in db/seed_web.sql db/seed_hardening.sql; do
+        if [[ -f "$seed" ]]; then
+            $COMPOSE exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$seed" >/dev/null || return 1
+        fi
+    done
+    if printf '%s\n' "$gewijzigd" | grep -qx 'Dockerfile.attacker'; then
+        $COMPOSE up -d --build --force-recreate attacker >/dev/null || return 1
+    fi
+    $COMPOSE up -d --build --force-recreate orchestrator >/dev/null || return 1
+}
+
+gezond() {   # gezond <verwachte korte commit>
+    local verwacht="$1" antwoord
+    for _ in $(seq 1 "$HEALTH_POGINGEN"); do
+        if antwoord="$(curl -fsS --max-time 5 "$HEALTH_URL" 2>/dev/null)"; then
+            # /health toont de commit als "versie"; die moet de nieuwe zijn.
+            if printf '%s' "$antwoord" | grep -q "\"versie\"[[:space:]]*:[[:space:]]*\"$verwacht"; then
+                return 0
+            fi
+        fi
+        sleep "$HEALTH_PAUZE"
+    done
+    return 1
+}
+
+terugzetten() {   # rollback naar $OUD + DB uit de dump
+    local reden="$1"
+    log "MISLUKT ($reden) -> rollback naar $VAN."
+    status bezig "terugzetten naar $VAN ($reden)"
+    # Eerst de app stoppen: open verbindingen houden anders sloten op de tabellen.
+    if git reset --hard "$OUD" >/dev/null \
+       && $COMPOSE stop orchestrator >/dev/null \
+       && $COMPOSE exec -T db sh -c 'pg_restore --clean --if-exists --no-owner -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$BDIR/db.dump" >/dev/null 2>&1 \
+       && bouw "$VAN_TAG" "$(git ls-files)" \
+       && gezond "$(git rev-parse --short "$OUD")"; then
+        log "rollback gelukt: terug op $VAN."
+        status teruggezet "$reden"
+        exit 1
+    fi
+    log "FOUT: ook de rollback mislukte. Handmatig herstel: zie docs/updaten.md (back-up $BDIR)."
+    status rollback_mislukt "$reden"
+    exit 2
+}
+
+# --- 4. Tag ophalen en controleren -----------------------------------------------
+status bezig "versie $TAG ophalen"
+if ! git fetch --quiet --tags origin 2>/dev/null; then
+    log "FOUT: git fetch mislukt; niets gewijzigd."
+    status mislukt "git fetch mislukt - niets gewijzigd"
+    exit 1
+fi
+if ! NIEUW="$(git rev-parse --verify --quiet "refs/tags/$TAG^{commit}")"; then
+    log "geweigerd: tag $TAG bestaat niet in origin."
+    status geweigerd "tag $TAG bestaat niet"
+    exit 1
+fi
+GEWIJZIGD="$(git diff --name-only "$OUD" "$NIEUW")"
+
+# Vanaf hier wordt er iets gewijzigd: elke fout = rollback.
+trap 'terugzetten "onverwachte fout (regel $LINENO)"' ERR
+
+# --- 5. Bijwerken ------------------------------------------------------------------
+status bezig "bijwerken naar $TAG"
+git reset --hard "$NIEUW" >/dev/null
+log "checkout nu op $TAG ($(git rev-parse --short HEAD))."
+if ! bouw "$TAG" "$GEWIJZIGD"; then
+    trap - ERR
+    terugzetten "bouwen mislukt"
+fi
+
+# --- 6. Healthcheck ----------------------------------------------------------------
+status bezig "healthcheck"
+if ! gezond "$(git rev-parse --short HEAD)"; then
+    trap - ERR
+    terugzetten "healthcheck mislukt"
+fi
+trap - ERR
+
+# Release-modus: auto-deploy.sh volgt vanaf nu geen main meer (zie daar).
+mkdir -p "$(dirname "$RELEASE_MODUS")"
+printf '%s\n' "$TAG" > "$RELEASE_MODUS"
+log "zelfupdate klaar: $VAN -> $TAG (back-up $BDIR)."
+status klaar "klaar"
+exit 0

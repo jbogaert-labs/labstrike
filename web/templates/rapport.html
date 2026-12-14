@@ -1,0 +1,249 @@
+<!doctype html>
+<!--
+  web/templates/rapport.html  -  Klantrapport per opdracht (HTML + bron voor de PDF)
+  WAT:   Managementsamenvatting, scope en aanpak, overzichtstabel en per bevinding
+         ernst/CVSS, bewijs, hersteladvies en hertestresultaat. Tweetalig via de
+         labels in backend/rapport_teksten.py (variabele t).
+  WAAROM licht thema + @page-regels: dit document gaat naar klanten en wordt
+         geprint of als PDF bewaard; het donkere dashboardthema print slecht.
+         Dezelfde HTML wordt door WeasyPrint naar PDF omgezet (voor_pdf = True
+         verbergt dan de schermknoppen).
+  VEILIG: alle DB-tekst gaat door Jinja-autoescape; bewijs is vooraf geredigeerd.
+-->
+<html lang="{{ taal }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ t.titel }} – {{ opdracht.naam }}</title>
+  <style>
+    /* Paginaopmaak voor PDF/print: A4, paginanummer + vertrouwelijk in de voet. */
+    @page {
+      size: A4; margin: 18mm 16mm 20mm;
+      @bottom-left { content: "{{ stijl.label | css_tekst }} · {{ opdracht.naam | css_tekst }}"; font-family: "DejaVu Sans", sans-serif; font-size: 8pt; color: #6b7280; }
+      @bottom-right { content: "{{ t.pagina }} " counter(page) " / " counter(pages); font-family: "DejaVu Sans", sans-serif; font-size: 8pt; color: #6b7280; }
+    }
+    :root { --ink:#111827; --muted:#6b7280; --line:#e5e7eb; --bg:#ffffff; --soft:#f3f4f6;
+            --krit:#b91c1c; --hoog:#c2410c; --middel:#a16207; --laag:#1d4ed8; --info:#4b5563;
+            --ok:#15803d; }
+    body { font-family: "DejaVu Sans", system-ui, sans-serif; color: var(--ink); background: var(--bg);
+           margin: 0; font-size: 10.5pt; line-height: 1.45; }
+    main { max-width: 900px; margin: 0 auto; padding: 24px; }
+    h1 { font-size: 22pt; margin: 0 0 4px; }
+    /* Klantstijl (backlog A1): --accent = gevalideerde #rrggbb van de opdracht. */
+    :root { --accent: {{ stijl.kleur }}; }
+    h2 { font-size: 14pt; margin: 28px 0 10px; padding-bottom: 4px; border-bottom: 2px solid var(--accent); }
+    .voorblad { border-top: 6px solid var(--accent); padding-top: 12px; }
+    .logo { max-height: 56px; max-width: 220px; float: right; }
+    h3 { font-size: 11.5pt; margin: 0 0 6px; }
+    table { width: 100%; border-collapse: collapse; margin: 6px 0 12px; }
+    th, td { text-align: left; vertical-align: top; padding: 5px 7px; border-bottom: 1px solid var(--line); }
+    th { color: var(--muted); font-weight: 600; font-size: 9pt; }
+    .muted { color: var(--muted); font-size: 9pt; }
+    .schermbalk { display: flex; gap: 10px; justify-content: flex-end; margin-bottom: 12px; }
+    .schermbalk a { color: #1d4ed8; text-decoration: none; border: 1px solid var(--line);
+                    padding: 4px 10px; border-radius: 6px; font-size: 9.5pt; }
+    .voorblad { border-bottom: 1px solid var(--line); padding-bottom: 14px; margin-bottom: 8px; }
+    .meta td:first-child { width: 32%; color: var(--muted); }
+    /* Ernst-chip: kleur + tekst (niet enkel kleur, ook leesbaar in zwart-wit). */
+    .chip { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 8.5pt;
+            font-weight: 700; color: #fff; white-space: nowrap; }
+    .e-KRITIEK { background: var(--krit); } .e-HOOG { background: var(--hoog); }
+    .e-MIDDEL { background: var(--middel); } .e-LAAG { background: var(--laag); }
+    .e-INFO, .e-GEEN { background: var(--info); }
+    /* Bewust geen flex: WeasyPrint legt chip en tekst dan over elkaar. */
+    .risico { background: var(--soft); border-radius: 8px; padding: 12px 14px; margin: 10px 0; }
+    .risico p { margin: 8px 0 0; }
+    .risico .chip { font-size: 11pt; padding: 4px 12px; }
+    .kpi { display: flex; gap: 10px; margin: 10px 0; }
+    .kpi div { flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+    .kpi b { display: block; font-size: 15pt; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .bevinding { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px;
+                 margin: 0 0 14px; page-break-inside: avoid; }
+    .bevinding .kop { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+    .veld { margin-top: 8px; }
+    /* Veldtitel (BEWIJS, HERSTELADVIES ...) als eigen klasse, zodat de inhoud zelf
+       niet mee in hoofdletters gaat. */
+    .veld > .lbl { display: block; font-size: 8.5pt; font-weight: 700; color: var(--muted);
+                   text-transform: uppercase; letter-spacing: .03em; }
+    pre { white-space: pre-wrap; word-break: break-word; background: var(--soft); padding: 6px 8px;
+          border-radius: 6px; font-size: 8.5pt; margin: 2px 0 0; font-family: "DejaVu Sans Mono", monospace; }
+    .h-opgelost { color: var(--ok); font-weight: 600; } .h-aanwezig { color: var(--krit); font-weight: 600; }
+    .h-afgesloten_zonder, .h-niet { color: var(--muted); }
+    .breek { page-break-before: always; }
+    @media print { .schermbalk { display: none; } main { padding: 0; } }
+  </style>
+</head>
+<body>
+<main>
+  {% if not voor_pdf %}
+  <div class="schermbalk">
+    <a href="?taal={{ ander_taal }}">{{ t.taal_ander }}</a>
+    <a href="?taal={{ taal }}&amp;formaat=pdf">{{ t.pdf }}</a>
+  </div>
+  {% endif %}
+
+  {# ---------------- Voorblad ---------------- #}
+  <div class="voorblad">
+    {% if stijl.logo %}<img class="logo" src="{{ stijl.logo }}" alt="logo">{% endif %}
+    <div class="muted">{{ stijl.label }}</div>
+    <h1 style="color: var(--accent)">{{ t.titel }}</h1>
+    <div style="font-size:13pt">{{ opdracht.naam }}</div>
+    <table class="meta">
+      <tr><td>{{ t.klant }}</td><td>{{ opdracht.klant }}</td></tr>
+      <tr><td>{{ t.contact }}</td><td>{{ opdracht.contact }}</td></tr>
+      <tr><td>{{ t.venster }}</td><td>{{ opdracht.venster }}</td></tr>
+      <tr><td>{{ t.toestemming }}</td><td>{{ opdracht.toestemming }}</td></tr>
+      {# Integratie actielogboek: kop-hash op het moment van het rapport (bewijs dat
+         het logboek later niet herschreven is). Enkel als het logboek leesbaar is. #}
+      {% if integriteit %}
+      <tr><td>{{ t.logboek }}</td><td>{{ t.logboek_tekst.format(regels=(integriteit.regels ~ ('+' if integriteit.max else '')),
+            staat=(t.keten_ok if integriteit.ok else t.keten_kapot), kop_id=integriteit.kop_id,
+            kop_hash=integriteit.kop_hash[:16] ~ '…') }}</td></tr>
+      {% endif %}
+      {% if stijl.opsteller %}<tr><td>{{ t.opsteller }}</td><td>{{ stijl.opsteller }}</td></tr>{% endif %}
+      <tr><td>{{ t.gegenereerd }}</td><td>{{ gegenereerd }}</td></tr>
+    </table>
+    {% if t.tool_noot %}<div class="muted">{{ t.tool_noot }}</div>{% endif %}
+  </div>
+
+  {# ---------------- 1. Managementsamenvatting ---------------- #}
+  <h2>1. {{ t.h_samenvatting }}</h2>
+  <div class="risico">
+    <span class="chip e-{{ hoogste }}">{{ t.totaal_risico }}: {{ hoogste_label }}</span>
+    <p>{{ risico_zin }}</p>
+  </div>
+  <div class="kpi">
+    <div><b>{{ stats.systemen }}</b>{{ t.systemen }}</div>
+    <div><b>{{ stats.modules }}</b>{{ t.modules }}</div>
+    <div><b>{{ aantal_open }}</b>{{ t.open }}</div>
+    <div><b>{{ aantal_dicht }}</b>{{ t.afgesloten }}</div>
+  </div>
+  {# Backlog E10: trend t.o.v. het vorige rapport (enkel als er een is). #}
+  {% if trend %}<p>{{ trend.zin }}</p>{% endif %}
+  <table>
+    <tr><th>{{ t.ernst }}</th><th class="num">{{ t.open }}</th>{% if trend %}<th class="num">{{ t.vorig }}</th>{% endif %}<th class="num">{{ t.afgesloten }}</th></tr>
+    {% for r in telling %}
+    <tr><td><span class="chip e-{{ r.ernst }}">{{ r.label }}</span></td>
+        <td class="num">{{ r.open }}{% if trend and r.verschil %} <span class="muted">({{ "%+d"|format(r.verschil) }})</span>{% endif %}</td>
+        {% if trend %}<td class="num">{{ r.vorig }}</td>{% endif %}
+        <td class="num">{{ r.dicht }}</td></tr>
+    {% endfor %}
+  </table>
+  {% if prioriteiten %}
+  <h3>{{ t.prioriteiten }}</h3>
+  <ol>
+    {% for i in prioriteiten %}
+    <li><span class="chip e-{{ i.ernst }}">{{ i.ernst_label }}</span>
+        {{ i.titel }} <span class="muted">({{ i.host }}{% if i.hostname %} · {{ i.hostname }}{% endif %})</span></li>
+    {% endfor %}
+  </ol>
+  {% endif %}
+  {% if uitgesloten %}<p class="muted">{{ uitgesloten }} {{ t.vals_positief_noot }}</p>{% endif %}
+
+  {# ---------------- 2. Scope en aanpak ---------------- #}
+  <h2>2. {{ t.h_scope }}</h2>
+  <table class="meta">
+    <tr><td>{{ t.scope }}</td><td>{{ opdracht.scope | join(", ") or t.geen_waarde }}
+      {% if opdracht.uitsluiten %}<br><span class="muted">− {{ opdracht.uitsluiten | join(", ") }}</span>{% endif %}</td></tr>
+    <tr><td>{{ t.regels }}</td><td style="white-space:pre-wrap">{{ opdracht.regels }}</td></tr>
+    <tr><td>{{ t.runs }}</td><td>{{ stats.runs }}{% if stats.periode %} <span class="muted">({{ stats.periode }})</span>{% endif %}</td></tr>
+  </table>
+  {% if doelen %}
+  <table>
+    <tr><th>{{ t.doel }}</th><th>Hostname</th><th>{{ t.rol }}</th><th>{{ t.doeltype }}</th></tr>
+    {% for d in doelen %}
+    <tr><td>{{ d.ip }}</td><td>{{ d.hostname or "" }}</td><td>{{ d.rol or "" }}</td><td>{{ d.doeltype or "" }}</td></tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+  <p>{{ t.methode }}</p>
+
+  {# ---------------- 3. Overzicht ---------------- #}
+  <h2 class="breek">3. {{ t.h_overzicht }}</h2>
+  {% if bevindingen %}
+  <table>
+    <tr><th>#</th><th>{{ t.ernst }}</th><th class="num">{{ t.cvss }}</th><th>{{ t.systeem }}</th>
+        <th>{{ t.titel_kol }}</th><th>{{ t.status }}</th></tr>
+    {% for i in bevindingen %}
+    <tr><td>{{ i.nr }}</td><td><span class="chip e-{{ i.ernst }}">{{ i.ernst_label }}</span></td>
+        <td class="num">{{ "%.1f"|format(i.cvss) if i.cvss is not none else "—" }}</td>
+        <td>{{ i.host }}</td><td>{{ i.titel }}</td><td>{{ i.status }}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p>{{ t.geen_bevindingen }}</p>
+  {% endif %}
+
+  {# Backlog E6: overzicht van de aanvaarde risico's (tot wanneer + reden). #}
+  {% if aanvaard %}
+  <h3>{{ t.h_aanvaard }}</h3>
+  <p class="muted">{{ t.aanvaard_intro }}</p>
+  <table>
+    <tr><th>#</th><th>{{ t.ernst }}</th><th>{{ t.systeem }}</th><th>{{ t.titel_kol }}</th>
+        <th>{{ t.aanvaard_tot }}</th><th>{{ t.reden }}</th></tr>
+    {% for i in aanvaard %}
+    <tr><td>{{ i.nr }}</td><td><span class="chip e-{{ i.ernst }}">{{ i.ernst_label }}</span></td>
+        <td>{{ i.host }}</td><td>{{ i.titel }}</td><td>{{ i.aanvaard.tot }}</td><td>{{ i.aanvaard.reden or "—" }}</td></tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+
+  {# ---------------- 4. Detail per bevinding ---------------- #}
+  {% if bevindingen %}
+  <h2>4. {{ t.h_bevindingen }}</h2>
+  <p class="muted">{{ t.bewijs_noot }}</p>
+  {% for i in bevindingen %}
+  <div class="bevinding">
+    <div class="kop">
+      <h3>{{ i.nr }}. {{ i.titel }}</h3>
+      <span class="chip e-{{ i.ernst }}">{{ i.ernst_label }}{% if i.cvss is not none %} · {{ "%.1f"|format(i.cvss) }}{% endif %}</span>
+    </div>
+    <table class="meta">
+      <tr><td>{{ t.id }}</td><td>{{ i.id }}</td></tr>
+      <tr><td>{{ t.systeem }}</td><td>{{ i.host }}{% if i.hostname %} ({{ i.hostname }}){% endif %} · {{ i.poort }}</td></tr>
+      <tr><td>{{ t.cvss }}</td><td>{{ "%.1f"|format(i.cvss) if i.cvss is not none else "—" }}
+          {% if i.cvss_vector %}<span class="muted">{{ i.cvss_vector }}</span>{% endif %}
+          <span class="muted">({{ t.cvss_bron }}: {{ i.cvss_bron }})</span></td></tr>
+      <tr><td>{{ t.status }}</td><td>{{ i.status }}</td></tr>
+      {# Backlog E6: termijn van een open bevinding; tot wanneer een risico aanvaard is. #}
+      {% if i.termijn %}<tr><td>{{ t.termijn }}</td><td>{{ i.termijn }}</td></tr>{% endif %}
+      {% if i.aanvaard %}<tr><td>{{ t.aanvaard_tot }}</td><td>{{ i.aanvaard.tot }}{% if i.aanvaard.reden %} · {{ t.reden }}: {{ i.aanvaard.reden }}{% endif %}</td></tr>{% endif %}
+      <tr><td>{{ t.eerst_gezien }} / {{ t.laatst_gezien }}</td><td>{{ i.eerst }} / {{ i.laatst }}</td></tr>
+    </table>
+    {% if i.why %}<div class="veld"><span class="lbl">{{ t.beschrijving }}</span>{{ i.why }}</div>{% endif %}
+    <div class="veld"><span class="lbl">{{ t.bewijs }}</span>
+      {% if i.module %}<div class="muted">{{ t.aangetoond }}: {{ i.module }}{% if i.run %} (run #{{ i.run }}){% endif %}</div>{% endif %}
+      {% if i.bewijs %}<pre>{{ i.bewijs }}</pre>{% endif %}
+      {% if i.commando %}<div class="muted" style="margin-top:4px">{{ t.commando }}:</div><pre>{{ i.commando }}</pre>{% endif %}
+    </div>
+    {# Backlog A3: CVE's van de gevonden versie + herstelvoorstel met prioriteit. #}
+    {% if i.cve and i.cve.aantal %}
+    <div class="veld"><span class="lbl">{{ t.bekende_cves }}</span>
+      {{ i.cve.product }} {{ i.cve.version }} · {{ i.cve.aantal }} CVE
+      {% if i.cve.max_cvss is not none %} · max CVSS {{ "%.1f"|format(i.cve.max_cvss) }}{% endif %}
+      {% if i.cve.kev %} · <b>CISA-KEV: {{ i.cve.kev }}</b>{% endif %}
+      {% if i.cve.top %}<div class="muted">{% for c in i.cve.top %}{{ c.id }}{% if c.cvss is not none %} ({{ c.cvss }}){% endif %}{% if c.kev %} KEV{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+    </div>
+    {% endif %}
+    <div class="veld"><span class="lbl">{{ t.herstel }} · {{ t.prioriteit }}: {{ i.herstel_vs.prioriteit_label }}</span>{{ i.herstel }}</div>
+    <div class="veld"><span class="lbl">{{ t.hertest }}</span>
+      <span class="h-{{ i.hertest.soort }}">{{ i.hertest.tekst }}</span>
+      {% if i.hertest.fix %}<div class="muted">{{ i.hertest.fix }}</div>{% endif %}
+    </div>
+  </div>
+  {% endfor %}
+  {% endif %}
+
+  {# ---------------- Bijlage ---------------- #}
+  <h2>{{ t.h_bijlage }}</h2>
+  <h3>{{ t.schaal }}</h3>
+  <table>
+    {% for e in ernst_volgorde %}
+    <tr><td><span class="chip e-{{ e }}">{{ ernst_labels[e] }}</span></td><td>{{ cvss_band[e] }}</td></tr>
+    {% endfor %}
+  </table>
+  <p class="muted">{{ t.cvss_noot }}</p>
+</main>
+</body>
+</html>

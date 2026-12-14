@@ -1,0 +1,52 @@
+{#- Gebruikersbalk bovenaan elke pagina (zie backend/auth.py).
+    WAT:   toont wie er ingelogd is + een uitlogknop, of een rode waarschuwing als
+           de login via Authentik uit staat.
+    WAAROM: je moet altijd kunnen zien of het dashboard beveiligd is en onder welk
+           account je acties (die in het audit-log komen) uitvoert.
+    Uitloggen is een POST-formulier: een gewone link zou elke site je laten uitloggen. -#}
+{# i18n voor app.js: teksten als JSON in een data-attribuut (geen inline script, CSP blijft 'self'). #}
+{% if js_teksten is defined %}<div id="js-teksten" hidden data-teksten='{{ js_teksten()|tojson }}'></div>{% endif %}
+{% set _g = gebruiker(request) %}
+{% if _g %}
+  <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;font-size:13px;color:#9aa4b2;margin:4px 0 8px">
+    {# Naam linkt naar /ik (backlog B11): groepen, rol en sessie in één oogopslag. #}
+    <span>{{ _t('balk.ingelogd_als') }} <a href="/ik" style="color:#e6e6e6;font-weight:700" title="{{ _t('balk.wie_ben_ik') }}">{{ _g.naam }}</a>{% if _g.email %} ({{ _g.email }}){% endif %}{% if _g.via == 'lokaal' %} · {{ _t('balk.lokaal_account') }}{% endif %}</span>
+    {# Rollen (AUTH_BEHEER_GROUPS): zonder beheergroep enkel kijken; STOP mag wel. #}
+    {% if mag_beheren is defined and not mag_beheren(request) %}<span style="color:#e6cf9a">· {{ _t('balk.alleen_lezen') }}</span>{% endif %}
+    <form method="post" action="/auth/logout" style="margin:0"><button type="submit">{{ _t('balk.uitloggen') }}</button></form>
+  </div>
+{% elif vergrendeld is defined and vergrendeld() %}
+  {# Stand auto zonder ingestelde login: alleen-lezen. STOP werkt wel. #}
+  <div style="background:#3a2e10;border:1px solid #a8862b;color:#f3d98b;padding:8px 12px;border-radius:8px;margin:4px 0 10px;font-size:13px">
+    {# Vertaalde tekst met opmaak uit ons eigen vertaalbestand (web/locales), via _th(). #}
+    {{ _th('balk.vergrendeld') }} <a href="/ik" style="color:#f3d98b">{{ _t('balk.waarom') }}</a>
+  </div>
+{% elif not auth_aan() %}
+  <div style="background:#3a1414;border:1px solid #a33;color:#ffb4b4;padding:8px 12px;border-radius:8px;margin:4px 0 10px;font-size:13px">
+    {{ _th('balk.login_uit') }}
+  </div>
+{% endif %}
+{# Versie: welke git-commit draait er (na een automatische uitrol handig om te zien
+   welke PR live staat). Klein en grijs, niet storend. Ernaast (13-12): link naar
+   Beheer > Over & updates, de vrijblijvende koffielink (enkel als ingesteld, geen
+   pop-up) en de taalkiezer (eigen taal per gebruiker, bewaard in een cookie). #}
+{% if versie is defined %}<div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;font-size:11px;color:#6b7380;margin:-4px 0 6px">
+  <span>{{ _t('balk.versie') }} <code>{{ versie() }}</code></span>
+  <a href="/beheer/over" style="color:#9aa4b2">{{ _t('balk.over') }}</a>
+  {# AGPL-3.0 §13: broncode bereikbaar voor wie de app via het netwerk gebruikt. #}
+  {% if broncode_url is defined and broncode_url() %}<a href="{{ broncode_url() }}" target="_blank" rel="noopener noreferrer" style="color:#9aa4b2">{{ _t('balk.broncode') }}</a>{% endif %}
+  {% set _koffie = koffie_url() if koffie_url is defined else '' %}
+  {% if _koffie %}<a href="{{ _koffie }}" target="_blank" rel="noopener noreferrer" style="color:#9aa4b2">{{ _t('balk.koffie') }}</a>{% endif %}
+  {% if ui_talen is defined and ui_talen()|length > 1 %}
+  <form method="post" action="/taal" style="margin:0;display:flex;gap:4px;align-items:center">
+    <input type="hidden" name="terug" value="{{ request.url.path }}">
+    <label for="taalkeuze" style="color:#6b7380">{{ _t('taal.kies') }}</label>
+    {# Webcheck 13-12 punt 13: subpagina's zetten select{min-width:320px}; hier vast klein
+       houden zodat de taalkiezer niet uitrekt (inline wint van de paginastijl). #}
+    <select id="taalkeuze" name="taal" style="font-size:11px;min-width:0;width:auto;padding:2px 4px">
+      {% for tl in ui_talen() %}<option value="{{ tl.code }}"{% if tl.code == ui_taal() %} selected{% endif %}>{{ tl.naam }}</option>{% endfor %}
+    </select>
+    <button type="submit" style="font-size:11px;min-width:0;width:auto;padding:2px 6px">{{ _t('taal.opslaan') }}</button>
+  </form>
+  {% endif %}
+</div>{% endif %}

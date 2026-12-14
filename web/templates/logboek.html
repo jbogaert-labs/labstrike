@@ -1,0 +1,114 @@
+<!doctype html>
+<!-- web/templates/logboek.html  -  Onveranderlijk actielogboek bekijken (alleen lezen).
+     WAT:   alle acties (wie, wat, waarop, commando, resultaat) met de status van de
+            hash-keten bovenaan. WAAROM: bewijs voor klantopdrachten dat elke actie
+            vastligt en dat niemand het logboek achteraf heeft aangepast. -->
+<html lang="{{ ui_taal() }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ _t('log.titel') }} · orchestrator</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
+    main { max-width: 1400px; margin: 0 auto; padding: 16px; }
+    a { color: #9ecbff; }
+    .muted { color: #9aa4b2; font-size: 13px; }
+    code { background: #262b35; padding: 1px 6px; border-radius: 5px; font-size: 12px; word-break: break-all; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid #2a2f3a; vertical-align: top; }
+    th { color: #9aa4b2; font-weight: 600; }
+    .banner { padding: 10px 12px; border-radius: 8px; border: 1px solid; margin: 12px 0; }
+    .ok  { background: #163016; color: #9ae6a0; border-color: #2f6a33; }
+    .bad { background: #3a1d1d; color: #ff9a9a; border-color: #803030; }
+    .fout { color: #ff9a9a; }
+    form.filter { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 8px 0 12px; }
+    form.filter label { font-size: 12px; color: #9aa4b2; display: flex; flex-direction: column; gap: 2px; }
+    input { background: #1a1e26; color: #e6e6e6; border: 1px solid #2a2f3a; border-radius: 5px; padding: 4px 6px; }
+    button { background: #262b35; color: #e6e6e6; border: 1px solid #3a4150; border-radius: 5px; padding: 5px 10px; cursor: pointer; }
+    details summary { cursor: pointer; color: #9aa4b2; font-size: 12px; }
+    pre { white-space: pre-wrap; word-break: break-all; font-size: 11px; margin: 4px 0 0; }
+  </style>
+</head>
+<body>
+  <main>
+    {# Integratie login: zelfde gebruikersbalk als de andere pagina's. #}
+    {% include "_gebruiker.html" %}
+    <p><a href="/">{{ _t('alg.terug_dashboard') }}</a></p>
+    <h1>{{ _t('log.titel') }} <span class="muted">· {{ _t('log.sub') }}</span></h1>
+
+    {# O9: regels konden niet geladen worden (los van de keten hieronder). #}
+    {% if regels_fout %}
+    <div class="banner bad">{{ _t('log.niet_geladen') }}: {{ regels_fout|_w }}</div>
+    {% endif %}
+
+    {# Ketenstatus: groen = elke regel klopt met zijn hash en wijst naar de vorige. #}
+    {% if keten.ok %}
+    <div class="banner ok">
+      ✓ {{ _t('log.intact', n=keten.aantal) }}
+      {{ _t('log.kop') }}: #{{ keten.laatste_id }} <code title="{{ keten.laatste_hash }}">{{ keten.laatste_hash[:16] }}…</code>
+      <span class="muted">· {{ _t('log.bewaar_kop') }}</span>
+    </div>
+    {% else %}
+    <div class="banner bad">
+      ✗ {{ _t('log.breuk') }}{% if keten.breuk_id %} {{ _t('log.bij_regel', n=keten.breuk_id) }}{% endif %}: {{ keten.reden|_w }}
+      <span class="muted">({{ _t('log.voor_breuk', n=keten.aantal) }})</span>
+    </div>
+    {% endif %}
+
+    <p class="muted">
+      {{ _th('log.uitleg') }}
+      <a href="/logboek/export.jsonl">{{ _t('log.export') }}</a> ·
+      <a href="/logboek/verifieer">{{ _t('log.ketencontrole') }}</a>
+    </p>
+    {# Backlog M7: een eerder bewaard anker (rapport, opstartlog, export) controleren.
+       Zo valt ook het weghalen van de LAATSTE regels op, wat de keten zelf niet ziet. #}
+    <form action="/logboek/verifieer" method="get" class="row">
+      <label>{{ _t('log.anker') }} <input name="kop_id" inputmode="numeric" size="6" required></label>
+      <label>{{ _t('log.hash') }} <input name="kop_hash" size="40" pattern="[0-9a-fA-F]{64}" required></label>
+      <button type="submit" class="secondary">{{ _t('log.controleer') }}</button>
+    </form>
+
+    <form class="filter" method="get" action="/logboek">
+      {# Opdracht-filter: alle regels van runs/doelen die bij deze opdracht horen. #}
+      <label>{{ _t('log.opdracht_id') }} <input name="opdracht" value="{{ f.opdracht }}" size="6"></label>
+      <label>{{ _t('log.doel_id') }} <input name="target_id" value="{{ f.target_id }}" size="6"></label>
+      <label>{{ _t('log.run_id') }} <input name="run_id" value="{{ f.run_id }}" size="6"></label>
+      <label>{{ _t('log.actie_begint') }} <input name="actie" value="{{ f.actie }}" placeholder="aanval. / proxmox. / http." size="18"></label>
+      <label>{{ _t('log.actor_begint') }} <input name="actor" value="{{ f.actor }}" placeholder="ui / scheduler" size="12"></label>
+      {# Backlog T6: datum in Brusselse tijd; 'tot' telt de hele dag mee. #}
+      <label>{{ _t('verg.van') }} <input type="date" name="van" value="{{ f.van }}"></label>
+      <label>{{ _t('log.tot_en_met') }} <input type="date" name="tot" value="{{ f.tot }}"></label>
+      <button type="submit">{{ _t('alg.filter') }}</button>
+      <a href="/logboek" class="muted">{{ _t('log.wissen') }}</a>
+    </form>
+
+    <table>
+      <tr><th>#</th><th>{{ _t('log.tijd') }}</th><th>{{ _t('log.wie') }}</th><th>{{ _t('log.actie') }}</th><th>{{ _t('alg.doel') }}</th>
+          <th>{{ _t('run.commando') }}</th><th>{{ _t('alg.resultaat') }}</th><th>Hash</th></tr>
+      {% for r in regels %}
+      <tr>
+        <td>{{ r.id }}</td>
+        <td style="white-space:nowrap">{{ r.ts | bt("%d-%m-%Y %H:%M:%S") }}</td>
+        <td>{{ r.actor }}</td>
+        <td><code>{{ r.actie }}</code></td>
+        <td>
+          {% if r.target_id %}<a href="/targets/{{ r.target_id }}">{{ r.doel or (_t('log.doel_nr') ~ r.target_id) }}</a>{% else %}{{ r.doel or '—' }}{% endif %}
+          {% if r.run_id %}<br><a href="/runs/{{ r.run_id }}" class="muted">run #{{ r.run_id }}</a>{% endif %}
+        </td>
+        <td>{% if r.commando %}<code>{{ r.commando }}</code>{% else %}<span class="muted">—</span>{% endif %}
+          {% if r.details %}<details><summary>{{ _t('log.details') }}</summary><pre>{{ r.details }}</pre></details>{% endif %}</td>
+        <td class="{% if r.resultaat and (r.resultaat.startswith('FOUT') or r.resultaat.startswith('GEBLOKKEERD')) %}fout{% endif %}">{{ r.resultaat or '—' }}</td>
+        <td><code title="{{ _t('log.vorige') }}: {{ r.prev_hash }}&#10;{{ _t('log.deze') }}: {{ r.hash }}">{{ r.hash[:10] }}</code></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" class="muted">{{ _t('log.geen') }}{% if f.target_id or f.run_id or f.actie or f.actor or f.van or f.tot %} {{ _t('log.voor_filter') }}{% endif %}.</td></tr>
+      {% endfor %}
+    </table>
+
+    {% if ouder %}
+    <p><a href="/logboek?voor={{ ouder }}&target_id={{ f.target_id | urlencode }}&run_id={{ f.run_id | urlencode }}&actie={{ f.actie | urlencode }}&actor={{ f.actor | urlencode }}&opdracht={{ f.opdracht | urlencode }}&van={{ f.van | urlencode }}&tot={{ f.tot | urlencode }}&limiet={{ limiet }}">{{ _t('log.ouder') }}</a></p>
+    {% endif %}
+  </main>
+</body>
+</html>

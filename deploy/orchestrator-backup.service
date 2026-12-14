@@ -1,0 +1,17 @@
+# =============================================================================
+# deploy/orchestrator-backup.service  -  Eén database-back-up (oneshot, B7)
+# =============================================================================
+# WAT:   Draait deploy/db-backup.sh (pg_dump -> backup/, 600, bewaartermijn).
+# Installeren en aanzetten: zie docs/runbook.md §7.
+# Volgen: journalctl -u orchestrator-backup.service  of  /var/log/orchestrator-backup.log
+# =============================================================================
+[Unit]
+Description=Orchestrator database-back-up (pg_dump, bewaartermijn)
+After=docker.service
+
+[Service]
+Type=oneshot
+Environment=STACK_DIR=/root/orchestrator-stack
+# Bewaartermijn in dagen (standaard 14).
+Environment=BACKUP_BEWAAR_DAGEN=14
+ExecStart=/root/orchestrator-stack/deploy/db-backup.sh
