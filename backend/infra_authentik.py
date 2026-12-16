@@ -253,9 +253,9 @@ def checks(r: k.Run) -> None:
     except ConnectionError as e:
         r.notities.append(f"API-verbinding verbroken bij {str(e)[:60]}.")
     if api.geweigerd:
-        r.notities.append("Geen rechten voor: " + ", ".join(sorted(set(api.geweigerd))[:10]))
+        r.notities.append(f"Geen rechten voor: {', '.join(sorted(set(api.geweigerd))[:10])}")
     if api.afgekapt:
-        r.notities.append("Enkel de eerste 100 bekeken van: " + ", ".join(sorted(set(api.afgekapt))))
+        r.notities.append(f"Enkel de eerste 100 bekeken van: {', '.join(sorted(set(api.afgekapt)))}")
 
 
 MODULE = k.registreer(k.Module(

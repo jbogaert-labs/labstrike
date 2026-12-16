@@ -9,7 +9,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ m.naam if m else run.module }} #{{ run.id }} · orchestrator</title>
+  <title>{{ (m.naam if m else run.module)|_w }} #{{ run.id }} · orchestrator</title>
   <style>
     :root { color-scheme: dark; }
     body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
@@ -32,8 +32,8 @@
 <body>
 <main>
   {% include "_gebruiker.html" %}
-  <p><a href="/infra/{{ run.module }}">← {{ m.naam if m else run.module }}</a></p>
-  <h1>{{ m.naam if m else run.module }} #{{ run.id }} · {{ run.doel_naam }}</h1>
+  <p><a href="/infra/{{ run.module }}">← {{ (m.naam if m else run.module)|_w }}</a></p>
+  <h1>{{ (m.naam if m else run.module)|_w }} #{{ run.id }} · {{ run.doel_naam }}</h1>
   <p class="muted">{{ _th('inf.run_meta', profiel=run.profiel|_w) }}{% if run.meetpunt %} · {{ _th('inf.extern_meetpunt', naam=run.meetpunt) }}{% endif %}
     · {{ _t('wpr.gestart_door', wie=run.gestart_door) }} · {{ run.aangemaakt_op|bt }}{% if run.klaar_op %} → {{ run.klaar_op|bt }}{% endif %} · {{ _t('inf.n_verbindingen', n=run.verbindingen) }}</p>
 
@@ -61,8 +61,8 @@
     {% for b in run.bevindingen %}
     <tr>
       <td>{{ b.prioriteit }}</td>
-      <td><span class="e e-{{ b.ernst }}">{{ b.ernst|_w }}</span><br><span class="muted">{{ b.categorie }}</span></td>
-      <td><b>{{ b.titel|_w }}</b><br>{% if b.host %}<code>{{ b.host }}</code>{% endif %}{% if b.detail %} <span class="muted">· {{ b.detail }}</span>{% endif %}</td>
+      <td><span class="e e-{{ b.ernst }}">{{ b.ernst|_w }}</span><br><span class="muted">{{ b.categorie|_w }}</span></td>
+      <td><b>{{ b.titel|_w }}</b><br>{% if b.host %}<code>{{ b.host }}</code>{% endif %}{% if b.detail %} <span class="muted">· {{ b.detail|_w }}</span>{% endif %}</td>
       <td>{{ b.advies|_w }}{% if b.ref %}<br><span class="muted">{{ b.ref }}</span>{% endif %}</td>
     </tr>
     {% endfor %}
@@ -88,7 +88,7 @@
 
   {% set tabel = (run.waarnemingen or {}).get('tabel') %}
   {% if tabel %}
-  <h2>{{ tabel.titel }}</h2>
+  <h2>{{ tabel.titel|_w }}</h2>
   <table id="waarnemingen"><tr>{% for k in tabel.kop %}<th>{{ k }}</th>{% endfor %}</tr>
     {% for rij in tabel.rijen %}<tr>{% for c in rij %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}
   </table>
@@ -96,7 +96,7 @@
 
   {% if run.notities %}
   <h2>{{ _t('wpr.notities') }}</h2>
-  <ul>{% for n in run.notities %}<li class="muted">{{ n }}</li>{% endfor %}</ul>
+  <ul>{% for n in run.notities %}<li class="muted">{{ n|_w }}</li>{% endfor %}</ul>
   {% endif %}
 
   {% if koffie_url is defined and koffie_url() %}

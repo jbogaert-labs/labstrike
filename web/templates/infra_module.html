@@ -9,7 +9,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ m.naam }} · orchestrator</title>
+  <title>{{ m.naam|_w }} · orchestrator</title>
   <style>
     :root { color-scheme: dark; }
     body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
@@ -37,8 +37,8 @@
 <main>
   {% include "_gebruiker.html" %}
   <p><a href="/infra">{{ _t('inf.terug') }}</a></p>
-  <h1>{{ m.naam }}{% if experimenteel('infra:' ~ m.slug) %}{% include "_experimenteel.html" %}{% endif %}</h1>
-  <p class="muted">{{ m.beschrijving }} Allowlist:
+  <h1>{{ m.naam|_w }}{% if experimenteel('infra:' ~ m.slug) %}{% include "_experimenteel.html" %}{% endif %}</h1>
+  <p class="muted">{{ m.beschrijving|_w }} Allowlist:
     {% for a in allowlist %}<code>{{ a }}</code>{% if not loop.last %}, {% endif %}{% else %}<span class="warn">{{ _t('inf.allowlist_moet') }}</span>{% endfor %}.
     {{ _t('inf.scope_regel', n=max_verbindingen) }}</p>
 
@@ -79,11 +79,11 @@
     <fieldset>
       <label>{{ _t('inf.naam') }} <input type="text" name="naam" value="{{ bewerk.naam if bewerk else '' }}" required></label>
       {% for v in m.velden %}
-      <label>{{ v.label }}{% if v.verplicht %} *{% endif %}
-        {% if v.soort == 'tekstvak' %}<textarea name="{{ v.sleutel }}" placeholder="{{ v.voorbeeld }}">{{ bewerk.instellingen[v.sleutel] if bewerk and v.sleutel in bewerk.instellingen else '' }}</textarea>
+      <label>{{ v.label|_w }}{% if v.verplicht %} *{% endif %}
+        {% if v.soort == 'tekstvak' %}<textarea name="{{ v.sleutel }}" placeholder="{{ v.voorbeeld|_w }}">{{ bewerk.instellingen[v.sleutel] if bewerk and v.sleutel in bewerk.instellingen else '' }}</textarea>
         {% elif v.soort == 'geheim' %}<input type="password" name="{{ v.sleutel }}" value="" autocomplete="new-password">{% if bewerk and bewerk.hint %} <span class="muted">{{ _t('inf.huidig_geheim', hint=bewerk.hint) }}</span>{% endif %}
-        {% else %}<input type="text" name="{{ v.sleutel }}" value="{{ bewerk.instellingen[v.sleutel] if bewerk and v.sleutel in bewerk.instellingen else '' }}" placeholder="{{ v.voorbeeld }}">{% endif %}
-        {% if v.hulp %}<br><span class="muted">{{ v.hulp }}</span>{% endif %}</label>
+        {% else %}<input type="text" name="{{ v.sleutel }}" value="{{ bewerk.instellingen[v.sleutel] if bewerk and v.sleutel in bewerk.instellingen else '' }}" placeholder="{{ v.voorbeeld|_w }}">{% endif %}
+        {% if v.hulp %}<br><span class="muted">{{ v.hulp|_w }}</span>{% endif %}</label>
       {% endfor %}
     </fieldset>
     <button type="submit">{{ _t('inf.opslaan') }}</button>
@@ -97,8 +97,8 @@
   <form method="post" action="/infra/start" id="start">
     <fieldset>
       <label>{{ _t('alg.doel') }} <select name="doel_id">{% for d in per_doel %}<option value="{{ d.id }}">{{ d.naam }}</option>{% endfor %}</select></label>
-      <label><input type="radio" name="profiel" value="licht" checked> {{ _th('inf.licht') }} {{ m.licht_uitleg }}</label>
-      <label><input type="radio" name="profiel" value="zwaar"> {{ _th('inf.zwaar') }} {{ m.zwaar_uitleg }}</label>
+      <label><input type="radio" name="profiel" value="licht" checked> {{ _th('inf.licht') }} {{ m.licht_uitleg|_w }}</label>
+      <label><input type="radio" name="profiel" value="zwaar"> {{ _th('inf.zwaar') }} {{ m.zwaar_uitleg|_w }}</label>
     </fieldset>
     <fieldset>
       <legend>{{ _t('wp.bevestiging') }}</legend>

@@ -198,7 +198,7 @@ def checks(r: k.Run) -> None:
         except ConnectionError as e:
             r.notities.append(f"API-verbinding verbroken bij {str(e)[:60]}.")
         if api.geweigerd:
-            r.notities.append("Geen rechten voor: " + ", ".join(sorted(set(api.geweigerd))))
+            r.notities.append(f"Geen rechten voor: {', '.join(sorted(set(api.geweigerd)))}")
     else:
         r.notities.append("Geen NPM-login: proxyhosts, streams en gebruikers niet gecontroleerd.")
     domeinen = list(dict.fromkeys(domeinen))

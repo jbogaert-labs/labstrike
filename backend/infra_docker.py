@@ -160,7 +160,7 @@ def beoordeel_container(r: k.Run, host: str, c: dict) -> None:
     for m in c["mounts"]:
         bron = m["bron"].rstrip("/") or "/"
         if bron in GEVOELIGE_MOUNTS:
-            r.vind("docker-sock", host, wie, f"{wie}: {bron}" + ("" if m["rw"] else " (ro, nog steeds root via API)"))
+            r.vind("docker-sock", host, wie, f"{wie}: {bron}" if m["rw"] else f"{wie}: {bron} (ro, nog steeds root via API)")
         elif bron in HOST_PADEN:
             r.vind("host-pad", host, f"{wie}:{bron}", f"{wie}: {bron} -> {m['doel']}" + (" (rw)" if m["rw"] else " (ro)"),
                    ernst=None if m["rw"] else "middel")

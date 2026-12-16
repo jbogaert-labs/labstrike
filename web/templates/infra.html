@@ -42,7 +42,7 @@
   <table id="modules">
     <tr><th>{{ _t('inf.module') }}</th><th>{{ _t('inf.doelen') }}</th><th>{{ _t('inf.slechtste') }}</th></tr>
     {% for m in modules %}
-    <tr><td><a href="/infra/{{ m.slug }}"><b>{{ m.naam }}</b></a>{% if experimenteel('infra:' ~ m.slug) %}{% include "_experimenteel.html" %}{% endif %}<br><span class="muted">{{ m.beschrijving }}</span>
+    <tr><td><a href="/infra/{{ m.slug }}"><b>{{ m.naam|_w }}</b></a>{% if experimenteel('infra:' ~ m.slug) %}{% include "_experimenteel.html" %}{% endif %}<br><span class="muted">{{ m.beschrijving|_w }}</span>
         {% if m.allowlist_leeg %}<br><span class="warn">{{ _t('inf.allowlist_leeg') }}</span>{% endif %}</td>
       <td>{{ m.doelen }}</td>
       <td>{% if m.slechtste %}<span class="cijfer c-{{ m.slechtste }}">{{ m.slechtste }}</span>{% else %}<span class="muted">—</span>{% endif %}</td></tr>

@@ -455,7 +455,7 @@
           <tr>
             <td class="sev-{{ f.severity }}">{{ f.severity|_w }}</td>
             <td><a href="/targets/{{ f.target_id }}">{{ f.ip or f.host }}</a></td>
-            <td>{{ f.title }}</td>
+            <td>{{ f.title|_w }}</td>
             <td><span class="verweesd">{{ _t('doel.d_over', n=-f.termijn.rest) }}</span> <span class="muted">({{ 'deadline' if f.termijn.bron == 'deadline' else 'SLA' }} {{ f.termijn.vervalt.strftime('%d-%m-%Y') }})</span></td>
             <td>{{ f.eigenaar or '—' }}</td>
           </tr>
@@ -478,8 +478,8 @@
         <tr data-ernst="{{ f.severity }}">
           <td class="sev-{{ f.severity }}">{{ f.severity|_w }}</td>
           <td>{% if f.target_id %}<a href="/targets/{{ f.target_id }}">{{ f.ip or f.host }}</a>{% else %}{{ f.ip or f.host }}{% endif %}{% if f.hostname %} <span class="muted">({{ f.hostname }})</span>{% endif %}</td>
-          <td>{{ f.title }} <span class="muted">· {{ f.port }}/{{ f.proto }}</span>
-            {% if f.ai_toelichting %}<br><span class="muted">{{ f.ai_toelichting }}</span>{% endif %}
+          <td>{{ f.title|_w }} <span class="muted">· {{ f.port }}/{{ f.proto }}</span>
+            {% if f.ai_toelichting %}<br><span class="muted">{{ f.ai_toelichting|_w }}</span>{% endif %}
           </td>
           <td><span class="pill">{{ f.status|_w }}</span>
             {# Opvolgen: eigenaar + deadline (rood als verlopen). Aanpassen + hertesten
@@ -529,7 +529,7 @@
         <tr class="verweesd-row">
           <td class="sev-{{ f.severity }}">{{ f.severity|_w }}</td>
           <td>{% if f.target_id %}<a href="/targets/{{ f.target_id }}">{{ f.ip or f.host }}</a>{% else %}<span class="muted">{{ f.host }}</span>{% endif %}{% if f.hostname %} <span class="muted">({{ f.hostname }})</span>{% endif %}</td>
-          <td>{{ f.title }} <span class="muted">· {{ f.port }}/{{ f.proto }}</span></td>
+          <td>{{ f.title|_w }} <span class="muted">· {{ f.port }}/{{ f.proto }}</span></td>
           <td class="muted">{% if not f.target_id %}{{ _t('idx.geen_doel') }}{% else %}{{ _t('idx.doel_buiten') }}{% endif %}</td>
           <td><span class="pill">{{ f.status|_w }}</span></td>
           <td>
@@ -566,7 +566,7 @@
         <tr class="verweesd-row">
           <td><a href="/runs/{{ r.id }}">#{{ r.id }}</a></td>
           <td>{{ r.ip }}{% if r.hostname %} <span class="muted">({{ r.hostname }})</span>{% endif %}</td>
-          <td>{{ r.exploit_naam }}{% if r.is_hertest %} <span class="pill">{{ _t('alg.hertest') }}</span>{% endif %}</td>
+          <td>{{ r.exploit_naam|_w }}{% if r.is_hertest %} <span class="pill">{{ _t('alg.hertest') }}</span>{% endif %}</td>
           <td class="muted">{{ r.started_at | bt }}</td>
           <td><span class="verweesd">● {{ _t('idx.verweesd_hangt') }}</span></td>
         </tr>
@@ -604,7 +604,7 @@
         <tr>
           <td><a href="/runs/{{ r.id }}">#{{ r.id }}</a></td>
           <td>{{ r.ip }}{% if r.hostname %} <span class="muted">({{ r.hostname }})</span>{% endif %}</td>
-          <td>{{ r.exploit_naam }}{% if r.is_hertest %} <span class="pill">{{ _t('alg.hertest') }}</span>{% endif %}</td>
+          <td>{{ r.exploit_naam|_w }}{% if r.is_hertest %} <span class="pill">{{ _t('alg.hertest') }}</span>{% endif %}</td>
           <td class="muted">{{ r.started_at | bt }}</td>
           <td class="muted">{{ r.finished_at | bt }}</td>
           <td>{{ r.afbreek_reden or '—' }}</td>
@@ -621,7 +621,7 @@
       <table class="matrix">
         <tr>
           <th class="tgt">{{ _t('alg.doel') }} \ Exploit</th>
-          {% for e in exploits %}<th title="{{ e.naam }}">{{ e.id | replace('EXP-','') }}</th>{% endfor %}
+          {% for e in exploits %}<th title="{{ e.naam|_w }}">{{ e.id | replace('EXP-','') }}</th>{% endfor %}
         </tr>
         {% for t in targets %}{% if t.in_scope %}
         <tr>
@@ -659,7 +659,7 @@
         <tr><th>{{ _t('opdr.th_naam') }}</th><th>Type</th><th>{{ _t('idx.destructiviteit') }}</th><th>{{ _t('idx.aan_kol') }}</th></tr>
         {% for e in lijst %}
         <tr>
-          <td title="{{ e.id }}">{{ e.naam }}</td>
+          <td title="{{ e.id }}">{{ e.naam|_w }}</td>
           <td class="muted">{{ e.id | replace('EXP-','') }}</td>
           <td>{% if e.destructiveness == 'read-only' %}<span class="ok">read-only</span>{% elif e.destructiveness == 'intrusive' %}<span class="warn">intrusive</span>{% else %}<span class="bad">exploit</span>{% endif %}</td>
           <td>{% if e.enabled %}<span class="ok">● {{ _t('doel.aan') }}</span>{% else %}<span class="muted">○ {{ _t('doel.uit') }}</span>{% endif %}</td>
@@ -694,7 +694,7 @@
           <td><a href="/targets/{{ t.id }}" title="{{ _t('idx.details_doel') }}">{{ t.ip }}</a></td>
           <td>{{ t.hostname }}</td>
           <td>{{ t | vlan }}</td>
-          <td><span class="niv-{{ p.niveau }}" title="{{ p.uitleg }}">{{ p.label|_w }}</span></td>
+          <td><span class="niv-{{ p.niveau }}" title="{{ p.uitleg|_w }}">{{ p.label|_w }}</span></td>
           <td>{% if t.vm_id %}<span class="ok" title="{{ t.proxmox_node }} · {{ t.vm_type }} {{ t.vm_id }}">● {{ _t('idx.snapbaar') }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
           <td>{% if t.in_scope %}<span class="ok">{{ _t('idx.in_scope') }}</span>{% else %}<span class="bad">{{ _t('idx.buiten') }}</span>{% endif %}</td>
           <td>{% if nooit_aanraken(t.ip) %}<span class="bad">⛔ {{ _t('doeltype.nooit') }}</span>{% elif t.doeltype == 'wegwerp' %}<span class="warn" title="{{ _t('idx.kloon_title') }}">⚠ {{ _t('doeltype.wegwerp') }}</span>{% else %}<span class="ok" title="{{ _t('idx.prodnode_title') }}">🛡 {{ _t('doeltype.productie') }}</span>{% endif %}</td>
@@ -742,7 +742,7 @@
                       data-bevestig="{{ _t('idx.start_bev', ip=t.ip) }}{% if t.doeltype == 'wegwerp' %} {{ _t('idx.start_wegwerp') }}{% else %} {{ _t('idx.start_prod') }}{% endif %}">
                   <input type="hidden" name="target_id" value="{{ t.id }}">
                   <select name="exploit_id">
-                    {% for e in exploits %}<option value="{{ e.id }}">{{ e.naam }}</option>{% endfor %}
+                    {% for e in exploits %}<option value="{{ e.id }}">{{ e.naam|_w }}</option>{% endfor %}
                   </select>
                   <button type="submit" {% if not t.in_scope %}disabled title="{{ _t('doel.buiten_scope') }}"{% endif %}>{{ _t('doel.start') }}</button>
                 </form>
@@ -815,7 +815,7 @@
           <td><a href="/targets/{{ sn.target_id }}">{{ sn.ip }}</a>{% if sn.hostname %} <span class="muted">({{ sn.hostname }})</span>{% endif %}</td>
           <td class="muted">{{ sn.proxmox_node or '—' }} · {{ sn.vm_type }} {{ sn.vm_id }}</td>
           <td><code>{{ sn.proxmox_snapname }}</code></td>
-          <td>{% if sn.run_id %}<a href="/runs/{{ sn.run_id }}">#{{ sn.run_id }}</a> {{ sn.exploit_naam }} <span class="pill">{{ sn.run_status|_w }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+          <td>{% if sn.run_id %}<a href="/runs/{{ sn.run_id }}">#{{ sn.run_id }}</a> {{ sn.exploit_naam|_w }} <span class="pill">{{ sn.run_status|_w }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
           <td>{% if sn.rolled_back %}<span class="ok">↺ {{ _t('doel.opgeruimd') }}</span>{% if sn.rolled_back_at %} <span class="muted">{{ sn.rolled_back_at | bt }}</span>{% endif %}
               {% else %}<span class="warn">● {{ _t('alg.staat_nog') }}</span>{% endif %}</td>
         </tr>
@@ -838,7 +838,7 @@
           <td>{{ soort }} <span class="muted">· {{ uitleg }}</span></td>
           <td>{% if aan %}<span class="ok">● {{ _t('doel.aan') }}</span>{% else %}<span class="muted">○ {{ _t('doel.uit') }}</span>{% endif %}</td>
           <td class="muted">{{ (l.created_at if l else None) | bt }}</td>
-          <td>{% if l %}{% if l.ok %}<span class="ok">✓</span>{% else %}<span class="bad">✗</span>{% endif %} {{ l.samenvatting }}
+          <td>{% if l %}{% if l.ok %}<span class="ok">✓</span>{% else %}<span class="bad">✗</span>{% endif %} {{ l.samenvatting|_w }}
               {% elif not aan %}<span class="muted">—</span>
               {# Uitleg i.p.v. een kaal 'nog geen contact' (testronde 30/11). #}
               {% elif soort == 'inventaris' %}<span class="muted">{{ _t('idx.geen_sync') }}{% if cf_sync_interval > 0 %} — {{ _t('idx.sync_auto', n=cf_sync_interval) }}{% else %} — {{ _t('idx.sync_auto_uit') }}{% endif %}</span>
@@ -853,8 +853,8 @@
           {% for l in cf_status.recent %}
           <tr>
             <td class="muted">{{ l.created_at | bt }}</td>
-            <td><span class="pill">{{ l.soort }}</span></td>
-            <td>{% if l.ok %}<span class="ok">✓</span>{% else %}<span class="bad">✗</span>{% endif %} {{ l.samenvatting }}</td>
+            <td><span class="pill">{{ l.soort|_w }}</span></td>
+            <td>{% if l.ok %}<span class="ok">✓</span>{% else %}<span class="bad">✗</span>{% endif %} {{ l.samenvatting|_w }}</td>
             <td>{% if l.target_id %}<a href="/targets/{{ l.target_id }}">{{ l.ip }}</a>{% endif %}{% if l.run_id %} · <a href="/runs/{{ l.run_id }}">run #{{ l.run_id }}</a>{% endif %}</td>
           </tr>
           {% endfor %}
@@ -873,7 +873,7 @@
           <td class="muted">{{ c.started_at | bt }}</td>
           <td class="muted">{{ c.finished_at | bt }}</td>
           <td><span class="pill">{{ c.trigger }}</span></td>
-          <td>{{ c.samenvatting or '(' ~ _t('doel.bezig') ~ ')' }}</td>
+          <td>{{ (c.samenvatting or '(' ~ _t('doel.bezig') ~ ')')|_w }}</td>
         </tr>
         {% endfor %}
       </table>
@@ -889,7 +889,7 @@
         {% for r in runs %}
         <tr{% if r.status == 'bezig' %} class="live-row"{% endif %}>
           <td>{{ r.ip }}</td>
-          <td>{{ r.exploit_naam }}{% if r.is_hertest %} <span class="pill" title="{{ _t('idx.ht_run') }}">hertest</span>{% endif %}</td>
+          <td>{{ r.exploit_naam|_w }}{% if r.is_hertest %} <span class="pill" title="{{ _t('idx.ht_run') }}">{{ _t('alg.hertest') }}</span>{% endif %}</td>
           {# 'afgebroken' = door de watchdog afgesloten; reden als tooltip (volledig op de run-pagina). #}
           <td>{% if r.status == 'bezig' %}<span class="pill" style="color:#9ac4ff">● {{ r.status|_w }}</span>{% elif r.status == 'afgebroken' %}<span class="pill verweesd" title="{{ r.afbreek_reden|_w }}">⏹ {{ _t('idx.afgebroken_kl') }}</span>{% else %}<span class="pill">{{ r.status|_w }}</span>{% endif %}</td>
           <td>

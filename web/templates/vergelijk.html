@@ -33,8 +33,8 @@
   <p><a href="/targets/{{ doel.id }}">← {{ doel.ip }}{% if doel.hostname %} ({{ doel.hostname }}){% endif %}</a> · <a href="/">{{ _t('alg.dashboard') }}</a></p>
   {% if modus == 'runs' %}
   <h1>Run #{{ res.a.id }} → run #{{ res.b.id }}</h1>
-  <p class="muted">#{{ res.a.id }} {{ res.a.exploit_naam }} · {{ res.a.created_at | bt }} &nbsp;→&nbsp;
-     #{{ res.b.id }} {{ res.b.exploit_naam }} · {{ res.b.created_at | bt }}
+  <p class="muted">#{{ res.a.id }} {{ res.a.exploit_naam|_w }} · {{ res.a.created_at | bt }} &nbsp;→&nbsp;
+     #{{ res.b.id }} {{ res.b.exploit_naam|_w }} · {{ res.b.created_at | bt }}
      {% if res.b.doel_bereikbaar %}<span class="ok">· {{ _t('verg.bereikbaar') }}</span>{% else %}<span class="warn">· {{ _t('verg.onbereikbaar') }}</span>{% endif %}</p>
   {% else %}
   <h1>{{ doel.ip }}: {{ res.van.strftime('%d-%m-%Y') }} → {{ res.tot.strftime('%d-%m-%Y') }}</h1>
@@ -60,9 +60,9 @@
     <tr><th>{{ _t('alg.ernst') }}</th><th>{{ _t('alg.bevinding') }}</th><th>{{ _t('alg.poort') }}</th><th>{{ _t('verg.status_nu') }}</th>{% if sleutel == 'opgelost' %}<th>{{ _t('verg.zeker') }}</th>{% endif %}</tr>
     {% for i in v[sleutel] %}
     <tr><td>{% if i.was %}{{ i.was }} → {% endif %}{{ i.severity }}</td>
-        <td>{{ i.title }} <span class="muted">{{ i.id }}</span></td>
+        <td>{{ i.title|_w }} <span class="muted">{{ i.id }}</span></td>
         <td>{% if i.port %}{{ i.port }}/{{ i.proto }}{% else %}—{% endif %}</td>
-        <td class="muted">{{ i.status or '—' }}</td>
+        <td class="muted">{{ (i.status or '—')|_w }}</td>
         {% if sleutel == 'opgelost' %}<td>{% if i.zeker %}<span class="ok">{{ _t('alg.ja') }}</span>{% else %}<span class="warn">{{ _t('verg.onzeker') }}</span>{% endif %}</td>{% endif %}</tr>
     {% endfor %}
   </table>

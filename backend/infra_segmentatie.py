@@ -105,6 +105,8 @@ def _parse_beleid(tekst: str, namen: set[str]) -> list[dict]:
         for z in (van, naar):
             if z != "*" and z not in namen:
                 raise k.InfraError(f"beleid regel {nr}: onbekende zone {z}")
+        # Tweetaligheid (16-12): ook 'all'/'none' (Engelse UI); intern blijft het NL.
+        wat = {"all": "alles", "none": "geen"}.get(wat, wat)
         poorten = wat if wat in ("alles", "geen") else k.poortlijst(wat)
         regels.append({"van": van, "naar": naar, "poorten": poorten})
     return regels
@@ -169,8 +171,8 @@ def beoordeel(r: k.Run, bron: str, metingen: list[dict]) -> None:
     zonder_beleid = not beleid
     if zonder_beleid:
         r.vind("beleid-leeg", "", "beleid", "geen enkele beleidsregel opgegeven")
-        r.notities.append("Voorstel beleid (pas aan en plak in het veld Beleid): "
-                          + " | ".join(standaardbeleid(r.doel["zones"], bron)))
+        voorstel = " | ".join(standaardbeleid(r.doel["zones"], bron))
+        r.notities.append(f"Voorstel beleid (pas aan en plak in het veld Beleid): {voorstel}")
     # Aanvulling 3 (13-12): poort 53 'open' op ELKE gemeten proefhost (over minstens twee
     # zones) is bijna altijd een DNS-redirect van de firewall (NAT naar de eigen resolver),
     # geen lek per host. Dan geen bevinding per host, wel één notitie.
@@ -191,8 +193,10 @@ def beoordeel(r: k.Run, bron: str, metingen: list[dict]) -> None:
         per_zone.setdefault(m["zone"], []).append(f"{m['host']}:{m['poort']}")
         ernst = "info" if zonder_beleid else ("hoog" if m["poort"] in BEHEERPOORTEN else None)
         r.vind("segmentatie-lek", m["host"], f"{bron}->{m['zone']}:{m['poort']}",
-               f"{bron} -> {m['zone']} ({m['host']}) poort {m['poort']} open"
-               + ("; beleid: geen" if mag is False else "; niet in het beleid"), ernst=ernst)
+               f"{bron} -> {m['zone']} ({m['host']}) poort {m['poort']} open; beleid: geen"
+               if mag is False else
+               f"{bron} -> {m['zone']} ({m['host']}) poort {m['poort']} open; niet in het beleid",
+               ernst=ernst)
     for zone, lijst in per_zone.items():
         if _regel_is_geen(beleid, bron, zone):
             r.vind("zone-bereikbaar", "", f"{bron}->{zone}", f"{len(lijst)} open poort(en)")
@@ -201,8 +205,8 @@ def beoordeel(r: k.Run, bron: str, metingen: list[dict]) -> None:
              and toegestaan(beleid, bron, m["zone"], m["poort"]) is True
              and isinstance(_regel(beleid, bron, m["zone"]).get("poorten"), list)}
     if dicht:
-        r.notities.append(f"Vanaf {bron} toegestaan maar dicht: "
-                          + ", ".join(f"{z}:{p}" for z, p in sorted(dicht))[:400])
+        lijst = ", ".join(f"{z}:{p}" for z, p in sorted(dicht))[:400]
+        r.notities.append(f"Vanaf {bron} toegestaan maar dicht: {lijst}")
     rijen = []
     for z in r.doel["zones"]:
         if z["naam"] == bron:

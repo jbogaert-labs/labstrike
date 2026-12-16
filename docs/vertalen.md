@@ -26,6 +26,14 @@
   herkent de ingevulde zin, vertaalt de vaste delen en zet de waarden terug. Nieuwe
   `raise ValueError(f"...")` of `reden=f"..."`: zet het sjabloon in beide locales.
   `tests/test_vertaling_ntfy_md.py` controleert de ntfy- en Markdown-zinnen.
+- **Ronde 4 (16-12, v0.9.1)**: titels/uitleg van alle detectieregels, de exploit-catalogus
+  (naam + beschrijving uit de seeds), infra-velden en -notities, login- en foutpagina's
+  (`auth.*`), de CLI's (in `APP_TAAL`), het rapport en de export (titel, uitleg, module in de
+  rapporttaal) en het herstelvoorstel op de doelpagina. Regel: plak geen zin aan elkaar met
+  `+` of `+=` (`"Geen rechten voor: " + lijst`); schrijf één f-string, dan herkent
+  `i18n.reden()` hem als geheel. Toon backendtekst in een template altijd met `|_w`.
+- **Bewust Nederlands/ongewijzigd**: logregels in de containerlog, metric- en labelnamen van
+  `/metrics`, enum-waarden in de database en de API, en de gebruikersinvoer zelf.
 - **Nog Nederlands**: de interne
   ontwikkeldocs in `docs/*.md` zonder `.nl.md`-tegenhanger. De publieke documentatie
   (`docs/<pagina>.md` + `<pagina>.nl.md`) is volledig tweetalig.

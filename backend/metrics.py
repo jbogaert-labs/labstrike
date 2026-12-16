@@ -4,6 +4,8 @@
 # WAT:   Geaggregeerde cijfers voor Prometheus/Grafana: open bevindingen per ernst,
 #        over termijn (D1), runs per status, doelen per doeltype, kill-switch,
 #        AI-pauze, database en achtergrond-threads (zelfde bron als /health), versie.
+# Tweetaligheid (16-12): HELP-teksten in het Engels (Prometheus-conventie, machinegericht);
+#        metric- en labelnamen blijven ongewijzigd (dashboards/alerts hangen ervan af).
 # WAAROM: /health zegt "leeft het"; dit zegt "hoe gaat het", over tijd, in de
 #        monitoring die de homelab al heeft. Zonder het dashboard te scrapen.
 # VEILIG: enkel tellers. Geen IP's, hostnamen, titels of commando's (labels zijn
@@ -75,23 +77,23 @@ def tekst() -> str:
         # Q6: ook dan een geldige scrape met orch_up 0, geen 500.
         _log.warning("metrics: gezondheid niet bepaald: %s", e)
         g = {"database": "onbekend", "threads": {}, "versie": config.ORCH_VERSIE}
-    _regel(uit, "orch_up", "1 als de database bereikbaar is", [({}, 1 if g["database"] == "ok" else 0)])
+    _regel(uit, "orch_up", "1 if the database is reachable", [({}, 1 if g["database"] == "ok" else 0)])
     # Versie als label met vaste vorm (git-commit), zoals gebruikelijk bij *_info.
     # T3: zelfde filter als /health (eerste woord, enkel [A-Za-z0-9._-]).
     versie = gezondheid.veilig_woord(g.get("versie"))
-    _regel(uit, "orch_info", "Versie van de orchestrator", [({"versie": versie}, 1)])
-    _regel(uit, "orch_thread_up", "Achtergrond-thread leeft (1), gestorven (0); niet gestart = afwezig",
+    _regel(uit, "orch_info", "Orchestrator version", [({"versie": versie}, 1)])
+    _regel(uit, "orch_thread_up", "Background thread alive (1), dead (0); not started = absent",
            [({"thread": k}, 1 if v else 0) for k, v in sorted(g["threads"].items()) if v is not None])
-    _regel(uit, "orch_killswitch", "Kill-switch actief (1) of niet (0)", [({}, 1 if g.get("killswitch") else 0)])
-    _regel(uit, "orch_ai_sweep_gepauzeerd", "Automatische AI-sweep gepauzeerd",
+    _regel(uit, "orch_killswitch", "Kill switch active (1) or not (0)", [({}, 1 if g.get("killswitch") else 0)])
+    _regel(uit, "orch_ai_sweep_gepauzeerd", "Automatic AI sweep paused",
            [({}, 1 if g.get("ai_gepauzeerd") else 0)])
     # T1: vrije schijfruimte (fractie 0-1) en of ze onder de drempel zit. Ook zonder
     # DB: een volle schijf is net een reden waarom de DB kan haperen.
     sch = g.get("schijf") or {}
     if isinstance(sch.get("vrij_procent"), (int, float)):
-        _regel(uit, "orch_schijf_vrij_ratio", "Vrije ruimte op de schijf van RESULTS_DIR (0-1)",
+        _regel(uit, "orch_schijf_vrij_ratio", "Free disk space of RESULTS_DIR (0-1)",
                [({}, round(sch["vrij_procent"] / 100.0, 4))])
-        _regel(uit, "orch_schijf_laag", "Vrije schijfruimte onder SCHIJF_MIN_VRIJ_PROCENT (1)",
+        _regel(uit, "orch_schijf_laag", "Free disk space below SCHIJF_MIN_VRIJ_PROCENT (1)",
                [({}, 1 if sch.get("laag") else 0)])
     if g["database"] != "ok":
         return "\n".join(uit) + "\n"
@@ -106,7 +108,7 @@ def tekst() -> str:
         except Exception as e:
             _log.warning("metrics: deel %s mislukt: %s", deel, e)
             fouten.append(deel)
-    _regel(uit, "orch_metrics_fout", "Deel van /metrics dat niet berekend kon worden (1)",
+    _regel(uit, "orch_metrics_fout", "Part of /metrics that could not be computed (1)",
            [({"deel": d}, 1) for d in fouten])
     return "\n".join(uit) + "\n"
 
@@ -124,16 +126,16 @@ def _bevindingen(uit: list) -> None:
     per = {e: 0 for e in ERNSTEN}
     for f in open_f:
         per[f["severity"]] = per.get(f["severity"], 0) + 1
-    _regel(uit, "orch_open_bevindingen", "Open bevindingen per ernst (doelen in scope)",
+    _regel(uit, "orch_open_bevindingen", "Open findings per severity (targets in scope)",
            [({"ernst": e}, per[e]) for e in ERNSTEN])
     over = sla.verrijk(open_f, datetime.now(ZoneInfo("Europe/Brussels")).date())
-    _regel(uit, "orch_over_termijn", "Open bevindingen voorbij hun deadline of SLA", [({}, len(over))])
+    _regel(uit, "orch_over_termijn", "Open findings past their deadline or SLA", [({}, len(over))])
 
 
 def _runs(uit: list) -> None:
     runs = {r["status"]: r["n"] for r in db.query(
         "SELECT status::text AS status, count(*) AS n FROM attack_runs GROUP BY status")}
-    _regel(uit, "orch_runs", "Runs per status (totaal sinds het begin)",
+    _regel(uit, "orch_runs", "Runs per status (total since the start)",
            [({"status": s}, runs.get(s, 0)) for s in RUN_STATUSSEN])
 
 
@@ -153,11 +155,11 @@ def _cf_sync(uit: list) -> None:
            FROM cf_sync_log WHERE soort = 'inventaris'""")
     r = rij[0] if rij else {}
     if r.get("laatste_ok") is not None:
-        _regel(uit, "orch_cf_sync_laatste_ok", "Laatste CF-inventaris-sync gelukt (1) of mislukt (0)",
+        _regel(uit, "orch_cf_sync_laatste_ok", "Last CF inventory sync succeeded (1) or failed (0)",
                [({}, 1 if r["laatste_ok"] else 0)])
     # Nog nooit gelukt: geen leeftijd (absent), wel de 0 hierboven.
     if r.get("leeftijd") is not None:
-        _regel(uit, "orch_cf_sync_leeftijd_seconden", "Seconden sinds de laatste geslaagde CF-inventaris-sync",
+        _regel(uit, "orch_cf_sync_leeftijd_seconden", "Seconds since the last successful CF inventory sync",
                [({}, max(0, int(float(r["leeftijd"]))))])
 
 
@@ -165,5 +167,5 @@ def _doelen(uit: list) -> None:
     doelen = {r["dt"]: r["n"] for r in db.query(
         """SELECT doeltype::text AS dt, count(*) AS n FROM targets
            WHERE in_scope AND NOT COALESCE(gearchiveerd, FALSE) GROUP BY 1""")}
-    _regel(uit, "orch_doelen", "Doelen in scope per doeltype",
+    _regel(uit, "orch_doelen", "Targets in scope per target type",
            [({"doeltype": d}, doelen.get(d, 0)) for d in ("productie", "wegwerp")])

@@ -368,8 +368,8 @@ def waarom_niet_activeerbaar(e: dict) -> str | None:
     if not e.get("scope_subnets"):
         return "geen scope ingevuld"
     if not toestemming_ok(e):
-        return ("geen toestemmingsdocument geüpload"
-                + ("" if e.get("eigen_omgeving") else " (vereist voor een klantopdracht)"))
+        return ("geen toestemmingsdocument geüpload" if e.get("eigen_omgeving")
+                else "geen toestemmingsdocument geüpload (vereist voor een klantopdracht)")
     if not e.get("eigen_omgeving") and not (e.get("contact_naam") or "").strip():
         return "geen contactpersoon ingevuld"
     if e.get("venster_eind") and datetime.now(timezone.utc) >= e["venster_eind"]:

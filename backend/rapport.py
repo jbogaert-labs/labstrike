@@ -39,6 +39,7 @@ from . import db
 from . import findings as findings_mod
 from . import herstel
 from . import huisstijl
+from . import i18n
 from . import sla
 from . import stuurtekens
 from . import rapport_teksten as T
@@ -437,7 +438,7 @@ def bouw_context(opdracht: dict, gegevens: dict, taal: str = "nl",
         vs = herstel.voorstel(b, cve_per.get(b["id"]), taal)
         items.append({
             "id": b["id"],
-            "titel": b.get("title") or "",
+            "titel": i18n.waarde(b.get("title") or "", taal),
             "ernst": ernst,
             "ernst_label": T.ERNST[taal].get(ernst, ernst),
             "cvss": score, "cvss_vector": vector, "cvss_bron": bron,
@@ -446,9 +447,9 @@ def bouw_context(opdracht: dict, gegevens: dict, taal: str = "nl",
             "host": b.get("host_txt") or str(b.get("host") or ""),
             "hostname": b.get("hostname") or "",
             "poort": poort,
-            "why": b.get("why") or "",
+            "why": i18n.waarde(b.get("why") or "", taal),
             "bewijs": veilig_bewijs(b),
-            "module": b.get("exploit_naam") or b.get("exploit_id") or "",
+            "module": i18n.waarde(b.get("exploit_naam") or b.get("exploit_id") or "", taal),
             "run": b.get("first_run_id"),
             "commando": findings_mod._knip(
                 findings_mod._redigeer_secrets(b.get("eerst_commando") or ""), 300),
@@ -504,7 +505,8 @@ def bouw_context(opdracht: dict, gegevens: dict, taal: str = "nl",
         "cvss_band": T.CVSS_BAND,
         "opdracht": {
             **o,
-            "klant": o.get("klant") or t["geen_waarde"],
+            # 'Eigen omgeving' (homelab-opdracht) in de taal van het rapport.
+            "klant": i18n.waarde(o.get("klant"), taal) or t["geen_waarde"],
             "contact": contact or t["geen_waarde"],
             "venster": _venster(o, taal, t["geen_waarde"]),
             "toestemming": toestemming or t["geen_waarde"],

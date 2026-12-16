@@ -43,7 +43,7 @@ import sys
 import time
 from urllib.parse import quote
 
-from . import db
+from . import db, i18n
 # Op moduleniveau, net als auth.py: zo lezen beide hetzelfde config-object.
 from .config import config
 
@@ -486,11 +486,17 @@ def token_gebruiker(token: str) -> dict | None:
 # -----------------------------------------------------------------------------
 # Beheerscript
 # -----------------------------------------------------------------------------
+def _m(zin: str, **velden) -> str:
+    """CLI-tekst in de standaardtaal van de installatie (APP_TAAL); de NL-zin is de
+    sleutel in web/locales (tweetaligheid 16-12)."""
+    return i18n.sjabloon(zin, None, **velden)
+
+
 def _lees_wachtwoord() -> str:
     """Zonder echo als er een terminal is, anders één regel van stdin (voor scripts)."""
     if sys.stdin.isatty():
-        w1 = getpass.getpass("Wachtwoord (min. %d tekens): " % MIN_WACHTWOORD)
-        w2 = getpass.getpass("Nog eens: ")
+        w1 = getpass.getpass(_m("Wachtwoord (min. {n} tekens): ", n=MIN_WACHTWOORD))
+        w2 = getpass.getpass(_m("Nog eens: "))
         if w1 != w2:
             raise AccountFout("de wachtwoorden verschillen")
         return w1
@@ -498,14 +504,14 @@ def _lees_wachtwoord() -> str:
 
 
 def _toon_mfa(info: dict) -> None:
-    print("\nZet dit EENMALIG in je authenticator-app (het wordt niet opnieuw getoond):")
-    print("  geheim : " + info["totp_geheim"])
+    print("\n" + _m("Zet dit EENMALIG in je authenticator-app (het wordt niet opnieuw getoond):"))
+    print("  " + _m("geheim") + " : " + info["totp_geheim"])
     print("  link   : " + info["otpauth"])
 
 
 def hoofd(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="python -m backend.lokale_accounts",
-                                description="Lokale accounts (wachtwoord + MFA) beheren.")
+                                description=_m("Lokale accounts (wachtwoord + MFA) beheren."))
     sub = p.add_subparsers(dest="actie", required=True)
     a = sub.add_parser("aanmaken")
     a.add_argument("naam")
@@ -529,12 +535,12 @@ def hoofd(argv: list[str] | None = None) -> int:
         if args.actie == "aanmaken":
             info = aanmaken(args.naam, _lees_wachtwoord(), args.rol)
             actielog.log_actie("account.aangemaakt", actor="cli", resultaat=f"{info['naam']} ({info['rol']})")
-            print(f"Account '{info['naam']}' aangemaakt (rol {info['rol']}).")
+            print(_m("Account '{naam}' aangemaakt (rol {rol}).", naam=info["naam"], rol=info["rol"]))
             _toon_mfa(info)
         elif args.actie == "wachtwoord":
             zet_wachtwoord(args.naam, _lees_wachtwoord())
             actielog.log_actie("account.wachtwoord", actor="cli", resultaat=normaliseer_naam(args.naam))
-            print("Wachtwoord gewijzigd.")
+            print(_m("Wachtwoord gewijzigd."))
         elif args.actie == "mfa-opnieuw":
             info = nieuwe_mfa(args.naam)
             actielog.log_actie("account.mfa_opnieuw", actor="cli", resultaat=info["naam"])
@@ -542,36 +548,37 @@ def hoofd(argv: list[str] | None = None) -> int:
         elif args.actie in ("uitschakelen", "inschakelen"):
             zet_uitgeschakeld(args.naam, args.actie == "uitschakelen")
             actielog.log_actie(f"account.{args.actie}", actor="cli", resultaat=normaliseer_naam(args.naam))
-            print("Account uitgeschakeld." if args.actie == "uitschakelen" else "Account ingeschakeld.")
+            print(_m("Account uitgeschakeld.") if args.actie == "uitschakelen" else _m("Account ingeschakeld."))
         elif args.actie == "ontkoppelen":
             ontkoppel(args.naam)
             actielog.log_actie("account.ontkoppeld", actor="cli", resultaat=normaliseer_naam(args.naam))
-            print("Koppeling met Authentik weggehaald.")
+            print(_m("Koppeling met Authentik weggehaald."))
         elif args.actie == "token-maken":
             info = token_maken(args.naam, args.label)
             actielog.log_actie("account.token_gemaakt", actor="cli",
                                resultaat=f"{normaliseer_naam(args.naam)} token #{info['id']}")
-            print(f"Token #{info['id']} gemaakt. Bewaar het nu, het wordt niet opnieuw getoond:")
+            print(_m("Token #{id} gemaakt. Bewaar het nu, het wordt niet opnieuw getoond:", id=info["id"]))
             print("  " + info["token"])
-            print("Gebruik: Authorization: Bearer <token>")
+            print(_m("Gebruik: Authorization: Bearer <token>"))
         elif args.actie == "tokens":
             for r in tokens(args.naam):
-                staat = "ingetrokken" if r["ingetrokken_op"] else "actief"
+                staat = _m("ingetrokken") if r["ingetrokken_op"] else _m("actief")
                 print(f"#{r['id']:<5} {r['prefix']}…  {staat:<11} {r['label'] or '-':<20} "
-                      f"laatst gebruikt: {r['laatst_gebruikt'] or '-'}")
+                      + _m("laatst gebruikt: {wanneer}", wanneer=r["laatst_gebruikt"] or "-"))
         elif args.actie == "token-intrekken":
             if not token_intrekken(args.naam, args.id):
                 raise AccountFout(f"geen actief token #{args.id} bij '{normaliseer_naam(args.naam)}'")
             actielog.log_actie("account.token_ingetrokken", actor="cli",
                                resultaat=f"{normaliseer_naam(args.naam)} token #{args.id}")
-            print("Token ingetrokken.")
+            print(_m("Token ingetrokken."))
         else:
             for r in lijst():
-                staat = "UIT" if r["uitgeschakeld"] else "aan"
-                print(f"{r['naam']:<24} {r['rol']:<7} {staat:<4} "
-                      f"{'gekoppeld' if r['gekoppeld'] else '-':<10} laatste login: {r['laatste_login'] or '-'}")
+                staat = _m("UIT") if r["uitgeschakeld"] else _m("aan")
+                gekoppeld = _m("gekoppeld") if r["gekoppeld"] else "-"
+                print(f"{r['naam']:<24} {r['rol']:<7} {staat:<4} {gekoppeld:<10} "
+                      + _m("laatste login: {wanneer}", wanneer=r["laatste_login"] or "-"))
     except AccountFout as e:
-        print(f"FOUT: {e}", file=sys.stderr)
+        print(_m("FOUT: {reden}", reden=i18n.reden(str(e))), file=sys.stderr)
         return 2
     return 0
 

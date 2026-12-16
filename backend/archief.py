@@ -63,6 +63,17 @@ def _fout(wat: str, e: Exception) -> str:
     return f"{wat}: niet gelukt ({type(e).__name__}, details in de log van de orchestrator)"
 
 
+def _tweetalig(regels: list[str]) -> bytes:
+    """Tekstbestand voor de klant in beide rapporttalen: eerst Nederlands, dan Engels.
+    WAAROM (tweetaligheid 16-12): het archief bevat het rapport in NL én EN; de uitleg
+    erbij hoort niet enkel Nederlands te zijn. Vertaald via de sjablonen in web/locales."""
+    from . import i18n
+    nl = "\n".join(r.rstrip("\n") for r in regels)
+    en = "\n".join(str(i18n.reden(r, "en")).rstrip("\n") for r in regels)
+    tekst = nl if en == nl else f"{nl}\n\n--- English ---\n{en}"
+    return (tekst + "\n").encode("utf-8")
+
+
 def bouw(opdracht_id: int) -> tuple[bytes, str]:
     """Geeft (zip-bytes, bestandsnaam). Werpt rapport.RapportFout bij een onbekende
     opdracht. Onderdelen die niet lukken (bv. geen PDF-motor) komen als korte
@@ -130,13 +141,13 @@ def bouw(opdracht_id: int) -> tuple[bytes, str]:
             _log.warning("archief opdracht=%s: toestemmingsdocument %s: %s", opdracht_id, reden, e)
             fouten.append(f"toestemmingsdocument {reden}")
             sha = str(eng.get("toestemming_sha256") or "").strip()
-            bestanden["opdracht/toestemming/ONTBREEKT.txt"] = (
+            sha_txt = sha if re.fullmatch(r'[0-9a-f]{64}', sha) else 'onbekend'
+            bestanden["opdracht/toestemming/ONTBREEKT.txt"] = _tweetalig([
                 "Het toestemmingsdocument van deze opdracht zat niet in dit archief: "
                 f"het {reden}.\n"
                 f"Oorspronkelijke naam: {naam}\n"
-                f"SHA-256 bij upload: {sha if re.fullmatch(r'[0-9a-f]{64}', sha) else 'onbekend'}\n"
-                "Leg het exemplaar van de klant ernaast en controleer de SHA-256.\n"
-            ).encode("utf-8")
+                f"SHA-256 bij upload: {sha_txt}\n"
+                "Leg het exemplaar van de klant ernaast en controleer de SHA-256.\n"])
 
     # 4. Doelen, bevindingen (+ opvolg-historiek) en runs van deze opdracht.
     bestanden["data/doelen.json"] = _json(gegevens["doelen"])
@@ -166,7 +177,7 @@ def bouw(opdracht_id: int) -> tuple[bytes, str]:
         fouten.append(_fout("actielogboek", e))
 
     if fouten:
-        bestanden["FOUTEN.txt"] = ("\n".join(fouten) + "\n").encode("utf-8")
+        bestanden["FOUTEN.txt"] = _tweetalig(fouten)
 
     # 6. Manifest: SHA-256 per bestand. Wie het archief later controleert, rekent
     #    elke hash na (sha256sum -c MANIFEST.sha256 in de uitgepakte map).

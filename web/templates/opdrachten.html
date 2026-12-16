@@ -236,7 +236,7 @@
       <tr><th>{{ _t('opdr.th_tijd') }}</th><th>{{ _t('opdr.th_opdracht') }}</th><th>{{ _t('opdr.th_actie') }}</th><th>{{ _t('opdr.th_details') }}</th><th>{{ _t('opdr.th_door') }}</th></tr>
       {% for ev in events %}
       <tr><td>{{ ev.created_at | be }}</td><td>{{ ev.naam or '—' }}</td><td>{{ ev.actie }}</td>
-          <td class="muted">{{ ev.details or '' }}</td><td>{{ ev.door }}</td></tr>
+          <td class="muted">{{ (ev.details or '')|_w }}</td><td>{{ ev.door }}</td></tr>
       {% else %}
       <tr><td colspan="5" class="muted">{{ _t('opdr.niets_gelogd') }}</td></tr>
       {% endfor %}

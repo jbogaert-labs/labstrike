@@ -7,6 +7,45 @@ as release notes; the app shows them on *About & updates*.
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-16
+
+Bilingual clean-up: with the interface in English, no Dutch text should come through
+any more (and the other way round). No database migration; just pull the new images.
+
+### Fixed
+- **Finding titles and explanations** from the nmap/web/TLS/SSH rules, the web pentest
+  (exposed files such as `.git`, `.env`, Actuator, phpMyAdmin, cookies, rate limiting) and the
+  database module are now translated everywhere they are shown: dashboard, target page, run
+  page, run comparison and the target's history.
+- **Attack module names and descriptions** (exploit catalogue) are translated in the
+  dashboard, the matrix, the run list and the report.
+- **Client report and CSV/JSON export**: finding title, explanation and module name follow
+  the report language (they stayed Dutch in the English report); "Own environment" for the
+  homelab engagement.
+- **Fix proposal on the target page** follows the visitor's language (it was always Dutch).
+- **Infrastructure modules**: field labels, help texts, examples, light/heavy profile
+  explanations, notes and details on the run page; Proxmox, NPM, Authentik, Docker, SSH and
+  segmentation reasons that were glued together in code are now whole, translatable sentences.
+- **Sign-in, locked and error pages** (Authentik and local sign-in, read-only, API token,
+  report/export/compare errors) are shown in the visitor's language, with a matching
+  `<html lang>`.
+- Free-text reasons from the backend (blocked attacks, retests, watchdog, ClusterForge sync,
+  duplicates, imports, accepted risk, CVE/NVD) got their English translation.
+- Raw run output messages (truncated, hidden, cleaned up) follow the visitor's language.
+- "Choose two different findings" pop-up and the "retest" label on the dashboard.
+
+### Changed
+- CLI tools (`python -m backend.lokale_accounts`, `python -m backend.scan`) speak the
+  installation's default language (`APP_TAAL`). `backend.scan` also accepts English options:
+  `--light`, `--target`, `--overdue-only` and `--module all`.
+- Network segmentation policy accepts `all` / `none` next to `alles` / `geen`.
+- The AI verdict's explanation is written in the installation's default language
+  (it was always Dutch).
+- `/metrics` help texts are in English (metric and label names unchanged, so existing
+  dashboards and alerts keep working).
+- The client archive's `FOUTEN.txt` / `ONTBREEKT.txt` are written in Dutch and English,
+  like the reports in it.
+
 ## [0.9.0] - 2026-12-14
 
 First public, versioned release. It bundles everything built so far, including the

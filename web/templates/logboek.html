@@ -97,8 +97,8 @@
           {% if r.run_id %}<br><a href="/runs/{{ r.run_id }}" class="muted">run #{{ r.run_id }}</a>{% endif %}
         </td>
         <td>{% if r.commando %}<code>{{ r.commando }}</code>{% else %}<span class="muted">—</span>{% endif %}
-          {% if r.details %}<details><summary>{{ _t('log.details') }}</summary><pre>{{ r.details }}</pre></details>{% endif %}</td>
-        <td class="{% if r.resultaat and (r.resultaat.startswith('FOUT') or r.resultaat.startswith('GEBLOKKEERD')) %}fout{% endif %}">{{ r.resultaat or '—' }}</td>
+          {% if r.details %}<details><summary>{{ _t('log.details') }}</summary><pre>{{ r.details|_w }}</pre></details>{% endif %}</td>
+        <td class="{% if r.resultaat and (r.resultaat.startswith('FOUT') or r.resultaat.startswith('GEBLOKKEERD')) %}fout{% endif %}">{{ (r.resultaat or '—')|_w }}</td>
         <td><code title="{{ _t('log.vorige') }}: {{ r.prev_hash }}&#10;{{ _t('log.deze') }}: {{ r.hash }}">{{ r.hash[:10] }}</code></td>
       </tr>
       {% else %}

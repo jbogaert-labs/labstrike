@@ -36,7 +36,7 @@
     if (f.hasAttribute("data-dubbel-form")) {
       if (f.dubbel.value === f.hoofd_id.value) {
         ev.preventDefault();
-        window.alert("Kies twee verschillende bevindingen");
+        window.alert(T("dubbel_kies", "Kies twee verschillende bevindingen"));
         return;
       }
       f.action = "/findings/" + encodeURIComponent(f.dubbel.value) + "/dubbel";

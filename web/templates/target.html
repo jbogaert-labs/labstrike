@@ -182,7 +182,7 @@
       <form action="/run" method="post" class="row" style="margin-top:10px">
         <input type="hidden" name="target_id" value="{{ t.id }}"><input type="hidden" name="terug" value="/targets/{{ t.id }}">
         <select name="exploit_id">
-          {% for e in exploits %}<option value="{{ e.id }}">{{ e.naam }} ({{ e.destructiveness }})</option>{% endfor %}
+          {% for e in exploits %}<option value="{{ e.id }}">{{ e.naam|_w }} ({{ e.destructiveness }})</option>{% endfor %}
         </select>
         <button type="submit" {% if poort.niveau == 'geblokkeerd' %}disabled title="{{ _t('doel.buiten_scope') }}"{% endif %}>{{ _t('doel.start') }}</button>
         <span class="muted">{{ _t('doel.start_noot') }}</span>
@@ -237,9 +237,9 @@
           {# 'Opgelost' kan niet handmatig (enkel via hertest), dus ook geen vinkje. #}
           <td>{% if f.status != 'Opgelost' %}<input type="checkbox" name="ids" value="{{ f.id }}" form="bulkform" data-bulk aria-label="{{ _t('doel.selecteren', id=f.id) }}">{% endif %}</td>
           <td class="sev-{{ f.severity }}">{{ f.severity|_w }}</td>
-          <td>{{ f.title }} <span class="muted">· {{ f.port }}/{{ f.proto }}{% if f.service %} {{ f.service }}{% endif %} · {{ f.id }}</span>
-            {% if f.ai_toelichting %}<br><span class="muted">AI: {{ f.ai_toelichting }}</span>{% endif %}
-            {% if f.why %}<br><span class="muted">{{ f.why }}</span>{% endif %}
+          <td>{{ f.title|_w }} <span class="muted">· {{ f.port }}/{{ f.proto }}{% if f.service %} {{ f.service }}{% endif %} · {{ f.id }}</span>
+            {% if f.ai_toelichting %}<br><span class="muted">AI: {{ f.ai_toelichting|_w }}</span>{% endif %}
+            {% if f.why %}<br><span class="muted">{{ f.why|_w }}</span>{% endif %}
             {# Backlog A3: CVE's van de versie op deze poort + herstelvoorstel met prioriteit. #}
             {% set hv = herstel_per.get(f.id) %}
             {% if hv and not gesloten %}
@@ -248,7 +248,7 @@
             {% endif %}
             {# Backlog D10: wat ClusterForge over deze bevinding meldt (context, geen bewijs). #}
             {% set cfi = cf_per.get(f.id) %}
-            {% if cfi %}<br><span class="pill {% if gesloten %}ok{% else %}cf-claim{% endif %}" title="{{ _t('doel.cf_claim', status=cfi.status, wanneer=cf_patch.opgehaald_op|bt) }}">CF: {{ cfi.status }}</span>
+            {% if cfi %}<br><span class="pill {% if gesloten %}ok{% else %}cf-claim{% endif %}" title="{{ _t('doel.cf_claim', status=cfi.status, wanneer=cf_patch.opgehaald_op|bt) }}">CF: {{ cfi.status|_w }}</span>
               <span class="muted">{% if gesloten %}{{ _t('doel.bevestigd') }}{% else %}{{ _t('doel.niet_bevestigd') }}{% endif %}</span>{% endif %}
             {# Audit-trail: de handmatige triage-beslissingen op deze bevinding. #}
             {% set hist = triage_hist.get(f.id) %}
@@ -257,9 +257,9 @@
               {% for ev in hist %}
               {# soort: 'status' (triage), 'opvolging' (eigenaar/deadline) of 'hertest'. #}
               {% if ev.soort and ev.soort != 'status' %}
-              <div class="muted">{{ ev.created_at | bt }} · {{ ev.detail }}{% if ev.run_id %} (<a href="/runs/{{ ev.run_id }}">run #{{ ev.run_id }}</a>){% endif %} ({{ ev.door }}){% if ev.notitie %} — {{ ev.notitie }}{% endif %}</div>
+              <div class="muted">{{ ev.created_at | bt }} · {{ ev.detail|_w }}{% if ev.run_id %} (<a href="/runs/{{ ev.run_id }}">run #{{ ev.run_id }}</a>){% endif %} ({{ ev.door }}){% if ev.notitie %} — {{ ev.notitie }}{% endif %}</div>
               {% else %}
-              <div class="muted">{{ ev.created_at | bt }} · {{ ev.oud_status or '?' }} → <b>{{ ev.nieuw_status }}</b> ({{ ev.door }}){% if ev.notitie %} — {{ ev.notitie }}{% endif %}</div>
+              <div class="muted">{{ ev.created_at | bt }} · {{ (ev.oud_status or '?')|_w }} → <b>{{ ev.nieuw_status|_w }}</b> ({{ ev.door }}){% if ev.notitie %} — {{ ev.notitie }}{% endif %}</div>
               {% endif %}
               {% endfor %}
             </details>
@@ -298,7 +298,7 @@
             </form>
             {% endif %}
             {% if f.hertest_resultaat %}
-            <span class="muted" title="{{ f.hertest_detail or '' }}">{{ _t('doel.laatste') }}: <b class="ht-{{ f.hertest_resultaat | replace(' ', '-') }}">{{ f.hertest_resultaat|_w }}</b>
+            <span class="muted" title="{{ (f.hertest_detail or '')|_w }}">{{ _t('doel.laatste') }}: <b class="ht-{{ f.hertest_resultaat | replace(' ', '-') }}">{{ f.hertest_resultaat|_w }}</b>
               · {{ f.hertest_at | bt }}{% if f.hertest_run_id %} · <a href="/runs/{{ f.hertest_run_id }}">#{{ f.hertest_run_id }}</a>{% endif %}</span>
             {% endif %}
           </td>
@@ -346,7 +346,7 @@
         <tr>
           <td>{% if g.soort == 'identiek' %}<b>{{ _t('doel.identiek') }}</b>{% else %}<span class="muted">{{ _t('doel.zelfde_dienst') }}</span>{% endif %}</td>
           <td>{{ g.port }}/{{ g.proto }}</td>
-          <td>{% for m in g.leden %}<div><span class="sev-{{ m.severity }}">{{ m.severity|_w }}</span> {{ m.title }}
+          <td>{% for m in g.leden %}<div><span class="sev-{{ m.severity }}">{{ m.severity|_w }}</span> {{ m.title|_w }}
               <span class="muted">· {{ m.id }} · {{ m.status|_w }}</span></div>{% endfor %}</td>
           <td>
             <form method="post" action="/findings/{{ g.leden[1].id }}/dubbel" class="dubbel-form"
@@ -385,8 +385,8 @@
                oude (gecachete) CVE's gewoon staan, met een waarschuwing erbij. #}
             {% elif s.opgehaald_at and s.cve_status != 'ongeldig' %}<b>{{ s.aantal }}</b>{% if s.kev %} <span class="kev">{{ s.kev }} KEV</span>{% endif %}
               <br><span class="muted">{{ s.opgehaald_at | bt }}</span>
-              {% if s.cve_status == 'fout' %}<br><span class="warn" title="{{ s.laatste_fout }}">{{ _t('doel.verversen_mislukt') }}</span>{% endif %}
-            {% elif s.cve_status == 'fout' %}<span class="warn" title="{{ s.laatste_fout }}">{{ _t('doel.opzoeken_mislukt') }}</span>
+              {% if s.cve_status == 'fout' %}<br><span class="warn" title="{{ s.laatste_fout|_w }}">{{ _t('doel.verversen_mislukt') }}</span>{% endif %}
+            {% elif s.cve_status == 'fout' %}<span class="warn" title="{{ s.laatste_fout|_w }}">{{ _t('doel.opzoeken_mislukt') }}</span>
             {% elif s.cve_status == 'ongeldig' %}<span class="muted">{{ _t('doel.nvd_onbekend') }}</span>
             {% else %}<span class="muted">{{ _t('doel.nog_niet_opgezocht') }}</span>{% endif %}
           </td>
@@ -428,7 +428,7 @@
         {% for r in runs %}
         <tr{% if r.status == 'bezig' %} class="live-row"{% endif %}>
           <td><a href="/runs/{{ r.id }}">#{{ r.id }}</a></td>
-          <td>{{ r.exploit_naam }} <span class="muted">({{ r.destructiveness }})</span>{% if r.is_hertest %} <span class="pill">{{ _t('alg.hertest') }}</span>{% endif %}
+          <td>{{ r.exploit_naam|_w }} <span class="muted">({{ r.destructiveness }})</span>{% if r.is_hertest %} <span class="pill">{{ _t('alg.hertest') }}</span>{% endif %}
             {% if r.status == 'geblokkeerd' and r.command %}<br><span class="muted">{{ r.command }}</span>{% endif %}
             {# Watchdog-reden tonen onder de aanval, net zoals een blokkeer-reden. #}
             {% if r.status == 'afgebroken' and r.afbreek_reden %}<br><span class="bad">{{ r.afbreek_reden|_w }}</span>{% endif %}</td>
@@ -445,9 +445,9 @@
       {% if runs | length > 1 %}
       <form method="get" action="/vergelijk" class="row" style="margin-top:8px">
         <span class="muted">{{ _t('doel.vergelijk_run') }}</span>
-        <select name="a">{% for r in runs %}<option value="{{ r.id }}" {% if loop.index == 2 %}selected{% endif %}>#{{ r.id }} {{ r.exploit_naam }}</option>{% endfor %}</select>
+        <select name="a">{% for r in runs %}<option value="{{ r.id }}" {% if loop.index == 2 %}selected{% endif %}>#{{ r.id }} {{ r.exploit_naam|_w }}</option>{% endfor %}</select>
         <span class="muted">{{ _t('doel.met') }}</span>
-        <select name="b">{% for r in runs %}<option value="{{ r.id }}">#{{ r.id }} {{ r.exploit_naam }}</option>{% endfor %}</select>
+        <select name="b">{% for r in runs %}<option value="{{ r.id }}">#{{ r.id }} {{ r.exploit_naam|_w }}</option>{% endfor %}</select>
         <button class="secondary">{{ _t('doel.vergelijk_runs') }}</button>
         <a href="/targets/{{ t.id }}/vergelijk">{{ _t('doel.nu_vs_30') }}</a>
       </form>
@@ -463,7 +463,7 @@
         <tr>
           <td class="muted">{{ sn.created_at | bt }}</td>
           <td><code>{{ sn.proxmox_snapname }}</code></td>
-          <td>{% if sn.run_id %}<a href="/runs/{{ sn.run_id }}">#{{ sn.run_id }}</a> {{ sn.exploit_naam }}{% else %}<span class="muted">—</span>{% endif %}</td>
+          <td>{% if sn.run_id %}<a href="/runs/{{ sn.run_id }}">#{{ sn.run_id }}</a> {{ sn.exploit_naam|_w }}{% else %}<span class="muted">—</span>{% endif %}</td>
           <td>{% if sn.rolled_back %}<span class="ok">↺ {{ _t('doel.opgeruimd') }}</span>{% if sn.rolled_back_at %} <span class="muted">{{ sn.rolled_back_at | bt }}</span>{% endif %}
               {% else %}<span class="warn">● {{ _t('alg.staat_nog') }}</span>{% endif %}</td>
         </tr>
@@ -481,7 +481,7 @@
           {{ _t('doel.n_gekoppeld', n=cf_per|length) }}{% else %}<span class="bad">✗</span> {{ cf_patch.status }}{% endif %}</p>
       {% if cf_los %}
       <details><summary class="muted">{{ _t('doel.cf_los', n=cf_los|length) }}</summary>
-        <table>{% for it in cf_los %}<tr><td>{{ it.host or '—' }}</td><td>{{ it.port or '—' }}</td><td>{{ it.titel or '—' }}</td><td>{{ it.cve or '' }}</td><td class="muted">{{ it.status }}</td></tr>{% endfor %}</table>
+        <table>{% for it in cf_los %}<tr><td>{{ it.host or '—' }}</td><td>{{ it.port or '—' }}</td><td>{{ (it.titel or '—')|_w }}</td><td>{{ it.cve or '' }}</td><td class="muted">{{ it.status|_w }}</td></tr>{% endfor %}</table>
       </details>
       {% endif %}
       {% else %}<p class="muted">{{ _t('doel.nog_niet_opgehaald') }}</p>{% endif %}
@@ -500,8 +500,8 @@
         {% for l in cf_log %}
         <tr>
           <td class="muted">{{ l.created_at | bt }}</td>
-          <td><span class="pill">{{ l.soort }}</span></td>
-          <td>{% if l.ok %}<span class="ok">✓</span>{% else %}<span class="bad">✗</span>{% endif %} {{ l.samenvatting }}</td>
+          <td><span class="pill">{{ l.soort|_w }}</span></td>
+          <td>{% if l.ok %}<span class="ok">✓</span>{% else %}<span class="bad">✗</span>{% endif %} {{ l.samenvatting|_w }}</td>
           <td>{% if l.run_id %}<a href="/runs/{{ l.run_id }}">run #{{ l.run_id }}</a>{% endif %}</td>
         </tr>
         {% endfor %}

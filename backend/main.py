@@ -369,6 +369,16 @@ _HERTEST_REDENEN = {
 }
 
 
+def _fout_html(request: Request, zin: str, status: int, terug: bool = False, **velden) -> HTMLResponse:
+    """Korte foutpagina in de taal van de bezoeker (tweetaligheid 16-12). 'zin' is de
+    NL-sleutel (w.<zin> in web/locales); vrije redenen gaan door i18n.reden."""
+    taal = i18n.taal_van(request)
+    velden = {k: i18n.reden(str(v), taal) for k, v in velden.items()}
+    tekst = html.escape(i18n.sjabloon(zin, taal, **velden))
+    staart = f"<p><a href='/'>{html.escape(i18n.t('auth.terug', taal))}</a></p>" if terug else ""
+    return HTMLResponse(f"<p>{tekst}</p>{staart}", status_code=status)
+
+
 def _dashboard_melding(request: Request) -> dict | None:
     """Vertaalt de redirect-query-params (?fout=, ?cyclus=, ?hertest=, ?beoordeel=,
     ?opgeruimd=) naar één leesbare flash-melding voor bovenaan het dashboard.
@@ -564,7 +574,7 @@ def _poort_status(t: dict, opdracht=_GEEN) -> dict:
     if not in_scope or reden_scope:
         uitleg = reden_scope or "doel staat buiten scope (in_scope uit)"
         if t.get("bevestiging_vereist"):
-            uitleg += " · wacht op jouw bevestiging als twijfeldoel"
+            uitleg = f"{uitleg} · wacht op jouw bevestiging als twijfeldoel"   # sjabloon in locales
         return {"niveau": "geblokkeerd", "label": "⊘ geen runs", "uitleg": uitleg, "stappen": stappen}
 
     # 1b. Opdracht: hoort het doel bij de actieve opdracht en valt het in haar scope/
@@ -1026,9 +1036,9 @@ def prometheus_metrics(request: Request):
     from fastapi.responses import PlainTextResponse
     ok = metrics.toegelaten(request.headers.get("authorization"))
     if ok is None:
-        return PlainTextResponse("metrics uit (geen METRICS_TOKEN_FILE)\n", status_code=404)
+        return PlainTextResponse("metrics disabled (no METRICS_TOKEN_FILE)\n", status_code=404)
     if not ok:
-        return PlainTextResponse("ongeldig of ontbrekend token\n", status_code=401,
+        return PlainTextResponse("invalid or missing token\n", status_code=401,
                                  headers={"WWW-Authenticate": "Bearer"})
     return PlainTextResponse(metrics.tekst(), headers={"Cache-Control": "no-store"},
                              media_type="text/plain; version=0.0.4")
@@ -1316,16 +1326,16 @@ def opdracht_rapport(request: Request, opdracht_id: int, taal: str = "nl", forma
             rapport.laad_opdracht(opdracht_id)          # onbekende opdracht: meteen 404
             job = rapportjob.start(opdracht_id, taal, door=auth.actor(request))
         except rapport.RapportFout as e:
-            return HTMLResponse(f"<p>Rapport niet beschikbaar: {html.escape(str(e))}</p>", status_code=404)
+            return _fout_html(request, "Rapport niet beschikbaar: {reden}", 404, reden=str(e))
         except rapportjob.RapportJobFout as e:
-            return HTMLResponse(f"<p>{html.escape(str(e))}</p>", status_code=429)
+            return _fout_html(request, "{reden}", 429, reden=str(e))
         return RedirectResponse(f"/rapporten/{job['id']}", status_code=303)
     try:
         inhoud, naam = rapport.genereer(opdracht_id, taal, formaat)
     except rapport.RapportFout as e:
         # Onbekende opdracht of geen PDF-motor: duidelijke melding i.p.v. een 500.
         code = 404 if "bestaat niet" in str(e) or "enkel opdracht 0" in str(e) else 503
-        return HTMLResponse(f"<p>Rapport niet beschikbaar: {html.escape(str(e))}</p>", status_code=code)
+        return _fout_html(request, "Rapport niet beschikbaar: {reden}", code, reden=str(e))
     # Backlog I2: ook het bekijken (HTML) en de directe PDF (direct=1) komen in het
     # actielogboek, net als de PDF uit de wachtrij. WAAROM: het rapport bevat alle
     # bevindingen van een klant; een GET logt de middleware niet. Niet-streng: een
@@ -1347,8 +1357,7 @@ def rapport_job(request: Request, job_id: str):
     """Backlog D12: wachtpagina van een rapport-PDF (ververst zichzelf)."""
     job = rapportjob.status(job_id)
     if not job:
-        return HTMLResponse("<p>Onbekend of verlopen rapport. Start het opnieuw vanaf de opdracht.</p>",
-                            status_code=404)
+        return _fout_html(request, "Onbekend of verlopen rapport. Start het opnieuw vanaf de opdracht.", 404)
     import time as _time
     return TEMPLATES.TemplateResponse(request, "rapportjob.html", {
         "job": job, "bewaar_uur": rapportjob.BEWAAR_UUR,
@@ -1364,7 +1373,7 @@ def rapport_job_download(request: Request, job_id: str):
     p = rapportjob.pad(job_id)
     job = rapportjob.status(job_id)
     if not p or not job:
-        return HTMLResponse("<p>Rapport niet (meer) beschikbaar.</p>", status_code=404)
+        return _fout_html(request, "Rapport niet (meer) beschikbaar.", 404)
     try:
         actielog.log_actie("rapport.download", actor=auth.actor(request),
                            doel=f"opdracht {job['opdracht_id']}", resultaat=f"PDF {job['taal']}",
@@ -1382,12 +1391,12 @@ def rapport_job_download(request: Request, job_id: str):
 @app.get("/opdrachten/{opdracht_id}/bevindingen.{formaat}")
 def opdracht_export(request: Request, opdracht_id: int, formaat: str, taal: str = "nl"):
     if formaat not in ("csv", "json"):
-        return HTMLResponse("<p>Formaat moet csv of json zijn.</p>", status_code=404)
+        return _fout_html(request, "Formaat moet csv of json zijn.", 404)
     taal = taal if taal in ("nl", "en") else "nl"
     try:
         opdracht, rijen = export.items(opdracht_id, taal)
     except rapport.RapportFout as e:
-        return HTMLResponse(f"<p>Export niet beschikbaar: {html.escape(str(e))}</p>", status_code=404)
+        return _fout_html(request, "Export niet beschikbaar: {reden}", 404, reden=str(e))
     try:
         actielog.log_actie("export.bevindingen", actor=auth.actor(request),
                            doel=f"opdracht {opdracht_id}", resultaat=f"{len(rijen)} bevindingen, {formaat}",
@@ -1708,7 +1717,11 @@ def view_target(request: Request, target_id: int):
     # Backlog A3: CVE's van de gevonden versie + herstelvoorstel met prioriteit per
     # bevinding (lokale cache, geen internet; nooit-fataal).
     cve_per = cve.voor_bevindingen(bevindingen)
-    herstel_per = {f["id"]: {**herstel.voorstel(f, cve_per.get(f["id"])), "cve": cve_per.get(f["id"])}
+    # Tweetaligheid (16-12): het voorstel in de taal van de bezoeker (was altijd NL).
+    # herstel kent nl/en; elke andere UI-taal krijgt Engels.
+    hv_taal = "nl" if i18n.taal_van(request) == "nl" else "en"
+    herstel_per = {f["id"]: {**herstel.voorstel(f, cve_per.get(f["id"]), hv_taal),
+                             "cve": cve_per.get(f["id"])}
                    for f in bevindingen}
     fasen = {r["fase"]: r for r in db.query(
         "SELECT * FROM v_fase_dekking WHERE target_id = %s", (target_id,))}
@@ -1897,7 +1910,7 @@ def runs_lijst(request: Request, pagina: str = "1", status: str = "", doel: str 
 RUWE_OUTPUT_MAX = 2_000_000
 
 
-def _lees_ruwe_output(pad: str | None) -> str:
+def _lees_ruwe_output(pad: str | None, taal: str | None = None) -> str:
     """Ruwe output van een run voor de runpagina, veilig gelezen.
     WAT:   enkel een .log/.xml die rechtstreeks in RESULTS_DIR staat (na het oplossen
            van symlinks); anders een melding i.p.v. de inhoud. Groter dan
@@ -1911,7 +1924,7 @@ def _lees_ruwe_output(pad: str | None) -> str:
     basis = os.path.realpath(config.RESULTS_DIR)
     echt = os.path.realpath(pad)
     if os.path.dirname(echt) != basis or os.path.splitext(echt)[1] not in (".log", ".xml"):
-        return "(ruwe output niet getoond: het pad ligt niet in de resultatenmap)"
+        return i18n.sjabloon("(ruwe output niet getoond: het pad ligt niet in de resultatenmap)", taal)
     try:
         grootte = os.path.getsize(echt)
         with open(echt, "rb") as f:
@@ -1919,18 +1932,19 @@ def _lees_ruwe_output(pad: str | None) -> str:
                 f.seek(grootte - RUWE_OUTPUT_MAX)
             inhoud = f.read(RUWE_OUTPUT_MAX).decode("utf-8", errors="replace")
     except OSError:
-        return (f"(logbestand niet (meer) gevonden; ruwe output ouder dan "
-                f"{config.RESULTS_BEWAAR_DAGEN} dagen wordt opgeruimd, de bevindingen staan in de DB)")
+        return i18n.sjabloon("(logbestand niet (meer) gevonden; ruwe output ouder dan {v0} dagen "
+                             "wordt opgeruimd, de bevindingen staan in de DB)", taal,
+                             v0=config.RESULTS_BEWAAR_DAGEN)
     if grootte > RUWE_OUTPUT_MAX:
-        return (f"(ingekort: enkel de laatste {RUWE_OUTPUT_MAX // 1_000_000} MB van "
-                f"{grootte / 1_000_000:.1f} MB)\n" + inhoud)
+        return i18n.sjabloon("(ingekort: enkel de laatste {v0} MB van {v1} MB)\n", taal,
+                             v0=RUWE_OUTPUT_MAX // 1_000_000, v1=f"{grootte / 1_000_000:.1f}") + inhoud
     return inhoud
 
 
 # -----------------------------------------------------------------------------
 # Eén run bekijken (ruwe output)
 # -----------------------------------------------------------------------------
-def _toon_geredigeerd(tekst):
+def _toon_geredigeerd(tekst, taal: str | None = None):
     """Ruwe output of commando van een run, klaar om te TONEN zonder gevonden geheimen.
     WAT:   dezelfde redactie als het bewijs in de DB (findings._redigeer_secrets:
            'user:pass - Valid credentials', SNMP-community, password=..., tokens, onze
@@ -1947,7 +1961,7 @@ def _toon_geredigeerd(tekst):
         return findings_mod._redigeer_secrets(str(tekst).replace("&#xa;", "\n").replace("&#10;", "\n"))
     except Exception as e:
         _log.warning("runpagina: redactie mislukt (%s) -> output verborgen", type(e).__name__)
-        return "(output verborgen: redactie mislukt)"
+        return i18n.sjabloon("(output verborgen: redactie mislukt)", taal)
 
 
 @app.get("/runs/{run_id}", response_class=HTMLResponse)
@@ -1964,8 +1978,9 @@ def view_run(request: Request, run_id: int):
         return RedirectResponse("/", status_code=303)
     run = dict(rows[0])
     # Backlog M2: geredigeerd TONEN (het bestand zelf blijft ongewijzigd).
-    output = _toon_geredigeerd(_lees_ruwe_output(run.get("raw_output_path")))
-    run["command"] = _toon_geredigeerd(run.get("command"))
+    ui_taal = i18n.taal_van(request)
+    output = _toon_geredigeerd(_lees_ruwe_output(run.get("raw_output_path"), ui_taal), ui_taal)
+    run["command"] = _toon_geredigeerd(run.get("command"), ui_taal)
     # De bevindingen die in deze run voor het laatst gezien zijn (tracker-context).
     run_findings = db.query(
         "SELECT * FROM findings WHERE last_seen_run = %s ORDER BY severity, title",
@@ -2014,8 +2029,7 @@ def vergelijk_runs_pagina(request: Request, a: str = "", b: str = ""):
             raise ValueError("kies twee runs (twee nummers)")
         res = vergelijk.vergelijk_runs(_nr(a), _nr(b))
     except ValueError as e:
-        return HTMLResponse(f"<p>Vergelijken lukt niet: {html.escape(str(e))}</p><p><a href='/'>terug</a></p>",
-                            status_code=400)
+        return _fout_html(request, "Vergelijken lukt niet: {reden}", 400, reden=str(e), terug=True)
     doel = db.query("SELECT * FROM targets WHERE id = %s", (res["a"]["target_id"],))[0]
     return _vergelijk_render(request, doel, res, "runs")
 

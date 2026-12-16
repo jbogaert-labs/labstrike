@@ -123,7 +123,7 @@ def check_versie(r: k.Run, api: Api, vandaag: dt.date) -> None:
     hoofd = int(versie.split(".")[0])
     einde = EOL.get(hoofd)
     if (einde and einde < vandaag) or hoofd < min(EOL):
-        r.vind("pve-eol", api.host, "versie", f"Proxmox VE {versie}" + (f" (ondersteuning tot {einde})" if einde else ""))
+        r.vind("pve-eol", api.host, "versie", f"Proxmox VE {versie} (ondersteuning tot {einde})" if einde else f"Proxmox VE {versie}")
 
 
 def check_gebruikers(r: k.Run, api: Api) -> None:
@@ -234,8 +234,8 @@ def checks(r: k.Run, vandaag: dt.date | None = None) -> None:
     except ConnectionError as e:
         r.notities.append(f"API-verbinding verbroken bij {str(e)[:60]}.")
     if api.geweigerd:
-        r.notities.append("Geen rechten voor: " + ", ".join(sorted(set(api.geweigerd))[:10])
-                          + " (geef het token PVEAuditor op '/').")
+        geweigerd = ", ".join(sorted(set(api.geweigerd))[:10])
+        r.notities.append(f"Geen rechten voor: {geweigerd} (geef het token PVEAuditor op '/').")
 
 
 MODULE = k.registreer(k.Module(

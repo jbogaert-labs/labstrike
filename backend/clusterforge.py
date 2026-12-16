@@ -564,10 +564,14 @@ def sync_targets_vanuit_cf() -> dict:
     _log.info("CF-inventaris-sync: %s opgehaald, %s nieuw, %s bijgewerkt (%s wegwerp, %s productie), "
               "%s niet meer in CF", len(doelen), nieuw, bijgewerkt, n_wegwerp, n_productie, verdwenen)
     # Resultaat ook in cf_sync_log, zodat de UI 'laatste sync' kan tonen.
+    # Tweetaligheid (16-12): twee volledige zinnen i.p.v. een losse staart, zodat
+    # i18n.reden() ze als geheel herkent en vertaalt.
     log_sync("inventaris", True,
              f"{len(doelen)} opgehaald, {nieuw} nieuw, {bijgewerkt} bijgewerkt "
-             f"({n_wegwerp} wegwerp / {n_productie} productie)"
-             + (f", {verdwenen} niet meer in CF" if verdwenen else ""))
+             f"({n_wegwerp} wegwerp / {n_productie} productie), {verdwenen} niet meer in CF"
+             if verdwenen else
+             f"{len(doelen)} opgehaald, {nieuw} nieuw, {bijgewerkt} bijgewerkt "
+             f"({n_wegwerp} wegwerp / {n_productie} productie)")
     return {
         "verdwenen": verdwenen,
         "ok": True,

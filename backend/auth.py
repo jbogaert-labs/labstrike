@@ -61,7 +61,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from starlette.datastructures import URL
 
-from . import stuurtekens
+from . import i18n, stuurtekens
 from .config import config
 from .logging_setup import log
 
@@ -603,15 +603,31 @@ _STOP_FORM = ('<form method="post" action="/scheduler/stop" style="margin:16px 0
 # -----------------------------------------------------------------------------
 # Middleware: elke request behalve /auth/* vereist een geldige sessie
 # -----------------------------------------------------------------------------
-_FOUT_HTML = """<!doctype html><html lang="nl"><head><meta charset="utf-8">
+_FOUT_HTML = """<!doctype html><html lang="{taal}"><head><meta charset="utf-8">
 <title>{titel}</title><style>body{{font-family:system-ui,sans-serif;background:#14171c;
 color:#e6e6e6;max-width:640px;margin:60px auto;padding:0 16px}}a{{color:#9ecbff}}
 code{{background:#262b35;padding:1px 6px;border-radius:5px}}</style></head>
 <body><h1>{titel}</h1>{body}</body></html>"""
 
 
-def _pagina(titel: str, body: str, status: int) -> HTMLResponse:
-    return HTMLResponse(_FOUT_HTML.format(titel=titel, body=body), status_code=status)
+def _pagina(titel: str, body: str, status: int, taal: str = "en") -> HTMLResponse:
+    return HTMLResponse(_FOUT_HTML.format(titel=titel, body=body, taal=taal), status_code=status)
+
+
+# Tweetaligheid (16-12): de fout-, vergrendel- en loginpagina's in de taal van de
+# bezoeker (cookie 'taal', anders APP_TAAL). Teksten met opmaak komen uit onze eigen
+# web/locales (auth.*); ingevulde waarden worden hier ge-escapet.
+def _taal_scope(scope) -> str:
+    """Taal in de middleware (daar is nog geen Request-object)."""
+    return i18n.taal_van(Request(scope))
+
+
+def _tt(taal: str, sleutel: str, /, **waarden) -> str:
+    return i18n.t(sleutel, taal, **waarden)
+
+
+def _terug(taal: str, naar: str = "/") -> str:
+    return f'<p><a href="{naar}">{html.escape(_tt(taal, "auth.terug"))}</a></p>'
 
 
 def _sessie_getal(waarde) -> float:
@@ -702,9 +718,9 @@ class AuthMiddleware:
                     and pad not in _ALLEEN_LEZEN_TOEGELATEN):
                 from starlette.concurrency import run_in_threadpool
                 await run_in_threadpool(_log_geweigerd, gebruiker, scope)
-                await _pagina("Alleen-lezen", "<p>Je account mag dit dashboard bekijken maar "
-                              "niets wijzigen. Vraag een beheerder.</p><p><a href=\"/\">terug</a></p>",
-                              403)(scope, receive, send)
+                taal = _taal_scope(scope)
+                await _pagina(_tt(taal, "auth.alleen_lezen"), _tt(taal, "auth.alleen_lezen_uitleg")
+                              + _terug(taal), 403, taal)(scope, receive, send)
                 return
             await self.app(scope, receive, send)
             return
@@ -724,13 +740,11 @@ class AuthMiddleware:
         lokaal = await run_in_threadpool(lokaal_mogelijk) if mist else False
         if mist and not lokaal and config.AUTH_MODUS == "aan":  # expliciet true: alles dicht
             # FAIL-CLOSED: login gevraagd maar niet volledig ingesteld -> niets tonen.
-            body = ("<p>Login via Authentik staat aan (<code>AUTH_ENABLED=true</code>), "
-                    "maar de configuratie is onvolledig. Ontbreekt:</p><ul>"
+            taal = _taal_scope(scope)
+            body = (_tt(taal, "auth.config_onvolledig") + "<ul>"
                     + "".join(f"<li><code>{m}</code></li>" for m in mist)
-                    + "</ul><p>Het dashboard blijft dicht tot dit is ingevuld of er een "
-                    "lokaal account bestaat (<code>python -m backend.lokale_accounts aanmaken</code>).</p>"
-                    + _STOP_FORM)
-            await _pagina("Login niet geconfigureerd", body, 503)(scope, receive, send)
+                    + "</ul>" + _tt(taal, "auth.dicht_tot") + _STOP_FORM)
+            await _pagina(_tt(taal, "auth.niet_geconfigureerd"), body, 503, taal)(scope, receive, send)
             return
         if mist and not lokaal:
             # Stand auto zonder (volledige) login: VERGRENDELD. Kijken mag, wijzigen
@@ -742,10 +756,9 @@ class AuthMiddleware:
                 await self.app(scope, receive, send)
                 return
             await run_in_threadpool(_log_vergrendeld, scope)
-            await _pagina("Vergrendeld", "<p>Het dashboard is <b>alleen-lezen</b>: de login "
-                          "via Authentik is nog niet ingesteld. Knoppen werken pas na het "
-                          "inloggen (zie <code>docs/runbook.md</code> §4).</p>" + _STOP_FORM
-                          + "<p><a href=\"/\">terug</a></p>", 403)(scope, receive, send)
+            taal = _taal_scope(scope)
+            await _pagina(_tt(taal, "auth.vergrendeld"), _tt(taal, "auth.vergrendeld_uitleg") + _STOP_FORM
+                          + _terug(taal), 403, taal)(scope, receive, send)
             return
 
         naar = "/auth/aanmelden" if mist else await run_in_threadpool(login_pad)
@@ -778,20 +791,22 @@ def login(request: Request, next: str = "/"):
         return RedirectResponse("/auth/aanmelden?" + urlencode({"next": bestemming}), status_code=302)
     if mist:
         # Geen OIDC ingesteld: uitleg i.p.v. een fout van de login-server.
-        return _pagina("Login niet ingesteld",
-                       "<p>De login via Authentik is nog niet ingesteld. Ontbreekt:</p><ul>"
+        taal = i18n.taal_van(request)
+        return _pagina(_tt(taal, "auth.niet_ingesteld"),
+                       _tt(taal, "auth.niet_ingesteld_uitleg") + "<ul>"
                        + "".join(f"<li><code>{m}</code></li>" for m in mist)
-                       + "</ul><p>Zie <code>docs/runbook.md</code> §4.</p>", 503)
+                       + "</ul>" + _tt(taal, "auth.zie_runbook"), 503, taal)
     try:
         d = discovery()
     except Exception as e:  # Authentik onbereikbaar of fout ingesteld
         _log.error("OIDC-discovery mislukt: %s", e)
-        return _pagina("Authentik onbereikbaar",
-                       "<p>De login-server kon niet bereikt worden of is fout ingesteld. "
-                       "Zie de containerlog voor details.</p>"
+        taal = i18n.taal_van(request)
+        return _pagina(_tt(taal, "auth.onbereikbaar"),
+                       _tt(taal, "auth.onbereikbaar_uitleg")
                        # V3: Authentik plat mag je niet buitensluiten: lokale login als uitweg.
-                       '<p><a href="/auth/aanmelden?' + html.escape(urlencode({"next": bestemming}), quote=True)
-                       + '">Lokaal inloggen</a> (gebruiker + wachtwoord + MFA-code).</p>', 502)
+                       + '<p><a href="/auth/aanmelden?' + html.escape(urlencode({"next": bestemming}), quote=True)
+                       + '">' + html.escape(_tt(taal, "auth.lokaal_inloggen")) + "</a> "
+                       + html.escape(_tt(taal, "auth.lokaal_wat")) + "</p>", 502, taal)
 
     state = secrets.token_urlsafe(32)
     nonce = secrets.token_urlsafe(32)
@@ -819,13 +834,14 @@ def callback(request: Request, code: str = "", state: str = "", error: str = "")
     """Authentik stuurt de browser hier terug. Code server-side inruilen, het
     ID-token valideren en de gebruiker in de sessie zetten."""
     flow = request.session.pop("oidc_flow", None)  # éénmalig bruikbaar
-    weer = '<p><a href="/auth/login">Opnieuw inloggen</a></p>'
+    taal = i18n.taal_van(request)
+    weer = '<p><a href="/auth/login">' + html.escape(_tt(taal, "auth.opnieuw")) + "</a></p>"
     if error:
         # O8: 'error' komt uit de URL. Zonder filter kon een regeleinde erin een
         # valse regel in de containerlog zetten ("…\nlogin: admin").
         _log.warning("login geweigerd door Authentik: %s",
                      stuurtekens.zonder_stuurtekens(error, een_regel=True)[:100])
-        return _pagina("Login geweigerd", f"<p>Authentik weigerde de login.</p>{weer}", 403)
+        return _pagina(_tt(taal, "auth.geweigerd"), _tt(taal, "auth.geweigerd_uitleg") + weer, 403, taal)
     # O8: compare_digest op bytes. Met een str vol niet-ASCII-tekens ('state=é')
     # gooit het een TypeError: dat werd een 500 in plaats van "Login verlopen".
     if (not flow or not code or not state or len(state) > 200 or len(code) > 2000
@@ -833,8 +849,7 @@ def callback(request: Request, code: str = "", state: str = "", error: str = "")
                                           str(flow.get("state", "")).encode("utf-8"))
             or time.time() - float(flow.get("ts", 0)) > _FLOW_MAX_SEC):
         _log.warning("login-callback met ongeldige/verlopen state geweigerd")
-        return _pagina("Login verlopen",
-                       f"<p>Deze login is ongeldig of verlopen.</p>{weer}", 400)
+        return _pagina(_tt(taal, "auth.verlopen"), _tt(taal, "auth.verlopen_uitleg") + weer, 400, taal)
 
     client_secret = _lees_secret(config.AUTH_OIDC_CLIENT_SECRET_FILE)
     try:
@@ -857,8 +872,7 @@ def callback(request: Request, code: str = "", state: str = "", error: str = "")
         claims = valideer_id_token(id_token, flow["nonce"], client_secret)
     except Exception as e:
         _log.warning("login mislukt: %s", e)
-        return _pagina("Login mislukt",
-                       f"<p>De login kon niet bevestigd worden.</p>{weer}", 403)
+        return _pagina(_tt(taal, "auth.mislukt"), _tt(taal, "auth.mislukt_uitleg") + weer, 403, taal)
 
     groepen = claims.get("groups") or []
     if not isinstance(groepen, list):
@@ -870,8 +884,7 @@ def callback(request: Request, code: str = "", state: str = "", error: str = "")
         een_regel=True).strip() or str(claims["sub"])[:100]
     if not _groepen_ok(groepen):
         _log.warning("login geweigerd voor %s: niet in AUTH_ALLOWED_GROUPS", gebruikersnaam)
-        return _pagina("Geen toegang",
-                       "<p>Je account heeft geen toegang tot dit dashboard.</p>", 403)
+        return _pagina(_tt(taal, "auth.geen_toegang"), _tt(taal, "auth.geen_toegang_uitleg"), 403, taal)
 
     # Nieuwe sessie-inhoud (oude waarden weg = geen session fixation).
     request.session.clear()
@@ -910,26 +923,30 @@ def callback(request: Request, code: str = "", state: str = "", error: str = "")
 # actielogboek (zie actielog._GEHEIM_WOORD) en komen er dus als *** in.
 _LOKAAL_FORM = """<form method="post" action="/auth/lokaal" autocomplete="on">
 <input type="hidden" name="next" value="{next}">
-<p><label>Gebruiker<br><input name="gebruiker" autocomplete="username" required
+<p><label>{l_gebruiker}<br><input name="gebruiker" autocomplete="username" required
  autocapitalize="none" maxlength="64" value="{naam}"></label></p>
-<p><label>Wachtwoord<br><input name="wachtwoord" type="password" autocomplete="current-password"
+<p><label>{l_wachtwoord}<br><input name="wachtwoord" type="password" autocomplete="current-password"
  required maxlength="1024"></label></p>
-<p><label>Code uit je authenticator-app<br><input name="mfa_token" inputmode="numeric"
+<p><label>{l_code}<br><input name="mfa_token" inputmode="numeric"
  autocomplete="one-time-code" pattern="[0-9 ]{{6,7}}" required maxlength="7"></label></p>
-<p><button type="submit">Inloggen</button></p></form>"""
+<p><button type="submit">{l_inloggen}</button></p></form>"""
 
 
-def _lokaal_pagina(next_pad: str, naam: str = "", fout: str = "", status: int = 200) -> HTMLResponse:
+def _lokaal_pagina(next_pad: str, naam: str = "", fout: str = "", status: int = 200,
+                   taal: str = "en") -> HTMLResponse:
     body = (f'<p style="color:#ffb4ab">{html.escape(fout)}</p>' if fout else "")
     if not ontbrekende_config():
         # V3: beide keuzes op één pagina. Authentik bovenaan (de gewone weg), het lokale
         # formulier eronder (altijd: ook als Authentik of de proxy plat ligt).
         body += ('<p><a href="/auth/login?' + html.escape(urlencode({"next": next_pad}), quote=True)
                  + '" style="display:inline-block;background:#2b5bd7;color:#fff;padding:8px 14px;'
-                 'border-radius:6px;text-decoration:none;font-weight:700">Inloggen via Authentik</a></p>'
-                 '<p>Of met een lokaal account:</p>')
-    body += _LOKAAL_FORM.format(next=html.escape(next_pad, quote=True), naam=html.escape(naam, quote=True))
-    return _pagina("Inloggen", body, status)
+                 'border-radius:6px;text-decoration:none;font-weight:700">'
+                 + html.escape(_tt(taal, "auth.via_authentik")) + "</a></p><p>"
+                 + html.escape(_tt(taal, "auth.of_lokaal")) + "</p>")
+    body += _LOKAAL_FORM.format(next=html.escape(next_pad, quote=True), naam=html.escape(naam, quote=True),
+                                **{k: html.escape(_tt(taal, "auth." + k)) for k in
+                                   ("l_gebruiker", "l_wachtwoord", "l_code", "l_inloggen")})
+    return _pagina(_tt(taal, "auth.l_inloggen"), body, status, taal)
 
 
 @router.get("/auth/aanmelden")
@@ -938,7 +955,7 @@ def lokaal_form(request: Request, next: str = "/"):
     bestemming = _veilig_next(next)
     if huidige_gebruiker(request):
         return RedirectResponse(bestemming, status_code=302)
-    return _lokaal_pagina(bestemming)
+    return _lokaal_pagina(bestemming, taal=i18n.taal_van(request))
 
 
 @router.post("/auth/lokaal")
@@ -957,12 +974,12 @@ async def lokaal_login(request: Request):
     except lokale_accounts.LoginFout:
         _log.warning("lokale login geweigerd: %s",
                      stuurtekens.zonder_stuurtekens(naam, een_regel=True)[:64])
-        return _lokaal_pagina(bestemming, naam,
-                              "Gebruiker, wachtwoord of code klopt niet (of het account staat "
-                              "tijdelijk op slot na te veel mislukte pogingen).", 401)
+        taal = i18n.taal_van(request)
+        return _lokaal_pagina(bestemming, naam, _tt(taal, "auth.fout_login"), 401, taal)
     except Exception as e:  # DB weg e.d.: geen 500 met details
         _log.error("lokale login: %s", type(e).__name__)
-        return _lokaal_pagina(bestemming, naam, "Inloggen lukt nu niet (databank onbereikbaar?).", 503)
+        taal = i18n.taal_van(request)
+        return _lokaal_pagina(bestemming, naam, _tt(taal, "auth.fout_db"), 503, taal)
     # Nieuwe sessie-inhoud (geen session fixation), zelfde vorm als na OIDC.
     request.session.clear()
     request.session["gebruiker"] = {
@@ -1073,12 +1090,11 @@ async def ik_token_maken(request: Request):
             "account.token_gemaakt", actor=_actor_van(g) or "ui:?", resultaat=f"{naam} token #{info['id']}"))
     except Exception as e:
         _log.warning("token_gemaakt niet in actielog: %s", e)
-    body = ("<p>Je nieuwe API-token. <b>Kopieer het nu</b>: het wordt nergens bewaard en niet "
-            "opnieuw getoond.</p><p><code style=\"user-select:all;font-size:15px\">"
-            + html.escape(info["token"]) + "</code></p><p>Gebruik: <code>Authorization: Bearer "
-            "&lt;token&gt;</code>. Het token heeft dezelfde rol als je account en stopt als het "
-            "account uitgeschakeld wordt of je het intrekt.</p><p><a href=\"/ik\">terug</a></p>")
-    resp = _pagina("API-token", body, 200)
+    taal = i18n.taal_van(request)
+    body = (_tt(taal, "auth.token_nieuw") + "<p><code style=\"user-select:all;font-size:15px\">"
+            + html.escape(info["token"]) + "</code></p>" + _tt(taal, "auth.token_gebruik")
+            + _terug(taal, "/ik"))
+    resp = _pagina("API-token", body, 200, taal)
     resp.headers["Cache-Control"] = "no-store"
     return resp
 

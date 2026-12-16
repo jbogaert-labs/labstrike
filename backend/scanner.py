@@ -338,7 +338,7 @@ def weeg(b: dict, *, intern: bool) -> dict:
     interne VIP: certificaatvertrouwen (self-signed, eigen CA, naam) is daar normaal."""
     sleutel = b["check"].lower().split(":", 1)[-1]
     if intern and any(sleutel.startswith(c) for c in _CERT_VERTROUWEN) and b["ernst"] != "info":
-        return {**b, "ernst": "info", "detail": (b["detail"] + " · interne VIP: eigen certificaat verwacht")[:240]}
+        return {**b, "ernst": "info", "detail": f"{b['detail'][:200]} · interne VIP: eigen certificaat verwacht"}
     if b["check"] in _ZAP_HEURISTIEK and b["ernst"] != "info":
         return {**b, "ernst": "info", "detail": _ZAP_HEURISTIEK[b["check"]][:240]}
     return b

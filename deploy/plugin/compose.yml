@@ -25,7 +25,7 @@
 services:
 
   db:
-    image: ghcr.io/jbogaert-labs/pentest-db:0.9.0
+    image: ghcr.io/jbogaert-labs/pentest-db:0.9.1
     restart: unless-stopped
     # Geen netwerk en geen TCP-poort: enkel containers die het socket-volume mounten
     # (migrate + orchestrator) kunnen de DB bereiken. Daarom is 'trust' op de socket
@@ -46,7 +46,7 @@ services:
       retries: 20
 
   migrate:
-    image: ghcr.io/jbogaert-labs/pentest-db:0.9.0
+    image: ghcr.io/jbogaert-labs/pentest-db:0.9.1
     # Eenmalig: schema.sql + seeds opnieuw laden (idempotent), zodat een nieuwere image
     # na een update ook het schema bijwerkt. De orchestrator wacht tot dit gelukt is.
     restart: "no"
@@ -62,7 +62,7 @@ services:
         condition: service_healthy
 
   orchestrator:
-    image: ghcr.io/jbogaert-labs/pentest-orchestrator:0.9.0
+    image: ghcr.io/jbogaert-labs/pentest-orchestrator:0.9.1
     restart: unless-stopped
     # Host-netwerk: bereikt de eigen netwerken (scans) en Ollama op 127.0.0.1 van de
     # host, zoals de andere Lokale-AI-plugins. Poort via PORT, adres via BIND_ADDRESS.

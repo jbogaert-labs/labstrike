@@ -21,7 +21,7 @@
     <p><a href="/">{{ _t('alg.terug_dashboard') }}</a> · <a href="/logboek?run_id={{ run.id }}">{{ _t('run.logboek') }}</a>
       {% if vorige_run %} · <a href="/vergelijk?a={{ vorige_run }}&amp;b={{ run.id }}">{{ _t('run.vergelijk_vorige', n=vorige_run) }}</a>{% endif %}
       · <a href="/targets/{{ run.target_id }}/vergelijk">{{ _t('run.doel_over_tijd') }}</a></p>
-    <h1>Run #{{ run.id }} — {{ run.exploit_naam }}</h1>
+    <h1>Run #{{ run.id }} — {{ run.exploit_naam|_w }}</h1>
     <p class="muted">
       {{ _t('alg.doel') }}: <b>{{ run.ip }}</b>{% if run.hostname %} ({{ run.hostname }}){% endif %} ·
       {{ _t('alg.status')|lower }}: <b>{{ run.status|_w }}</b> · {{ _t('alg.oordeel')|lower }}: {% if run.status == 'geslaagd' %}{{ run.ai_oordeel|_w }}{% else %}{{ _t('run.oordeel_nvt') }}{% endif %}
@@ -44,7 +44,7 @@
       {% for f in run_findings %}
       <tr>
         <td>{{ f.severity|_w }}</td>
-        <td>{{ f.title }} <span class="muted">· {{ f.port }}/{{ f.proto }}</span></td>
+        <td>{{ f.title|_w }} <span class="muted">· {{ f.port }}/{{ f.proto }}</span></td>
         <td>{{ f.status|_w }}</td>
         <td>{{ f.ai_oordeel|_w }}{% if f.ai_score is not none %} ({{ f.ai_score }}){% endif %}</td>
       </tr>
@@ -56,11 +56,11 @@
     <h2 style="font-size:15px">{{ _t('run.verschil') }}</h2>
     {% if run_diff %}
     <p class="muted">{{ _t('run.diff_telling', nieuw=run_diff.n_nieuw, erger=run_diff.n_erger, weg=run_diff.n_weg) }}
-      · {{ _t('run.melding') }}: {% if run_diff.gemeld %}{{ _t('run.verstuurd') }}{% else %}{{ _t('run.niet_verstuurd') }} ({{ run_diff.melding_info or "?" }}){% endif %}</p>
+      · {{ _t('run.melding') }}: {% if run_diff.gemeld %}{{ _t('run.verstuurd') }}{% else %}{{ _t('run.niet_verstuurd') }} ({{ (run_diff.melding_info or "?")|_w }}){% endif %}</p>
     <ul style="font-size:13px">
-      {% for i in run_diff.details.nieuw %}<li>+ {{ _t('run.nieuw') }} [{{ i.severity }}] {{ i.title }}{% if i.port %} · {{ i.port }}/{{ i.proto }}{% endif %}{% if i.teruggekeerd %} ({{ _t('run.teruggekeerd') }}){% endif %}</li>{% endfor %}
-      {% for i in run_diff.details.erger %}<li>↑ {{ _t('run.erger') }} [{{ i.was }} → {{ i.severity }}] {{ i.title }}{% if i.port %} · {{ i.port }}/{{ i.proto }}{% endif %}</li>{% endfor %}
-      {% for i in run_diff.details.weg %}<li>− {{ _t('run.weg') }} [{{ i.severity }}] {{ i.title }}{% if i.port %} · {{ i.port }}/{{ i.proto }}{% endif %}</li>{% endfor %}
+      {% for i in run_diff.details.nieuw %}<li>+ {{ _t('run.nieuw') }} [{{ i.severity }}] {{ i.title|_w }}{% if i.port %} · {{ i.port }}/{{ i.proto }}{% endif %}{% if i.teruggekeerd %} ({{ _t('run.teruggekeerd') }}){% endif %}</li>{% endfor %}
+      {% for i in run_diff.details.erger %}<li>↑ {{ _t('run.erger') }} [{{ i.was }} → {{ i.severity }}] {{ i.title|_w }}{% if i.port %} · {{ i.port }}/{{ i.proto }}{% endif %}</li>{% endfor %}
+      {% for i in run_diff.details.weg %}<li>− {{ _t('run.weg') }} [{{ i.severity }}] {{ i.title|_w }}{% if i.port %} · {{ i.port }}/{{ i.proto }}{% endif %}</li>{% endfor %}
     </ul>
     {% else %}
     <p class="muted">{{ _t('run.geen_verschil') }}</p>
