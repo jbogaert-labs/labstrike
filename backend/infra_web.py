@@ -63,7 +63,7 @@ def hulpscript(naam: str):
     from . import hulpscripts
     data = hulpscripts.inhoud(naam)
     if data is None:
-        return PlainTextResponse("onbekend script", status_code=404)
+        return PlainTextResponse(i18n.waarde("onbekend script", None), status_code=404)
     return Response(data, media_type="text/x-python; charset=utf-8",
                     headers=webbeveiliging.bijlage(naam))
 
@@ -72,7 +72,7 @@ def hulpscript(naam: str):
 def rapport_md(run_id: int, request: Request):
     run = k.get_run(run_id)
     if not run:
-        return PlainTextResponse("onbekende run", status_code=404)
+        return PlainTextResponse(i18n.waarde("onbekende run", i18n.taal_van(request)), status_code=404)
     return PlainTextResponse(k.rapport_markdown(run, i18n.taal_van(request)), media_type="text/markdown",
                              headers=webbeveiliging.bijlage(f"infra-{run['module']}-{run_id}-{run['doel_naam']}.md"))
 
@@ -81,7 +81,7 @@ def rapport_md(run_id: int, request: Request):
 def rapport(request: Request, run_id: int):
     run = k.get_run(run_id)
     if not run:
-        return HTMLResponse("onbekende run", status_code=404)
+        return HTMLResponse(i18n.waarde("onbekende run", i18n.taal_van(request)), status_code=404)
     return TEMPLATES.TemplateResponse(request, "infra_run.html", {
         "request": request, "run": run, "m": k.MODULES.get(run["module"]), "ernsten": k.ERNSTEN})
 
@@ -90,7 +90,7 @@ def rapport(request: Request, run_id: int):
 def modulepagina(request: Request, slug: str, ok: str = "", fout: str = "", bewerk: int = 0):
     m = k.MODULES.get(slug)
     if m is None:
-        return HTMLResponse("onbekende module", status_code=404)
+        return HTMLResponse(i18n.waarde("onbekende module", i18n.taal_van(request)), status_code=404)
     k.ruim_wezen_op()
     b = k.get_doel(bewerk) if bewerk else None
     return TEMPLATES.TemplateResponse(request, "infra_module.html", {

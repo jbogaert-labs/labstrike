@@ -42,7 +42,7 @@
   {% endif %}
 
   {% if fout %}<p class="bad">{{ fout|_w }}</p>{% endif %}
-  {% for w in res.waarschuwingen %}<p class="warn">⚠ {{ w }}</p>{% endfor %}
+  {% for w in res.waarschuwingen %}<p class="warn">⚠ {{ w|_w }}</p>{% endfor %}
 
   {% set v = res.verschil %}
   <div class="kpi">
@@ -59,7 +59,7 @@
   <table>
     <tr><th>{{ _t('alg.ernst') }}</th><th>{{ _t('alg.bevinding') }}</th><th>{{ _t('alg.poort') }}</th><th>{{ _t('verg.status_nu') }}</th>{% if sleutel == 'opgelost' %}<th>{{ _t('verg.zeker') }}</th>{% endif %}</tr>
     {% for i in v[sleutel] %}
-    <tr><td>{% if i.was %}{{ i.was }} → {% endif %}{{ i.severity }}</td>
+    <tr><td>{% if i.was %}{{ i.was|_w }} → {% endif %}{{ i.severity|_w }}</td>
         <td>{{ i.title|_w }} <span class="muted">{{ i.id }}</span></td>
         <td>{% if i.port %}{{ i.port }}/{{ i.proto }}{% else %}—{% endif %}</td>
         <td class="muted">{{ (i.status or '—')|_w }}</td>

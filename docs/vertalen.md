@@ -32,6 +32,12 @@
   rapporttaal) en het herstelvoorstel op de doelpagina. Regel: plak geen zin aan elkaar met
   `+` of `+=` (`"Geen rechten voor: " + lijst`); schrijf één f-string, dan herkent
   `i18n.reden()` hem als geheel. Toon backendtekst in een template altijd met `|_w`.
+- **Ronde 5 (17-12, v0.9.2)**: de laatste plekken waar een template backendtekst zonder
+  `|_w` toonde (ernst in het run-verschil en de vergelijking, waarschuwingen bij het
+  vergelijken, scanprofiel, trigger, afbreekreden, opdracht-events, foutmelding en
+  "nu dicht"-reden op Opdrachten, CF-patchstatus, release-check) en de 404-teksten van de
+  web-, infra- en databasemodule. `i18n.reden()` vertaalt nu ook een reden die uit
+  meerdere zinnen bestaat (watchdog) zin per zin.
 - **Bewust Nederlands/ongewijzigd**: logregels in de containerlog, metric- en labelnamen van
   `/metrics`, enum-waarden in de database en de API, en de gebruikersinvoer zelf.
 - **Nog Nederlands**: de interne

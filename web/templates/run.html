@@ -32,7 +32,7 @@
     {% if run.status == 'afgebroken' %}
     <p style="color:#ff7b72"><b>⏹ {{ _t('run.afgebroken') }}:</b> {{ run.afbreek_reden or _t('run.geen_reden') }}</p>
     {% elif run.status == 'bezig' and run.voortgang_fase %}
-    <p class="muted">{{ _t('run.laatste_stap') }}: {{ run.voortgang_fase }}{% if run.laatste_voortgang %} ({{ run.laatste_voortgang | bt('%d-%m %H:%M:%S') }}){% endif %}</p>
+    <p class="muted">{{ _t('run.laatste_stap') }}: {{ run.voortgang_fase|_w }}{% if run.laatste_voortgang %} ({{ run.laatste_voortgang | bt('%d-%m %H:%M:%S') }}){% endif %}</p>
     {% endif %}
     <p class="muted">{{ _t('run.commando') }}: <code>{{ run.command }}</code></p>
 
@@ -58,9 +58,9 @@
     <p class="muted">{{ _t('run.diff_telling', nieuw=run_diff.n_nieuw, erger=run_diff.n_erger, weg=run_diff.n_weg) }}
       · {{ _t('run.melding') }}: {% if run_diff.gemeld %}{{ _t('run.verstuurd') }}{% else %}{{ _t('run.niet_verstuurd') }} ({{ (run_diff.melding_info or "?")|_w }}){% endif %}</p>
     <ul style="font-size:13px">
-      {% for i in run_diff.details.nieuw %}<li>+ {{ _t('run.nieuw') }} [{{ i.severity }}] {{ i.title|_w }}{% if i.port %} · {{ i.port }}/{{ i.proto }}{% endif %}{% if i.teruggekeerd %} ({{ _t('run.teruggekeerd') }}){% endif %}</li>{% endfor %}
-      {% for i in run_diff.details.erger %}<li>↑ {{ _t('run.erger') }} [{{ i.was }} → {{ i.severity }}] {{ i.title|_w }}{% if i.port %} · {{ i.port }}/{{ i.proto }}{% endif %}</li>{% endfor %}
-      {% for i in run_diff.details.weg %}<li>− {{ _t('run.weg') }} [{{ i.severity }}] {{ i.title|_w }}{% if i.port %} · {{ i.port }}/{{ i.proto }}{% endif %}</li>{% endfor %}
+      {% for i in run_diff.details.nieuw %}<li>+ {{ _t('run.nieuw') }} [{{ i.severity|_w }}] {{ i.title|_w }}{% if i.port %} · {{ i.port }}/{{ i.proto }}{% endif %}{% if i.teruggekeerd %} ({{ _t('run.teruggekeerd') }}){% endif %}</li>{% endfor %}
+      {% for i in run_diff.details.erger %}<li>↑ {{ _t('run.erger') }} [{{ i.was|_w }} → {{ i.severity|_w }}] {{ i.title|_w }}{% if i.port %} · {{ i.port }}/{{ i.proto }}{% endif %}</li>{% endfor %}
+      {% for i in run_diff.details.weg %}<li>− {{ _t('run.weg') }} [{{ i.severity|_w }}] {{ i.title|_w }}{% if i.port %} · {{ i.port }}/{{ i.proto }}{% endif %}</li>{% endfor %}
     </ul>
     {% else %}
     <p class="muted">{{ _t('run.geen_verschil') }}</p>

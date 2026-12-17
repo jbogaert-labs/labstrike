@@ -373,7 +373,7 @@
       <h2>{{ _t('doel.sw_kop') }} <span class="muted">· NVD + EPSS (FIRST), {{ _t('doel.te_verifieren') }}</span></h2>
       {% if software %}
       <table>
-        <tr><th>{{ _t('alg.poort') }}</th><th>{{ _t('doel.product') }}</th><th>CVE's</th><th>Max CVSS</th><th>Max EPSS</th><th>{{ _t('doel.top_cve') }} <span class="muted">· KEV → EPSS → CVSS</span></th></tr>
+        <tr><th>{{ _t('alg.poort') }}</th><th>{{ _t('doel.product') }}</th><th>{{ _t('alg.cves') }}</th><th>Max CVSS</th><th>Max EPSS</th><th>{{ _t('doel.top_cve') }} <span class="muted">· KEV → EPSS → CVSS</span></th></tr>
         {% for s in software %}
         <tr>
           <td>{{ s.host }}:{{ s.port }}/{{ s.proto }}<br><span class="muted">{{ s.service_name or '' }}</span></td>
@@ -477,8 +477,8 @@
       <h2>{{ _t('doel.cf_patch') }}</h2>
       {% if cf_patch %}
       <p>{{ _t('doel.opgehaald', wanneer=cf_patch.opgehaald_op|bt) }} ({{ cf_patch.door }}) · CF-run {{ cf_patch.cf_run_id }} ·
-        {% if cf_patch.ok %}<span class="ok">✓</span> {{ cf_patch.status }} · {{ _t('doel.n_gefixt', n=cf_patch.gefixt|length) }},
-          {{ _t('doel.n_gekoppeld', n=cf_per|length) }}{% else %}<span class="bad">✗</span> {{ cf_patch.status }}{% endif %}</p>
+        {% if cf_patch.ok %}<span class="ok">✓</span> {{ cf_patch.status|_w }} · {{ _t('doel.n_gefixt', n=cf_patch.gefixt|length) }},
+          {{ _t('doel.n_gekoppeld', n=cf_per|length) }}{% else %}<span class="bad">✗</span> {{ cf_patch.status|_w }}{% endif %}</p>
       {% if cf_los %}
       <details><summary class="muted">{{ _t('doel.cf_los', n=cf_los|length) }}</summary>
         <table>{% for it in cf_los %}<tr><td>{{ it.host or '—' }}</td><td>{{ it.port or '—' }}</td><td>{{ (it.titel or '—')|_w }}</td><td>{{ it.cve or '' }}</td><td class="muted">{{ it.status|_w }}</td></tr>{% endfor %}</table>

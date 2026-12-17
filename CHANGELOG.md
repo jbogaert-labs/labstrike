@@ -7,6 +7,26 @@ as release notes; the app shows them on *About & updates*.
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-17
+
+Bilingual finishing touches: the last Dutch text that still came through in the English
+interface. No database migration; just pull the new images.
+
+### Fixed
+- **Run page and run comparison**: severities in the "new / worse / gone" list
+  (`[HOOG]`, `[MIDDEL → HOOG]`) and the comparison warnings are now translated.
+- **Watchdog reason** for an aborted run (several sentences: no progress since…, last step,
+  snapshot untouched) is translated sentence by sentence, including durations (`2 h 5 min`).
+- **Engagements page**: error banner, the "closed now" reason (no active engagement, window
+  over…), the target-import result and the event list (created, changed, activated…)
+  follow the visitor's language.
+- **Dashboard and infrastructure**: cycle/run trigger (`manual`) and the abort reason in
+  the runs table.
+- **Web pentest run**: the scan profile (light / heavy / deep).
+- **Target page**: ClusterForge patch status; "CVEs" column header in English.
+- **About & updates**: the reason a release check failed (no connection, HTTP error…).
+- 404 messages of the web, infrastructure and database modules ("unknown run").
+
 ## [0.9.1] - 2026-12-16
 
 Bilingual clean-up: with the interface in English, no Dutch text should come through

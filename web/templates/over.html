@@ -63,7 +63,7 @@
   {% if not check %}
     <p class="muted">{{ _t('over.nog_niet') }}</p>
   {% elif not check.ok %}
-    <p class="bad">{{ _t('over.check_fout', fout=(check.fout ~ (' ' ~ check.status if check.status else ''))) }}</p>
+    <p class="bad">{{ _t('over.check_fout', fout=(check.fout|_w ~ (' ' ~ check.status if check.status else ''))) }}</p>
   {% elif not check.laatste %}
     <p class="muted">{{ _t('over.geen_releases') }} <span class="muted">({{ _t('over.gecontroleerd') }} {{ check.gecontroleerd }})</span></p>
   {% else %}

@@ -51,8 +51,8 @@
   <h1>{{ _t('opdr.kop') }}</h1>
   <p class="muted">{{ _th('opdr.uitleg', scope=globale_scope) }}</p>
 
-  {% if melding %}<div class="banner b-ok">{{ melding }}</div>{% endif %}
-  {% if fout %}<div class="banner b-fout">{{ _t('opdr.fout', fout=fout) }}</div>{% endif %}
+  {% if melding %}<div class="banner b-ok">{{ melding|_w }}</div>{% endif %}
+  {% if fout %}<div class="banner b-fout">{{ _t('opdr.fout', fout=fout|_w) }}</div>{% endif %}
 
   {% if actief %}
     <div class="banner b-info">{{ _t('opdr.actief') }}: <b>{{ actief.naam }}</b>{% if actief.klant %} ({{ actief.klant }}){% endif %}
@@ -64,7 +64,7 @@
     {% if nu_open.open %}
       <div class="banner b-ok" id="nu-open">{{ _th('opdr.nu_open') }}</div>
     {% else %}
-      <div class="banner b-fout" id="nu-open">{{ _th('opdr.nu_dicht', reden=nu_open.reden) }}
+      <div class="banner b-fout" id="nu-open">{{ _th('opdr.nu_dicht', reden=nu_open.reden|_w) }}
         {% if nu_open.opent_om %}{{ _th('opdr.opent_om', tijd=nu_open.opent_om|be) }}
         {% else %}{{ _t('opdr.niet_meer_open') }}{% endif %}</div>
     {% endif %}
@@ -235,7 +235,7 @@
     <table>
       <tr><th>{{ _t('opdr.th_tijd') }}</th><th>{{ _t('opdr.th_opdracht') }}</th><th>{{ _t('opdr.th_actie') }}</th><th>{{ _t('opdr.th_details') }}</th><th>{{ _t('opdr.th_door') }}</th></tr>
       {% for ev in events %}
-      <tr><td>{{ ev.created_at | be }}</td><td>{{ ev.naam or '—' }}</td><td>{{ ev.actie }}</td>
+      <tr><td>{{ ev.created_at | be }}</td><td>{{ ev.naam or '—' }}</td><td>{{ ev.actie|_w }}</td>
           <td class="muted">{{ (ev.details or '')|_w }}</td><td>{{ ev.door }}</td></tr>
       {% else %}
       <tr><td colspan="5" class="muted">{{ _t('opdr.niets_gelogd') }}</td></tr>

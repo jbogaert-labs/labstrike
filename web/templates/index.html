@@ -290,7 +290,7 @@
       <a class="tegel{% if kpi.over_termijn %} kpi-rood{% endif %}" href="#bevindingen"><b>{{ kpi.over_termijn }}</b>{{ _t('idx.kpi_over') }}</a>
       <a class="tegel" href="#bevindingen"><b>{{ kpi.nieuw_week }}</b>{{ _t('idx.kpi_nieuw') }}</a>
       <a class="tegel" href="#bevindingen" title="{{ _t('idx.kpi_gem_title', n=kpi.score_doelen) }}"><b>{{ kpi.gem_score if kpi.gem_score is not none else '—' }}</b>{{ _t('idx.kpi_gem') }}</a>
-      <a class="tegel" href="#runs">{% set c = kpi.laatste_cyclus %}<b{% if c %} style="font-size:15px"{% endif %}>{% if c %}{{ c.started_at | bt }}{% else %}—{% endif %}</b>{{ _t('idx.kpi_cyclus') }}{% if c %} <span class="muted">({{ c.trigger }})</span>{% endif %}</a>
+      <a class="tegel" href="#runs">{% set c = kpi.laatste_cyclus %}<b{% if c %} style="font-size:15px"{% endif %}>{% if c %}{{ c.started_at | bt }}{% else %}—{% endif %}</b>{{ _t('idx.kpi_cyclus') }}{% if c %} <span class="muted">({{ c.trigger|_w }})</span>{% endif %}</a>
     </div>
 
     <nav class="tabs" id="tabs" aria-label="{{ _t('idx.tabs') }}">
@@ -579,7 +579,7 @@
         <tr><th>{{ _t('idx.cyclus_kol') }}</th><th>Trigger</th><th>{{ _t('idx.gestart') }}</th><th>{{ _t('alg.status') }}</th></tr>
         {% for c in hangende_cycli %}
         <tr class="verweesd-row">
-          <td>#{{ c.id }}</td><td><span class="pill">{{ c.trigger }}</span></td>
+          <td>#{{ c.id }}</td><td><span class="pill">{{ c.trigger|_w }}</span></td>
           <td class="muted">{{ c.started_at | bt }}</td>
           <td><span class="verweesd">● {{ _t('idx.verweesd_nooit') }}</span></td>
         </tr>
@@ -607,7 +607,7 @@
           <td>{{ r.exploit_naam|_w }}{% if r.is_hertest %} <span class="pill">{{ _t('alg.hertest') }}</span>{% endif %}</td>
           <td class="muted">{{ r.started_at | bt }}</td>
           <td class="muted">{{ r.finished_at | bt }}</td>
-          <td>{{ r.afbreek_reden or '—' }}</td>
+          <td>{{ (r.afbreek_reden|_w) or '—' }}</td>
         </tr>
         {% endfor %}
       </table>
@@ -872,7 +872,7 @@
         <tr>
           <td class="muted">{{ c.started_at | bt }}</td>
           <td class="muted">{{ c.finished_at | bt }}</td>
-          <td><span class="pill">{{ c.trigger }}</span></td>
+          <td><span class="pill">{{ c.trigger|_w }}</span></td>
           <td>{{ (c.samenvatting or '(' ~ _t('doel.bezig') ~ ')')|_w }}</td>
         </tr>
         {% endfor %}

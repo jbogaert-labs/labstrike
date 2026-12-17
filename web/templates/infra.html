@@ -57,7 +57,7 @@
     <tr><td>{{ s.soort }}{% if not s.autonoom %} <span class="muted">({{ _t('inf.licht_niet_auto') }})</span>{% endif %}</td>
       <td>{{ s.doelen }}</td><td>{{ s.achterstallig }}</td>
       <td>{% for r in s.laatste %}<span class="{{ 'ok' if r.status == 'klaar' else ('bad' if r.status in ('mislukt', 'geweigerd') else 'warn') }}">{{ r.doel_naam }}: {{ r.status|_w }}</span>
-          <span class="muted">({{ r.trigger }}, {{ r.gestart_op|bt }})</span>{# Webcheck 13-12 punt 8: oorzaak + link naar de run tonen. #}{% if r.reden and r.status in ('mislukt', 'geweigerd') %} <span class="muted">— {{ r.reden|_w }}</span>{% endif %}{% if r.run_id %} <a href="/{{ 'webpentest' if s.soort == 'web' else 'infra' }}/runs/{{ r.run_id }}">#{{ r.run_id }}</a>{% endif %}{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">—</span>{% endfor %}</td></tr>
+          <span class="muted">({{ r.trigger|_w }}, {{ r.gestart_op|bt }})</span>{# Webcheck 13-12 punt 8: oorzaak + link naar de run tonen. #}{% if r.reden and r.status in ('mislukt', 'geweigerd') %} <span class="muted">— {{ r.reden|_w }}</span>{% endif %}{% if r.run_id %} <a href="/{{ 'webpentest' if s.soort == 'web' else 'infra' }}/runs/{{ r.run_id }}">#{{ r.run_id }}</a>{% endif %}{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">—</span>{% endfor %}</td></tr>
     {% endfor %}
   </table>
 

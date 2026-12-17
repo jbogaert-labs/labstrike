@@ -194,8 +194,23 @@ def reden(tekst, taal: str | None = None, _diepte: int = 0):
         if not m:
             continue
         velden = {n: reden(v, code, _diepte + 1) for n, v in zip(namen, m.groups())}
-        return _VELD.sub(lambda x: str(velden.get(x.group(1), x.group(0))), doel)
+        uit = _VELD.sub(lambda x: str(velden.get(x.group(1), x.group(0))), doel)
+        if uit != tekst:
+            return uit
+        # Een algemeen sjabloon ("{v0}; {v1}") paste, maar vertaalde niets: verder
+        # zoeken, en anders hieronder per zin proberen.
+    # Geen sjabloon voor de hele tekst: misschien meerdere zinnen achter elkaar
+    # (bv. de watchdog-reden: "Afgebroken door ... min). Laatste stap: ... ").
+    # Elke zin apart vertalen; een onbekende zin blijft zoals hij is.
+    if _diepte == 0:
+        zinnen = _ZINNEN.split(tekst)
+        if len(zinnen) > 1:
+            return " ".join(reden(z, code, _diepte + 1) for z in zinnen)
     return tekst
+
+
+# Zinsgrens: een punt (ook na ')') gevolgd door spatie en een hoofdletter.
+_ZINNEN = re.compile(r"(?<=[.!?])\s+(?=[A-ZÀ-Ý])")
 
 
 def sjabloon(tekst: str, taal: str | None = None, /, **waarden) -> str:
