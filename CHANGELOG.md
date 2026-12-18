@@ -7,6 +7,21 @@ as release notes; the app shows them on *About & updates*.
 
 ## [Unreleased]
 
+### Added
+- **Infra module "Traffic (Wireshark)"** (`backend/infra_verkeer.py`): listens passively for
+  a bounded time to the traffic of your own hosts (allowlist `VERKEER_ALLOWLIST`, empty by
+  default) and reports 35 checks: cleartext passwords and sign-ins (Telnet, FTP, HTTP Basic,
+  login forms over http, POP3/IMAP/SMTP, LDAP, PostgreSQL, SNMP community, HSRP/VRRP/OSPF/RIP),
+  weak encryption (old TLS, weak ciphers, SSH-1, SMBv1, SMB without signing, NTLMv1,
+  Kerberos RC4, RDP without NLA) and LAN risks (LLMNR, NBNS, WPAD, mDNS, AXFR, rogue DHCP
+  server or IPv6 router, duplicate IPs in ARP, CDP/LLDP). Nothing is sent; the capture lives
+  only on the container's tmpfs and is always deleted after the analysis. Also available as
+  an autonomous light scan (`--module verkeer`).
+- **Wireshark plugin** `wireshark/pentest.lua`: the same rules as a Lua postdissector for
+  Wireshark and tshark (`pentest.ernst == "hoog"`, Expert Information > Security).
+- **Container `pentest-wireshark`** (`Dockerfile.wireshark`): dumpcap + tshark + the plugin,
+  non-root, only dumpcap gets `NET_RAW`/`NET_ADMIN` via file capabilities, read-only.
+
 ## [0.9.2] - 2026-12-17
 
 Bilingual finishing touches: the last Dutch text that still came through in the English
