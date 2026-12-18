@@ -87,6 +87,11 @@ jobs:
         if: steps.wijz.outputs.scanner == 'true'
         run: |
           docker run --rm --read-only --tmpfs /tmp --cap-drop ALL rooktest/pentest-scanner:ci sh -c '
-            nmap --version && testssl.sh --version && nuclei -version
-            && test -d /opt/nuclei-templates && dig -v && whatweb --version
-            && test "$(id -u)" = 10001'
+            set -e
+            nmap --version
+            testssl.sh --version
+            nuclei -version
+            test -d /opt/nuclei-templates
+            dig -v
+            whatweb --version
+            test "$(id -u)" = 10001'
