@@ -471,9 +471,9 @@ class Config:
     SCANNER_CONTAINER = os.environ.get("SCANNER_CONTAINER", "pentest-scanner")
     # Naam van de container met OWASP ZAP (enkel de passieve baseline-scan).
     ZAP_CONTAINER = os.environ.get("ZAP_CONTAINER", "pentest-zap")
-    # Welke tools het diepe profiel draait (komma-gescheiden): nmap, testssl, nuclei, zap.
+    # Welke tools het diepe profiel draait (komma-gescheiden): nmap, testssl, nuclei, zap, dns (SPF/DMARC/CAA/DNSSEC via dig), whatweb (technologie en versies).
     DIEP_TOOLS = [
-        s.strip().lower() for s in os.environ.get("DIEP_TOOLS", "nmap,testssl,nuclei,zap").split(",")
+        s.strip().lower() for s in os.environ.get("DIEP_TOOLS", "nmap,testssl,nuclei,zap,dns,whatweb").split(",")
         if s.strip()
     ]
     # Maximale duur per tool in minuten (daarna stopt 'timeout' de tool).
@@ -484,7 +484,7 @@ class Config:
     DIEP_NUCLEI_RATE = max(1, _int("DIEP_NUCLEI_RATE", "10"))
     # nuclei: template-tags die mogen (komma-gescheiden). Aanvallende tags (intrusive, dos, fuzz, bruteforce, default-login, rce, sqli, xss, lfi, ssrf, oast, ...) blijven altijd uitgesloten.
     DIEP_NUCLEI_TAGS = os.environ.get(
-        "DIEP_NUCLEI_TAGS", "tech,misconfig,exposure,ssl,tls,panel,config,disclosure,headers,cors")
+        "DIEP_NUCLEI_TAGS", "tech,misconfig,exposure,ssl,tls,panel,config,disclosure,headers,cors,takeover")
     # ZAP baseline: hoeveel minuten de spider hooguit rondkijkt.
     DIEP_ZAP_MINUTEN = max(1, _int("DIEP_ZAP_MINUTEN", "2"))
     # --- Database-pentestmodule eigen clusters (backend/dbpentest.py, 13-12) ---

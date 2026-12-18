@@ -1,0 +1,92 @@
+# =============================================================================
+# .github/workflows/ci.yml  -  Controles bij elke push naar main en elke pull request
+# =============================================================================
+# WAT:   (1) code: ruff (F), de controles op docs/configuratie.md, docs/detectieregels.md
+#            en NAMESPACE, pytest (tests/), shellcheck op de installer, mkdocs --strict;
+#        (2) scanner-image (v0.10.0): bouwen voor amd64 en een rooktest (elke tool start,
+#            als niet-root, read-only, zonder capabilities). Enkel als Dockerfile.scanner
+#            of deze workflow wijzigt; release.yml doet dezelfde rooktest vóór de push.
+# WAAROM: CONTRIBUTING.md noemde deze controles al; nu draaien ze ook echt bij een PR,
+#        zodat een kapotte image of doc niet pas bij een release opvalt.
+# VEILIG: enkel 'contents: read', geen secrets, niets gepusht of gepubliceerd.
+# =============================================================================
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  code:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r backend/requirements.txt pytest ruff mkdocs-material mkdocs-static-i18n
+      - name: ruff (F)
+        run: ruff check --select F backend scripts tests
+      - name: Docs en NAMESPACE up-to-date
+        run: |
+          python scripts/configref.py --controle
+          python scripts/detectieregels.py --controle
+          python scripts/namespace.py
+      - name: Versie-pins
+        # Zelfde regel als release.yml: de installer en de plugin pinnen VERSION.
+        run: |
+          V="$(cat VERSION)"; NS="$(cat NAMESPACE)"
+          for f in deploy/compose.yaml deploy/plugin/compose.yml deploy/plugin/lokale-ai/pentest/compose.yml; do
+            n=$(grep -c "image: ghcr.io/$NS/pentest-[a-z]*:$V$" "$f")
+            test "$n" = 3 || { echo "::error::$f pint niet op ghcr.io/$NS/…:$V"; exit 1; }
+          done
+      - name: pytest
+        run: python -m pytest -q tests
+      - name: shellcheck
+        run: shellcheck -S warning docs/install.sh deploy/*.sh
+      - name: mkdocs --strict
+        run: mkdocs build --strict -d /tmp/site
+
+  scanner-image:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read   # paths-filter leest de gewijzigde bestanden van de PR
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dorny/paths-filter@v3
+        id: wijz
+        with:
+          filters: |
+            scanner:
+              - Dockerfile.scanner
+              - .github/workflows/ci.yml
+              - .github/workflows/release.yml
+      - if: steps.wijz.outputs.scanner == 'true'
+        uses: docker/setup-buildx-action@v3
+      - if: steps.wijz.outputs.scanner == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.scanner
+          platforms: linux/amd64
+          load: true
+          tags: rooktest/pentest-scanner:ci
+          cache-from: type=gha,scope=pentest-scanner
+      - name: Rooktest
+        if: steps.wijz.outputs.scanner == 'true'
+        run: |
+          docker run --rm --read-only --tmpfs /tmp --cap-drop ALL rooktest/pentest-scanner:ci sh -c '
+            nmap --version && testssl.sh --version && nuclei -version
+            && test -d /opt/nuclei-templates && dig -v && whatweb --version
+            && test "$(id -u)" = 10001'

@@ -1,7 +1,7 @@
 # =============================================================================
 # Dockerfile.scanner  -  Lichte scannercontainer voor het profiel "diep (niet-destructief)"
 # =============================================================================
-# WAT:   nmap, testssl.sh en nuclei (+ vaste nuclei-templates). De orchestrator voert
+# WAT:   nmap, testssl.sh, nuclei (+ vaste nuclei-templates), dig en whatweb. De orchestrator voert
 #        hierin via 'docker exec' enkel de commando's uit backend/scanner.py uit.
 # WAAROM geen Kali: Jonas (logreview 13-12) wil dieper scannen zonder Kali-image. Een
 #        Debian-slim met enkel deze drie tools is klein, heeft geen exploit-tooling aan
@@ -13,11 +13,23 @@
 # =============================================================================
 
 # --- stap 1: nuclei bouwen + templates ophalen (enkel in de bouwfase) -----------
-FROM golang:1.26-bookworm AS nuclei
+# v0.10.0 (release-image, multi-arch): de Go-stap draait op het BOUWplatform en
+# cross-compileert naar het doelplatform (GOOS/GOARCH). WAAROM: nuclei compileren onder
+# QEMU-emulatie (arm64 op een amd64-runner) duurt tientallen minuten; zo enkele.
+# Met een gewone 'docker build' zijn BUILDPLATFORM en TARGETPLATFORM gelijk.
+FROM --platform=$BUILDPLATFORM golang:1.26-bookworm AS nuclei
 ARG NUCLEI_VERSIE=v3.11.1
 ARG TEMPLATES_VERSIE=v10.5.0+incompatible
+ARG TARGETOS=linux
+ARG TARGETARCH
 ENV CGO_ENABLED=0 GOFLAGS=-trimpath
-RUN go install github.com/projectdiscovery/nuclei/v3/cmd/nuclei@${NUCLEI_VERSIE}
+# Bij een cross-build zet 'go install' de binary in /go/bin/<os>_<arch>/; die halen we
+# naar /go/bin zodat de COPY hieronder voor elk platform hetzelfde pad heeft.
+RUN GOOS=${TARGETOS} GOARCH=${TARGETARCH:-$(go env GOARCH)} \
+    go install github.com/projectdiscovery/nuclei/v3/cmd/nuclei@${NUCLEI_VERSIE} \
+ && if [ -x "/go/bin/${TARGETOS}_${TARGETARCH}/nuclei" ]; then \
+      mv "/go/bin/${TARGETOS}_${TARGETARCH}/nuclei" /go/bin/nuclei; fi \
+ && test -x /go/bin/nuclei
 # De templates als Go-module downloaden: zo zijn ze vast én gecontroleerd. 'go mod
 # download -json' geeft de map terug waar de (read-only) module staat.
 RUN mkdir /tmp/t && cd /tmp/t && go mod init tmp >/dev/null 2>&1 \
@@ -29,10 +41,11 @@ RUN mkdir /tmp/t && cd /tmp/t && go mod init tmp >/dev/null 2>&1 \
 FROM debian:bookworm-slim
 ENV DEBIAN_FRONTEND=noninteractive
 # testssl.sh uit Debian (met zijn eigen openssl-afhankelijkheden); procps voor pkill
-# (STOP-knop), coreutils voor 'timeout'.
+# (STOP-knop), coreutils voor 'timeout'. v0.10.0: dnsutils (dig) voor de DNS-/mailhygiëne
+# en whatweb (aggression 1) voor technologie en versies; beide niet-destructief.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      nmap testssl.sh ca-certificates coreutils procps bsdextrautils dnsutils \
+      nmap testssl.sh ca-certificates coreutils procps bsdextrautils dnsutils whatweb \
  && apt-get clean && rm -rf /var/lib/apt/lists/* \
  # Debian installeert het script als 'testssl'; backend/scanner.py roept 'testssl.sh' aan.
  && if [ -e /usr/bin/testssl ] && [ ! -e /usr/local/bin/testssl.sh ]; then \
