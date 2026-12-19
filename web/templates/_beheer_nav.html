@@ -1,0 +1,8 @@
+{#- Navigatie tussen de beheerpagina's (19-12). Zet vóór de include:
+    {% set beheer_actief = 'over' %} (of 'crash'). -#}
+<nav class="beheer-nav" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 12px;font-size:14px">
+  <a href="/" style="padding:4px 10px">← {{ _t('beheer.dashboard') }}</a>
+  {% for sleutel, pad, label in [('over', '/beheer/over', 'beheer.over'), ('crash', '/beheer/crashrapport', 'beheer.crash'), ('meld', '/instellingen/meldingen', 'beheer.meldingen')] %}
+  <a href="{{ pad }}" style="padding:4px 10px;border:1px solid {{ '#1f6feb' if beheer_actief == sleutel else '#2a2f3a' }};border-radius:6px;text-decoration:none;{{ 'background:#1f6feb22;' if beheer_actief == sleutel else '' }}"{% if beheer_actief == sleutel %} aria-current="page"{% endif %}>{{ _t(label) }}</a>
+  {% endfor %}
+</nav>

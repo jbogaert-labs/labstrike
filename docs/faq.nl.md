@@ -14,3 +14,9 @@ OIDC in.
 overeenkomen met `ollama list`. `AI_ENABLED=false` werkt zonder AI.
 
 **Een taal toevoegen?** Kopieer `web/locales/en.json`, vertaal en open een PR.
+
+**Er crashte iets. Hoe meld ik dat?** Open *Beheer > Crashrapporten*. Onverwachte fouten
+staan daar (geredigeerd, enkel op je server). Druk op **Crashlog exporteren**, lees het
+bestand na en druk op **Bug melden op GitHub**: het formulier bevat al de versie en de
+fout; sleep het bestand in het issue. Er wordt niets automatisch verstuurd. Uitzetten kan
+met `CRASH_RAPPORT=false` of op die pagina.

@@ -8,7 +8,7 @@ Elke sleutel die de orchestrator uit de omgeving leest (op de box: `config/confi
 Secrets staan **nooit** in `config.env`: daar staat enkel het pad naar een 600-bestand
 (sleutels die eindigen op `_FILE`).
 
-Aantal sleutels: **177**.
+Aantal sleutels: **180**.
 
 ## Database
 
@@ -290,6 +290,9 @@ Aantal sleutels: **177**.
 | `BRONCODE_URL` | `"https://github.com/jbogaert-labs/pentest"` | Link naar de broncode in de balk onderaan elke pagina. WAAROM: de AGPL-3.0 (§13) vraagt dat wie de app via het netwerk gebruikt de broncode kan krijgen. Wie een aangepaste versie draait, zet hier de URL van zijn eigen fork. Leeg = geen link. |
 | `API_DOCS` | `False` | Swagger (/docs, /redoc) en /openapi.json aanzetten. Standaard UIT (webcheck 13-12 punt 5): zonder login waren ze openbaar en tonen ze elke route. Zet enkel aan voor ontwikkeling; met login aan vallen ze dan wel onder de login-middleware. |
 | `SECURITY_CONTACT` | `""` | Contact in /.well-known/security.txt (RFC 9116, webcheck 13-12 punt 12): een https-URL of mailto:. Leeg = de GitHub-pagina voor privé-meldingen van BRONCODE_URL. |
+| `CRASH_RAPPORT` | `True` | Crashreporter (Beheer > Crashrapporten): onverwachte fouten (traceback, geredigeerd) lokaal bewaren zodat een beheerder ze kan exporteren en als bug melden. Er gaat NIETS automatisch naar buiten. Standaard aan; een beheerder kan het in de UI uitzetten. |
+| `CRASH_MAX` | `"50"` | Hoeveel verschillende crashes (per vingerafdruk) bewaard blijven; de oudste valt weg. |
+| `CRASH_ISSUE_URL` | `""` | Waar "Bug melden op GitHub" naartoe gaat (nieuw issue met het bug-formulier). Leeg = <BRONCODE_URL>/issues/new. Enkel https. |
 
 ## Output
 
@@ -302,7 +305,7 @@ Aantal sleutels: **177**.
 | Sleutel | Standaard | Uitleg |
 |---|---|---|
 | `ACTIELOG_STRENG` | `"true"` | Fail-closed aan/uit. WAAROM configureerbaar: standaard AAN (geen aanval zonder logregel). Enkel als noodklep bij een migratieprobleem uit te zetten via ACTIELOG_STRENG=false in config.env; dan wordt een logfout enkel een waarschuwing. _(in `backend/actielog.py`)_ |
-| `LOG_BESTAND` | `os.path.join(os.environ.get("RESULTS_DIR", "/app/results"), "logs", "orchestrator.log")` | Pad van het blijvende logbestand; leeg = geen logbestand (enkel de containerlog). _(in `backend/logging_setup.py`)_ |
+| `LOG_BESTAND` | `os.path.join(config.RESULTS_DIR, "logs", "orchestrator.log")` | — _(in `backend/crashrapport.py`)_ |
 | `LOG_BESTAND_MB` | `"20"` | Maximale grootte van één logbestand in MB vóór het roteert. _(in `backend/logging_setup.py`)_ |
 | `LOG_BESTAND_AANTAL` | `"10"` | Aantal oude logbestanden dat bewaard blijft (orchestrator.log.1 ... .N). _(in `backend/logging_setup.py`)_ |
 | `LOG_LEVEL` | `"INFO"` | Logniveau van de containerlog: DEBUG, INFO (standaard), WARNING of ERROR. _(in `backend/logging_setup.py`)_ |

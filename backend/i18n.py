@@ -273,6 +273,7 @@ def registreer(env) -> None:
     from .stabiliteit import experimenteel   # label 'Experimental' (Jonas 14-12)
     env.globals.update({"experimenteel": experimenteel,"_t": _t_template, "_th": _th_template, "ui_taal": _taal_template,
                         "ui_talen": talen, "koffie_url": over.koffie_url,
+                        "sponsor_url": over.sponsor_url,
                         "docs_url": over.docs_url, "js_teksten": _js_template,
                         "broncode_url": _broncode_url, "bron_ip": _bron_ip})
     env.filters["_w"] = _w_template

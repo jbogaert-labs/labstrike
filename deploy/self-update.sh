@@ -14,7 +14,8 @@
 #          6. HEALTHCHECK: /health moet 200 geven met de nieuwe commit;
 #          7. mislukt iets na de back-up: ROLLBACK = terug naar de oude commit, DB
 #             terugzetten uit de dump, opnieuw bouwen en opnieuw de healthcheck.
-#        De voortgang staat in $UPDATE_DIR/status.json (de app toont die).
+#        De voortgang staat in $UPDATE_DIR/status.json, de volledige uitvoer (ook die
+#        van docker build) in $UPDATE_DIR/update.log: de app toont beide live (19-12).
 # WAAROM: Jonas 13-12: installaties zonder ClusterForge moeten zichzelf veilig kunnen
 #        bijwerken met één klik. De app (container) mag zelf niets op de host doen;
 #        dit script draait op de host via deploy/orchestrator-selfupdate.{path,service}.
@@ -35,6 +36,8 @@ STACK_DIR="${STACK_DIR:-/root/orchestrator-stack}"
 UPDATE_DIR="${UPDATE_DIR:-$STACK_DIR/update}"
 BACKUP_DIR="${BACKUP_DIR:-$STACK_DIR/backup}"
 LOG_FILE="${LOG_FILE:-/var/log/orchestrator-selfupdate.log}"
+# Live updatelog voor de pagina (Beheer > Over & updates); bij elke update opnieuw begonnen.
+UPDATE_LOG="${UPDATE_LOG:-$UPDATE_DIR/update.log}"
 # Zelfde slot als auto-deploy.sh: een update en een auto-deploy mogen nooit samen lopen.
 LOCK_FILE="${LOCK_FILE:-/tmp/orchestrator-deploy.lock}"
 COMPOSE="${COMPOSE:-docker compose}"
@@ -43,7 +46,30 @@ HEALTH_POGINGEN="${HEALTH_POGINGEN:-24}"     # x HEALTH_PAUZE s (standaard 2 min
 HEALTH_PAUZE="${HEALTH_PAUZE:-5}"
 RELEASE_MODUS="${RELEASE_MODUS:-$STACK_DIR/deploy/.release-modus}"
 
-log() { printf '%s  %s\n' "$(date '+%F %T')" "$*" | tee -a "$LOG_FILE" >&2; }
+log() {
+    local regel; regel="$(printf '%s  %s' "$(date '+%F %T')" "$*")"
+    printf '%s\n' "$regel" | tee -a "$LOG_FILE" >&2
+    [[ -n "${LIVE:-}" ]] && printf '%s\n' "$regel" >> "$UPDATE_LOG" 2>/dev/null
+    return 0
+}
+
+# schoon: enkel afdrukbare ASCII en tab doorlaten (ANSI-kleuren en \r-voortgang van
+# docker build weg) en lange regels afkappen. awk met fflush: elke regel staat meteen
+# in het log (tr/sed/cut bufferen in een pipe per 4 KB, dan is "live" niet live).
+# De app filtert nog eens; dit houdt het bestand zelf leesbaar en klein.
+schoon() {
+    LC_ALL=C awk '{ gsub(/\r/, "\n"); gsub(/\033\[[0-9;?]*[A-Za-z]/, ""); gsub(/[^\t\n -~]/, "");
+                   print substr($0, 1, 400); fflush() }'
+}
+
+# live <commando...>: voert het commando uit en zet zijn uitvoer (stdout + stderr)
+# in het live updatelog, in plaats van ze weg te gooien. Exitcode = die van het commando.
+live() {
+    local rc
+    "$@" 2>&1 | schoon >> "$UPDATE_LOG" 2>/dev/null
+    rc="${PIPESTATUS[0]}"
+    return "$rc"
+}
 
 # status <fase> <stap> : schrijft status.json atomisch (tmp + mv). Enkel veilige tekens:
 # de app toont dit bestand op de pagina.
@@ -56,6 +82,9 @@ status() {
         "$fase" "$stap" "$VAN" "$NAAR" "$BACKUP" "$(date -u '+%FT%TZ')" > "$tmp"
     chmod 644 "$tmp"
     mv -f "$tmp" "$UPDATE_DIR/status.json"
+    # Elke fase ook als kopregel in het live updatelog (zo leest het als een tijdlijn).
+    [[ -n "${LIVE:-}" ]] && printf '%s  == %s: %s\n' "$(date '+%F %T')" "$fase" "$stap" >> "$UPDATE_LOG" 2>/dev/null
+    return 0
 }
 
 mkdir -p "$UPDATE_DIR"
@@ -73,6 +102,8 @@ fi
 # Geen jq nodig: we zoeken enkel het veld "tag" en laten daarna alleen semver over.
 RUW="$(head -c 4096 "$VERZOEK" | tr -d '\n' | sed -n 's/.*"tag"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
 rm -f "$VERZOEK"
+# Nieuw live updatelog voor deze update (644: de app leest het, er staan geen geheimen in).
+: > "$UPDATE_LOG" 2>/dev/null && chmod 644 "$UPDATE_LOG" 2>/dev/null && LIVE=1
 if ! [[ "$RUW" =~ ^v?[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(-[0-9A-Za-z.-]{1,40})?$ ]]; then
     log "geweigerd: ongeldige versietag in het verzoek."
     status geweigerd "ongeldige versietag"
@@ -136,7 +167,7 @@ bouw() {   # bouw <versie-label> <gewijzigde bestanden>
     # WAAROM here-string i.p.v. 'printf | grep -q' (v0.10.0, shellcheck SC2337): met
     # pipefail kan grep -q vroeg stoppen en printf een SIGPIPE geven -> vals 'niet gevonden'.
     if grep -qx 'Dockerfile.attacker' <<<"$gewijzigd"; then
-        $COMPOSE up -d --build --force-recreate attacker >/dev/null || return 1
+        live $COMPOSE up -d --build --force-recreate attacker || return 1
     fi
     # v0.10.0: ook de scannercontainer (diepe profiel) herbouwen als zijn Dockerfile
     # wijzigt, anders mist hij nieuwe tools (dig/whatweb) tot een handmatige build.
@@ -144,17 +175,18 @@ bouw() {   # bouw <versie-label> <gewijzigde bestanden>
     # gewoon door en meldt het diepe profiel de ontbrekende tool als notitie.
     if grep -qxE 'Dockerfile.scanner|docker-compose.yml' <<<"$gewijzigd" \
        && grep -qx scanner < <($COMPOSE config --services 2>/dev/null); then
-        $COMPOSE up -d --build --force-recreate scanner >/dev/null \
+        live $COMPOSE up -d --build --force-recreate scanner \
             || log "WAARSCHUWING: scannercontainer niet herbouwd; het diepe profiel mist mogelijk tools."
     fi
     # 19-12: idem voor de wiresharkcontainer (infra-module Verkeer): nieuwe plugin-regels
     # zitten in de image. Niet-fataal: zonder container meldt de module 'mislukt'.
     if grep -qxE 'Dockerfile.wireshark|wireshark/pentest.lua|docker-compose.yml' <<<"$gewijzigd" \
        && grep -qx wireshark < <($COMPOSE config --services 2>/dev/null); then
-        $COMPOSE up -d --build --force-recreate wireshark >/dev/null \
+        live $COMPOSE up -d --build --force-recreate wireshark \
             || log "WAARSCHUWING: wiresharkcontainer niet herbouwd; de module Verkeer gebruikt de oude plugin."
     fi
-    $COMPOSE up -d --build --force-recreate orchestrator >/dev/null || return 1
+    log "orchestrator bouwen en herstarten (de pagina is even onbereikbaar)."
+    live $COMPOSE up -d --build --force-recreate orchestrator || return 1
 }
 
 gezond() {   # gezond <verwachte korte commit>

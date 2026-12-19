@@ -7,7 +7,8 @@
 //        (3) het dubbel-formulier (doelpagina) kiest zelf zijn actie-URL;
 //        (4) tabs op het dashboard (<nav id="tabs">), keuze onthouden;
 //        (5) filterbalk boven tabellen met data-filter (backlog B4);
-//        (6) bulk-triage op de doelpagina: teller, knop, "alles zichtbaar" (D11).
+//        (6) bulk-triage op de doelpagina: teller, knop, "alles zichtbaar" (D11);
+//        (7) live updatelog op Beheer > Over & updates (19-12).
 // WAAROM: backlog B6. Zonder inline scripts en on*-attributen kan de CSP
 //        script-src 'self' zijn (zonder 'unsafe-inline'). Een geïnjecteerd
 //        <script> of onclick in een hostnaam/titel wordt dan door de browser
@@ -150,5 +151,55 @@
       var naam = (location.hash || "").slice(1);
       if (namen.indexOf(naam) >= 0) { kies(naam); nav.scrollIntoView({ block: "start" }); }
     });
+  }
+
+  // (7) Live updatelog (Beheer > Over & updates). Zolang een update loopt (of net
+  // aangevraagd is) elke 2 s /api/over/updatelog?vanaf=<byte> vragen en enkel de
+  // nieuwe regels toevoegen (textContent: nooit HTML). Tijdens de herstart van de
+  // orchestrator lukt dat even niet: dan "herstart…" tonen en blijven proberen. Is de
+  // update klaar (of draait er een andere versie), dan de pagina herladen zodat de
+  // nieuwe versie en status zichtbaar worden. Zonder update: niets vragen.
+  var ulog = document.getElementById("updatelog");
+  if (ulog && ulog.getAttribute("data-bron")) {
+    var bron = ulog.getAttribute("data-bron");
+    var pos = parseInt(ulog.getAttribute("data-positie") || "0", 10) || 0;
+    var versie0 = ulog.getAttribute("data-versie") || "";
+    var stat = document.getElementById("updatelog-status");
+    var leeg = ulog.getAttribute("data-leeg") || "";
+    var zetStatus = function (t) { if (stat) stat.textContent = t; };
+    var fouten = 0, gezienBezig = ulog.getAttribute("data-bezig") === "1";
+    var voegToe = function (regels) {
+      if (!regels.length) return;
+      if (ulog.textContent.trim() === leeg.trim()) ulog.textContent = "";
+      var onderaan = ulog.scrollHeight - ulog.scrollTop - ulog.clientHeight < 40;
+      ulog.textContent += regels.join("\n") + "\n";
+      if (onderaan) ulog.scrollTop = ulog.scrollHeight;
+    };
+    var vraag = function () {
+      fetch(bron + "?vanaf=" + pos, { credentials: "same-origin", cache: "no-store" })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (d) {
+          fouten = 0;
+          if (d.positie < pos) { ulog.textContent = ""; }   // nieuw log (nieuwe update)
+          pos = d.positie || 0;
+          voegToe(d.regels || []);
+          if (d.bezig) { gezienBezig = true; zetStatus(T("updatelog_live", "Live…") + " " + (d.stap || "")); }
+          var klaar = !d.bezig && gezienBezig;
+          if (klaar || (d.versie && versie0 && d.versie !== versie0)) {
+            zetStatus(ulog.getAttribute("data-klaar") || "");
+            setTimeout(function () { location.reload(); }, 3000);
+            return;
+          }
+          if (d.bezig) setTimeout(vraag, 2000);
+        })
+        .catch(function () {
+          // App onbereikbaar = de orchestrator herstart tijdens de update.
+          fouten++;
+          zetStatus(ulog.getAttribute("data-herstart") || "…");
+          if (fouten < 300) setTimeout(vraag, fouten < 10 ? 2000 : 5000);
+        });
+    };
+    ulog.scrollTop = ulog.scrollHeight;
+    if (gezienBezig) vraag();
   }
 })();

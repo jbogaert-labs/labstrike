@@ -17,3 +17,9 @@ model name must match `ollama list` exactly. Set `AI_ENABLED=false` to run witho
 
 **Where are the logs?** `docker compose logs orchestrator`; every action is also in the
 immutable action log (`/logboek`).
+
+**Something crashed. How do I report it?** Open *Admin > Crash reports*. Unexpected errors
+are stored there (redacted, only on your server). Press **Export crash log**, read the file,
+then **Report a bug on GitHub**: the form already holds the version and the error; drag the
+exported file into the issue. Nothing is sent automatically. Turn it off with
+`CRASH_RAPPORT=false` or on that page.

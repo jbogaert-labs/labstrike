@@ -688,6 +688,16 @@ class Config:
     # https-URL of mailto:. Leeg = de GitHub-pagina voor privé-meldingen van BRONCODE_URL.
     SECURITY_CONTACT = os.environ.get("SECURITY_CONTACT", "").strip()
 
+    # Crashreporter (Beheer > Crashrapporten): onverwachte fouten (traceback, geredigeerd)
+    # lokaal bewaren zodat een beheerder ze kan exporteren en als bug melden. Er gaat
+    # NIETS automatisch naar buiten. Standaard aan; een beheerder kan het in de UI uitzetten.
+    CRASH_RAPPORT = _bool("CRASH_RAPPORT", True)
+    # Hoeveel verschillende crashes (per vingerafdruk) bewaard blijven; de oudste valt weg.
+    CRASH_MAX = _int("CRASH_MAX", "50")
+    # Waar "Bug melden op GitHub" naartoe gaat (nieuw issue met het bug-formulier).
+    # Leeg = <BRONCODE_URL>/issues/new. Enkel https.
+    CRASH_ISSUE_URL = os.environ.get("CRASH_ISSUE_URL", "").strip()
+
     # --- Output ---
     # Map voor ruwe run-output (logs, nmap-XML) en opdrachtbestanden.
     RESULTS_DIR = os.environ.get("RESULTS_DIR", "/app/results")

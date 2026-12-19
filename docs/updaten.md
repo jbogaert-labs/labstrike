@@ -10,13 +10,21 @@
 
 - **Versie, commit en builddatum** van de draaiende image. De versie komt uit het bestand
   `VERSION` of, na een release-update, uit de release-tag (build-arg `APP_VERSIE`).
+- **Huidige en nieuwste versie** naast elkaar, en de **changelog van elke release** tussen
+  beide (hooguit 15, nieuwste eerst), zodat je ziet wat een update van meerdere versies
+  meebrengt.
 - **Releases**: enkel als je op **Nu controleren** drukt, vraagt de app één keer de
   `UPDATE_RELEASES_URL` op (standaard de GitHub-Releases-API van deze repo). Er gaat geen
   informatie over je installatie mee en er is geen telemetrie. Release-notes staan als
   platte tekst op de pagina. Drafts worden genegeerd; pre-releases enkel met
   `UPDATE_PRERELEASES=true`.
-- **Documentatie** (`DOCS_URL`) en, als ingesteld, een bescheiden **Buy me a coffee**-link
-  (`KOFFIE_URL` of in de UI onder "Links (beheerder)"). Geen pop-ups.
+- **Updatelog (live)**: `deploy/self-update.sh` schrijft zijn volledige uitvoer (back-up,
+  `docker compose up --build`, healthcheck, rollback) in `update/update.log`. Zolang een
+  update loopt, vraagt de pagina elke 2 s de nieuwe regels op (`GET /api/over/updatelog`);
+  tijdens de herstart van de orchestrator toont ze "de app herstart" en daarna herlaadt ze.
+- **Documentatie** (`DOCS_URL`) en, bovenaan, de knoppen **Sponsor on GitHub** (`SPONSOR_URL`)
+  en **Buy me a coffee** (`KOFFIE_URL`); beide ook in de UI onder "Links (beheerder)".
+  Geen pop-ups.
 
 ## Wie werkt bij?
 
@@ -37,6 +45,14 @@
 4. **Toepassen**. ClusterForge maakt eerst een snapshot/dump, werkt node per node bij en
    controleert de versie.
 5. Volg de taak onder **Taken**. Met een branch toont **Drift** wanneer GitHub verder is.
+
+**Nooit onder ClusterForge** (de pagina toont deze lijst ook): geen eenklik-update,
+`self-update.sh` of `auto-deploy.sh` op de nodes; geen `git pull`/`git checkout`/
+`docker compose pull`/`docker compose up --build` met de hand; geen nodes zelf bijwerken of
+dumps terugzetten terwijl ClusterForge een taak heeft lopen; de versie niet in bestanden op
+de node wijzigen. WAAROM: ClusterForge bewaart de gewenste versie per cluster en werkt node
+per node bij na een snapshot. Handwerk geeft drift, en twee uitrollen tegelijk kunnen de
+database half gemigreerd achterlaten (of de rollback van ClusterForge laten mislukken).
 
 ### Zonder ClusterForge: eenklik-update
 
@@ -67,7 +83,8 @@ main-volgende `orchestrator-deploy.timer` slaat zich dan over. Terug naar main v
 `rm deploy/.release-modus`.
 
 Het script deelt het slot met `auto-deploy.sh`: er loopt nooit meer dan één uitrol tegelijk.
-Logboek: `/var/log/orchestrator-selfupdate.log` of `journalctl -u orchestrator-selfupdate`.
+Logboek: `/var/log/orchestrator-selfupdate.log` of `journalctl -u orchestrator-selfupdate`;
+de uitvoer van de laatste update staat ook in `update/update.log` (live op de pagina).
 
 ### Handmatig herstel (als ook de rollback mislukte)
 

@@ -5,8 +5,13 @@
          de eenklik-zelfupdate (enkel zonder ClusterForge) of de exacte ClusterForge-
          stappen (met ClusterForge), documentatie- en koffielink, en de instellingen
          voor die links (beheerder).
-  WAAROM: Jonas 13-12. Alle tekst via _t() (web/locales/*.json): meertalig, niets
-         hardcoded. Geen JavaScript nodig (CSP script-src 'self'): gewone formulieren.
+         19-12: huidige vs. nieuwe versie naast elkaar, de changelog van ELKE release
+         die de update meebrengt, beide steunknoppen bovenaan, het live updatelog
+         (app.js vraagt /api/over/updatelog zolang een update loopt) en de ClusterForge-
+         werkwijze ook zichtbaar voor installaties zonder ClusterForge.
+  WAAROM: Jonas 13-12 en 19-12. Alle tekst via _t() (web/locales/*.json): meertalig.
+         Werkt ook zonder JavaScript (gewone formulieren; het log dan via vernieuwen);
+         het live log staat in web/static/app.js (CSP script-src 'self').
   VEILIG: release-notes als platte tekst (<pre>, Jinja escapet). Teksten met opmaak via
          _th(): die komen uit onze eigen vertaalbestanden en escapet ingevulde waarden.
 -->
@@ -38,41 +43,75 @@
     a.knop { display: inline-block; background: #161a22; color: #e6e6e6; border: 1px solid #2a2f3a;
              border-radius: 6px; padding: 6px 12px; margin: 0 8px 4px 0; text-decoration: none; }
     a.knop:hover { border-color: #9ecbff; }
+    .kolommen { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0 16px; }
+    .kolommen .kader { margin: 0; }
+    .groot { font-size: 22px; font-weight: 700; }
+    .steun { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .steun .koffie { flex: 1 1 260px; margin: 0; }
+    a.knop.sponsor { border-color: #db61a2; } a.knop.bmc { border-color: #e3b341; }
+    pre.log { max-height: 420px; min-height: 80px; font-family: ui-monospace, monospace; font-size: 12px; }
+    .niet { border-color: #a33; background: #2a1414; }
+    @media (max-width: 640px) { .kolommen { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
 <main>
   {% include "_gebruiker.html" %}
-  <p><a href="/">{{ _t('over.terug') }}</a></p>
+  {% set beheer_actief = 'over' %}{% include "_beheer_nav.html" %}
   <h1>{{ _t('over.titel') }}</h1>
   <p class="muted">{{ _t('over.intro') }}</p>
 
+  {# Steunknoppen (Jonas 14-12, bovenaan sinds 19-12): "Sponsor on GitHub" en "Buy me a
+     coffee". Elke knop enkel als zijn link ingesteld is; gewone links, geen pop-up. #}
+  {% if koffie or sponsor %}<div class="kader steun" id="koffie">
+    <p class="koffie">{{ _t('over.koffie_tekst') }}</p>
+    {% if sponsor %}<a class="knop sponsor" id="sponsor" href="{{ sponsor }}" target="_blank" rel="noopener noreferrer">{{ _t('over.sponsor_knop') }}</a>{% endif %}
+    {% if koffie %}<a class="knop bmc" id="koffieknop" href="{{ koffie }}" target="_blank" rel="noopener noreferrer">{{ _t('over.koffie_knop') }}</a>{% endif %}
+  </div>{% endif %}
+
   {% if melding %}<p id="melding" class="{{ 'ok' if melding_ok else 'bad' }}">{{ '✓' if melding_ok else '✗' }} {{ _t(melding) }}</p>{% endif %}
 
-  <table id="versie">
-    <tr><th>{{ _t('over.versie') }}</th><td><code>{{ info.versie }}</code></td></tr>
-    <tr><th>{{ _t('over.commit') }}</th><td><code>{{ info.commit }}</code></td></tr>
-    <tr><th>{{ _t('over.builddatum') }}</th><td>{{ info.builddatum or _t('over.onbekend') }}</td></tr>
-  </table>
-
-  <h2>{{ _t('over.releases') }}</h2>
-  <p class="muted">{{ _t('over.releases_bron') }}: <code>{{ releases_url or '—' }}</code></p>
+  <div class="kolommen" id="versies">
+    <div class="kader" id="versie">
+      <div class="muted">{{ _t('over.huidige_versie') }}</div>
+      <div class="groot"><code>{{ info.versie }}</code></div>
+      <div class="muted">{{ _t('over.commit') }} <code>{{ info.commit }}</code> · {{ _t('over.builddatum') }} {{ info.builddatum or _t('over.onbekend') }}</div>
+    </div>
+    <div class="kader" id="nieuwe-versie">
+      <div class="muted">{{ _t('over.nieuwe_versie') }}</div>
+      {% if not check %}
+        <div class="groot muted">?</div><div class="muted">{{ _t('over.nog_niet') }}</div>
+      {% elif not check.ok %}
+        <div class="groot bad">✗</div>
+        <div class="bad">{{ _t('over.check_fout', fout=(check.fout|_w ~ (' ' ~ check.status if check.status else ''))) }}</div>
+      {% elif not check.laatste %}
+        <div class="groot muted">—</div><div class="muted">{{ _t('over.geen_releases') }}</div>
+      {% else %}
+        <div class="groot {{ 'warn' if check.nieuwer else 'ok' }}"><code>{{ check.laatste }}</code></div>
+        <div class="{{ 'warn' if check.nieuwer else 'ok' }}">{% if check.nieuwer %}{{ _t('over.nieuwer', tag=check.laatste) }}{% else %}✓ {{ _t('over.up_to_date') }}{% endif %}</div>
+        <div class="muted">{% if check.gepubliceerd %}{{ check.gepubliceerd }} · {% endif %}{% if check.url %}<a href="{{ check.url }}" target="_blank" rel="noopener noreferrer">{{ _t('over.op_github') }}</a>{% endif %}</div>
+      {% endif %}
+      {% if check %}<div class="muted">{{ _t('over.gecontroleerd') }} {{ check.gecontroleerd }}</div>{% endif %}
+    </div>
+  </div>
   <form method="post" action="/beheer/over/controleer"><button type="submit">{{ _t('over.nu_controleren') }}</button></form>
-  <p class="muted">{{ _t('over.privacy') }}</p>
+  <p class="muted">{{ _t('over.releases_bron') }}: <code>{{ releases_url or '—' }}</code> · {{ _t('over.privacy') }}</p>
+
+  <h2>{{ _t('over.changelog') }}</h2>
   <div id="release">
-  {% if not check %}
-    <p class="muted">{{ _t('over.nog_niet') }}</p>
-  {% elif not check.ok %}
-    <p class="bad">{{ _t('over.check_fout', fout=(check.fout|_w ~ (' ' ~ check.status if check.status else ''))) }}</p>
-  {% elif not check.laatste %}
-    <p class="muted">{{ _t('over.geen_releases') }} <span class="muted">({{ _t('over.gecontroleerd') }} {{ check.gecontroleerd }})</span></p>
+  {% if check and check.ok and check.tussen %}
+    <p class="muted">{{ _t('over.changelog_tussen', n=check.tussen|length, van=info.versie, naar=check.laatste) }}</p>
+    {% for r in check.tussen %}
+    <details{% if loop.first %} open{% endif %} class="kader">
+      <summary><b><code>{{ r.tag }}</code></b>{% if r.gepubliceerd %} · {{ r.gepubliceerd }}{% endif %}
+        {% if r.url %} · <a href="{{ r.url }}" target="_blank" rel="noopener noreferrer">{{ _t('over.op_github') }}</a>{% endif %}</summary>
+      {% if r.notes %}<pre>{{ r.notes }}</pre>{% else %}<p class="muted">{{ _t('over.geen_notes') }}</p>{% endif %}
+    </details>
+    {% endfor %}
+  {% elif check and check.ok and check.notes %}
+    <details class="kader"><summary>{{ _t('over.notes') }} <code>{{ check.laatste }}</code></summary><pre>{{ check.notes }}</pre></details>
   {% else %}
-    <p>{{ _t('over.laatste') }}: <code>{{ check.laatste }}</code>{% if check.gepubliceerd %} · {{ check.gepubliceerd }}{% endif %}
-      <span class="muted">({{ _t('over.gecontroleerd') }} {{ check.gecontroleerd }})</span>
-      {% if check.url %} · <a href="{{ check.url }}" target="_blank" rel="noopener noreferrer">{{ _t('over.op_github') }}</a>{% endif %}</p>
-    {% if check.nieuwer %}<p class="warn"><b>{{ _t('over.nieuwer', tag=check.laatste) }}</b></p>
-    {% else %}<p class="ok">{{ _t('over.up_to_date') }}</p>{% endif %}
-    {% if check.notes %}<details{% if check.nieuwer %} open{% endif %}><summary>{{ _t('over.notes') }}</summary><pre>{{ check.notes }}</pre></details>{% endif %}
+    <p class="muted">{{ _t('over.changelog_leeg') }}</p>
   {% endif %}
   </div>
 
@@ -91,6 +130,7 @@
       <li>{{ _t('over.cf_stap4') }}</li>
       <li>{{ _t('over.cf_stap5') }}</li>
     </ol>
+    {% include "_cf_niet_doen.html" %}
     <button type="button" disabled title="{{ _t('over.reden.clusterforge') }}">{{ _t('over.knop_update', tag=(cf.tag or '…')) }}</button>
   </div>
   {% else %}
@@ -119,19 +159,37 @@
       <p class="muted">{{ _t('over.eerst_controleren') }}</p>
     {% endif %}
   </div>
+
+  <h3>{{ _t('over.updatelog') }}</h3>
+  <p class="muted">{{ _t('over.updatelog_uitleg') }}</p>
+  <pre class="log" id="updatelog" data-bron="/api/over/updatelog" data-positie="{{ updatelog.positie }}"
+       data-bezig="{{ '1' if bezig else '0' }}" data-versie="{{ info.versie }}"
+       data-leeg="{{ _t('over.updatelog_leeg') }}" data-herstart="{{ _t('over.updatelog_herstart') }}"
+       data-klaar="{{ _t('over.updatelog_klaar') }}" aria-live="polite">{% for r in updatelog.regels %}{{ r }}
+{% else %}{{ _t('over.updatelog_leeg') }}{% endfor %}</pre>
+  <p class="muted"><span id="updatelog-status">{% if bezig %}{{ _t('over.updatelog_live') }}{% endif %}</span>
+    <a href="/beheer/over">{{ _t('over.vernieuwen') }}</a></p>
+
+  {# 19-12: ook zonder ClusterForge zichtbaar (ingeklapt): wie de app later onder
+     ClusterForge zet, moet weten dat hij dan NIET meer via hier bijwerkt. #}
+  <details class="kader cf" id="clusterforge-info">
+    <summary><b>{{ _t('over.cf_gebruik_je') }}</b></summary>
+    <p>{{ _th('over.cf_zet_beheer') }}</p>
+    <ol>
+      <li>{{ _t('over.cf_stap1') }}</li>
+      <li>{{ _t('over.cf_stap2') }}</li>
+      <li>{{ _th('over.cf_stap3', template=cf.template, tag=(cf.tag or _t('over.cf_geen_release')), branch=cf.branch) }}</li>
+      <li>{{ _t('over.cf_stap4') }}</li>
+      <li>{{ _t('over.cf_stap5') }}</li>
+    </ol>
+    {% include "_cf_niet_doen.html" %}
+  </details>
   {% endif %}
 
   <h2>{{ _t('over.links') }}</h2>
   <ul>
     {% if docs %}<li><a href="{{ docs }}" target="_blank" rel="noopener noreferrer">{{ _t('over.docs') }}</a></li>{% endif %}
   </ul>
-  {# Steunknoppen (Jonas 14-12): "Sponsor on GitHub" en "Buy me a coffee" met de vaste
-     tekst. Elke knop enkel als zijn link ingesteld is; gewone links, geen pop-up. #}
-  {% if koffie or sponsor %}<div class="kader" id="koffie">
-    <p class="koffie">{{ _t('over.koffie_tekst') }}</p>
-    {% if sponsor %}<a class="knop" id="sponsor" href="{{ sponsor }}" target="_blank" rel="noopener noreferrer">{{ _t('over.sponsor_knop') }}</a>{% endif %}
-    {% if koffie %}<a class="knop" id="koffieknop" href="{{ koffie }}" target="_blank" rel="noopener noreferrer">{{ _t('over.koffie_knop') }}</a>{% endif %}
-  </div>{% endif %}
 
   {% if mag_wijzigen %}
   <details>
@@ -139,6 +197,9 @@
     <form method="post" action="/beheer/over/instellingen" class="kader">
       <label for="koffie_url">{{ _t('over.koffie_url') }}</label>
       <input type="url" id="koffie_url" name="koffie_url" value="{{ koffie }}" placeholder="https://buymeacoffee.com/…" maxlength="300">
+      <br><br>
+      <label for="sponsor_url">{{ _t('over.sponsor_url') }}</label>
+      <input type="url" id="sponsor_url" name="sponsor_url" value="{{ sponsor }}" placeholder="https://github.com/sponsors/…" maxlength="300">
       <br><br>
       <label for="docs_url">{{ _t('over.docs_url') }}</label>
       <input type="url" id="docs_url" name="docs_url" value="{{ docs }}" maxlength="300">
@@ -148,5 +209,6 @@
   </details>
   {% endif %}
 </main>
+<script src="/static/app.js" defer></script>
 </body>
 </html>

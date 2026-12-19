@@ -7,8 +7,12 @@ as release notes; the app shows them on *About & updates*.
 
 ## [Unreleased]
 
-New non-destructive scans in the deep web-pentest profile, and the scanner container is now
-a published release image. No database migration.
+## [0.10.0] - 2026-12-19
+
+New non-destructive scans in the deep web-pentest profile, a passive traffic module with a
+Wireshark plugin, a crash reporter and a much richer *About & updates* page. The scanner and
+Wireshark containers are now published release images. No database migration: the crash
+reporter settings use the existing `app_instellingen` table.
 
 ### Added
 - **Deep profile: DNS and e-mail hygiene** (`dns`): one `dig` call with plain lookups checks
@@ -42,6 +46,27 @@ a published release image. No database migration.
   `NET_RAW`/`NET_ADMIN` via file capabilities, read-only. CI builds it and runs a smoke test
   (the plugin loads with all rules, tshark runs as non-root without capabilities); the
   one-click self-update rebuilds it when `Dockerfile.wireshark` or the plugin changes.
+- **Admin > Crash reports** (`/beheer/crashrapport`): unexpected errors (a request that
+  crashes, a crashed thread, or any `log.exception` in a background task) are stored locally,
+  grouped per fingerprint with a counter, redacted like the audit log. Administrators can turn
+  it on/off, choose how many log lines go into the export, record a test crash, export a
+  `.txt` crash log (IP and e-mail addresses masked by default) and open a pre-filled GitHub
+  bug report (version, install type, error title; never the traceback). Nothing is sent
+  automatically. New settings `CRASH_RAPPORT`, `CRASH_MAX`, `CRASH_ISSUE_URL`.
+- **About & updates**: current and newest version side by side, the changelog of *every*
+  release between them (not only the latest), both support buttons (Sponsor on GitHub, Buy
+  me a coffee) at the top, and a **live update log**: `deploy/self-update.sh` now writes its
+  full output (backup, docker build, health check, rollback) to `update/update.log`, and the
+  page streams it while an update runs and reloads when the new version is up.
+- **ClusterForge guidance** on About & updates: a clear "never do this under ClusterForge"
+  list (no self-update, no manual `git pull`/`docker compose up` on nodes, no restores during
+  a task, no version edits on a node) with the reason, also shown (collapsed) on installs
+  without ClusterForge together with how to switch to `UPDATE_BEHEER=clusterforge`.
+- Admin navigation (About & updates, Crash reports, Notifications) and an *Admin* link on the
+  dashboard.
+- The *Sponsor on GitHub* link can now be set in the UI, like the coffee and docs links.
+- Tests for the update logic, the crash reporter, and a check that every translation key used
+  in a template exists in every language.
 
 ### Changed
 - The scanner image cross-compiles nuclei on the build platform instead of under QEMU, so the

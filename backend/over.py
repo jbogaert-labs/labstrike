@@ -56,7 +56,11 @@ CACHE_S = 15 * 60
 MAX_NOTES = 8000
 # Een verzoek dat na zoveel seconden nog niet opgepikt is: host-updater draait niet.
 VERZOEK_VERLOPEN_S = 120
-INSTELLINGEN = ("koffie_url", "docs_url")
+INSTELLINGEN = ("koffie_url", "sponsor_url", "docs_url")
+# Hoeveel releases (tussen de huidige en de nieuwste) we met hun changelog tonen.
+MAX_TUSSEN = 15
+# Hoeveel bytes van het live updatelog (UPDATE_DIR/update.log) we teruggeven.
+MAX_LOG_BYTES = 64 * 1024
 
 _cache: dict = {}
 _cache_slot = threading.Lock()
@@ -175,7 +179,8 @@ def veilige_url(url: str, http_ok: bool = False) -> str | None:
 
 
 def _env_standaard(sleutel: str) -> str:
-    return {"koffie_url": config.KOFFIE_URL, "docs_url": config.DOCS_URL}[sleutel]
+    return {"koffie_url": config.KOFFIE_URL, "sponsor_url": config.SPONSOR_URL,
+            "docs_url": config.DOCS_URL}[sleutel]
 
 
 def instelling(sleutel: str) -> str:
@@ -198,6 +203,11 @@ def instelling(sleutel: str) -> str:
 def koffie_url() -> str:
     """De 'Buy me a coffee'-link, of '' (= geen link tonen). Ook als Jinja-global."""
     return instelling("koffie_url")
+
+
+def sponsor_url() -> str:
+    """De 'Sponsor on GitHub'-link, of '' (= geen knop)."""
+    return instelling("sponsor_url")
 
 
 def docs_url() -> str:
@@ -224,6 +234,34 @@ def zet_instelling(sleutel: str, waarde: str, door: str) -> str:
 
 
 # --- Release-check -------------------------------------------------------------
+def _notes(r: dict) -> str:
+    notes = str(r.get("body") or "")
+    return notes[:MAX_NOTES].rstrip() + "\n…" if len(notes) > MAX_NOTES else notes
+
+
+def _tussen_releases(data, prereleases: bool, van: str, tot: str) -> list[dict]:
+    """Alle releases nieuwer dan 'van' en hooguit 'tot', nieuwste eerst, met hun
+    changelog. WAAROM: wie een paar versies achterloopt, moet ALLE wijzigingen zien
+    die de update meebrengt, niet enkel de notes van de laatste release."""
+    lijst = data if isinstance(data, list) else []
+    k_van, k_tot = semver(van), semver(tot)
+    if k_van is None or k_tot is None:
+        return []
+    uit = []
+    for r in lijst:
+        if not isinstance(r, dict) or r.get("draft"):
+            continue
+        key = semver(str(r.get("tag_name") or ""))
+        if key is None or (key[3] == 0 and not prereleases) or (r.get("prerelease") and not prereleases):
+            continue
+        if k_van < key <= k_tot:
+            uit.append((key, {"tag": str(r.get("tag_name")), "notes": _notes(r),
+                              "url": veilige_url(str(r.get("html_url") or "")) or "",
+                              "gepubliceerd": str(r.get("published_at") or "")[:10]}))
+    uit.sort(key=lambda x: x[0], reverse=True)
+    return [r for _, r in uit[:MAX_TUSSEN]]
+
+
 def _kies_release(data, prereleases: bool) -> dict | None:
     """Uit een GitHub-antwoord (lijst of één release) de hoogste semver-release,
     zonder drafts en (tenzij gevraagd) zonder pre-releases."""
@@ -288,16 +326,17 @@ def _haal_release() -> dict:
     rel = _kies_release(data, config.UPDATE_PRERELEASES)
     if not rel:
         return {"ok": True, "laatste": "", "nieuwer": False, "notes": "", "url": "",
-                "gepubliceerd": ""}
+                "gepubliceerd": "", "tussen": []}
     tag = str(rel.get("tag_name"))
-    notes = str(rel.get("body") or "")
-    if len(notes) > MAX_NOTES:
-        notes = notes[:MAX_NOTES].rstrip() + "\n…"
+    nieuwer = semver(tag) > semver(huidige_versie())
     return {
         "ok": True,
         "laatste": tag,
-        "nieuwer": semver(tag) > semver(huidige_versie()),
-        "notes": notes,
+        "nieuwer": nieuwer,
+        "notes": _notes(rel),
+        # Changelog van elke release die de update meebrengt (leeg als up-to-date).
+        "tussen": _tussen_releases(data, config.UPDATE_PRERELEASES, huidige_versie(), tag)
+                  if nieuwer else [],
         # Enkel een https-link naar de release tonen; iets anders laten we weg.
         "url": veilige_url(str(rel.get("html_url") or "")) or "",
         "gepubliceerd": str(rel.get("published_at") or "")[:10],
@@ -336,6 +375,44 @@ def update_status() -> dict:
     except (OSError, ValueError, AttributeError):
         pass
     return uit
+
+
+# Tekens die we uit het updatelog doorlaten: afdrukbaar ASCII + tab. Het bestand komt
+# van de host (deploy/self-update.sh); stuurtekens (ANSI-kleuren van docker build)
+# en al de rest vallen weg, zodat er nooit iets vreemds op de pagina komt.
+_LOG_TEKENS = re.compile(r"[^\t\x20-\x7e]")
+_ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+
+def update_log(vanaf: int = 0) -> dict:
+    """Live uitvoer van de host-updater (UPDATE_DIR/update.log, door self-update.sh
+    bij elke update opnieuw begonnen). {regels, positie, ingekort}: 'positie' is de
+    bytegrootte die de pagina bij de volgende vraag als 'vanaf' meegeeft, zodat enkel
+    nieuwe regels over de lijn gaan. Kromp het bestand (nieuwe update), dan opnieuw
+    vanaf het begin. Hooguit MAX_LOG_BYTES per antwoord. Onleesbaar = leeg."""
+    pad = _update_dir() / "update.log"
+    try:
+        grootte = pad.stat().st_size
+        vanaf = max(0, int(vanaf))
+        if vanaf > grootte:
+            vanaf = 0
+        start = max(vanaf, grootte - MAX_LOG_BYTES)
+        with pad.open("rb") as f:
+            f.seek(start)
+            ruw = f.read(grootte - start)
+    except (OSError, ValueError):
+        return {"regels": [], "positie": 0, "ingekort": False}
+    # Enkel volledige regels: een halve laatste regel komt bij de volgende vraag mee.
+    eind = ruw.rfind(b"\n") + 1
+    ruw, grootte = ruw[:eind], start + eind
+    tekst = ruw.decode("utf-8", "replace")
+    if start > vanaf:
+        # Midden in een regel begonnen: die halve regel weglaten.
+        tekst = tekst.split("\n", 1)[1] if "\n" in tekst else ""
+    regels = [_LOG_TEKENS.sub("", _ANSI.sub("", r))[:500] for r in tekst.split("\n")]
+    if regels and regels[-1] == "":
+        regels.pop()
+    return {"regels": regels, "positie": grootte, "ingekort": start > vanaf}
 
 
 def bezig(status: dict | None = None) -> bool:

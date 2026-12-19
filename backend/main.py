@@ -63,6 +63,8 @@ from .webpentest_web import router as webpentest_router  # web-pentestmodule eig
 from .dbpentest_web import router as dbpentest_router  # database-pentestmodule eigen clusters
 from .infra_web import router as infra_router  # infra-pentestmodules (segmentatie, Docker, SSH, ...)
 from .over_web import router as over_router
+from .crashrapport_web import router as crashrapport_router
+from . import crashrapport
 from . import i18n
 from . import rapport
 from . import actielog
@@ -136,6 +138,10 @@ app.include_router(infra_router)
 # Plugin "Over & updates" (Beheer): versie, release-check, zelfupdate, koffie- en
 # docs-link, plus de taalkiezer (POST /taal). Zie backend/over_web.py.
 app.include_router(over_router)
+# Crashreporter (Beheer > Crashrapporten, Jonas 19-12): onverwachte fouten lokaal
+# bewaren, exporteren en als bug melden. Zie backend/crashrapport.py. Een request die
+# crasht, komt binnen via de logregel van webbeveiliging.py (die maakt de nette 500).
+app.include_router(crashrapport_router)
 
 TEMPLATES = Jinja2Templates(directory=str(Path(__file__).resolve().parent.parent / "web" / "templates"))
 # Backlog B6: al het JavaScript staat in web/static/app.js (geen inline scripts), zodat
@@ -248,6 +254,8 @@ def _dubbele_config_sleutels(pad: str = "/app/config/config.env") -> dict:
 def _startup():
     # Centrale logging eerst, zodat alles vanaf nu leesbaar in de containerlog komt.
     _log_setup()
+    # Crashreporter meteen na de logging: ook een fout tijdens het opstarten telt.
+    crashrapport.installeer()
     _log.info("orchestrator start op")
     # Luid melden of de login aan/uit/onvolledig is (zie auth.py).
     auth.log_status_bij_opstart()

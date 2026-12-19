@@ -1,0 +1,107 @@
+<!doctype html>
+<!--
+  web/templates/crashrapport.html  -  Beheer > Crashrapporten (zie backend/crashrapport.py)
+  WAT:   crashreporter aan/uit + aantal logregels in de export, testcrash, de lijst
+         met bewaarde crashes (per vingerafdruk, met teller en traceback), export als
+         tekstbestand en "Bug melden op GitHub" (per crash of algemeen).
+  WAAROM: Jonas 19-12. Alle tekst via _t(); geen JavaScript nodig.
+  VEILIG: tracebacks als platte tekst (<pre>, Jinja escapet); enkel beheerders zien de
+         crashes en de export. Er gaat niets automatisch naar GitHub: de link opent een
+         leeg-ingevuld formulier dat de beheerder zelf naleest en verstuurt.
+-->
+<html lang="{{ ui_taal() }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ _t('crash.titel') }} · orchestrator</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
+    main { max-width: 960px; margin: 0 auto; padding: 16px; }
+    a { color: #9ecbff; }
+    .muted { color: #9aa4b2; font-size: 13px; }
+    .ok { color: #3fb950; } .bad { color: #ff7b72; } .warn { color: #e3b341; }
+    code { background: #161a22; padding: 1px 4px; border-radius: 4px; }
+    pre { background: #161a22; border: 1px solid #2a2f3a; border-radius: 6px; padding: 10px;
+          white-space: pre-wrap; word-break: break-word; max-height: 360px; overflow: auto; font-size: 12px; }
+    button, a.knop { background: #161a22; color: #e6e6e6; border: 1px solid #2a2f3a; border-radius: 6px;
+             padding: 6px 12px; font-size: 14px; text-decoration: none; display: inline-block; cursor: pointer; }
+    button.primair, a.knop.primair { background: #1f6feb; border-color: #1f6feb; }
+    button.gevaar { border-color: #a33; }
+    input[type=number] { width: 90px; background: #161a22; color: #e6e6e6; border: 1px solid #2a2f3a; border-radius: 6px; padding: 5px; }
+    .kader { border: 1px solid #2a2f3a; border-radius: 8px; padding: 12px; margin: 10px 0 16px; }
+    .rij { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 6px; border-bottom: 1px solid #2a2f3a; vertical-align: top; }
+    form { margin: 0; }
+  </style>
+</head>
+<body>
+<main>
+  {% include "_gebruiker.html" %}
+  {% set beheer_actief = 'crash' %}{% include "_beheer_nav.html" %}
+  <h1>{{ _t('crash.titel') }}</h1>
+  <p class="muted">{{ _t('crash.intro') }}</p>
+
+  {% if melding %}<p id="melding" class="{{ 'ok' if melding_ok else 'bad' }}">{{ '✓' if melding_ok else '✗' }} {{ _t(melding) }}</p>{% endif %}
+
+  {% if not beheer %}
+    <p class="warn">{{ _t('crash.geen_rechten') }}</p>
+  {% else %}
+  <h2>{{ _t('crash.instellen') }}</h2>
+  <form method="post" action="/beheer/crashrapport/instellingen" class="kader" id="crash-instellingen">
+    <p>{{ _t('crash.status') }}: {% if aan %}<b class="ok">{{ _t('crash.aan') }}</b>{% else %}<b class="bad">{{ _t('crash.uit') }}</b>{% endif %}</p>
+    <div class="rij">
+      <label><input type="radio" name="aan" value="1"{% if aan %} checked{% endif %}> {{ _t('crash.zet_aan') }}</label>
+      <label><input type="radio" name="aan" value="0"{% if not aan %} checked{% endif %}> {{ _t('crash.zet_uit') }}</label>
+    </div>
+    <p><label for="logregels">{{ _t('crash.logregels') }}</label>
+      <input type="number" id="logregels" name="logregels" min="0" max="{{ logregels_max }}" value="{{ logregels }}"></p>
+    <p class="muted">{{ _t('crash.privacy') }}</p>
+    <div class="rij">
+      <button type="submit" class="primair">{{ _t('crash.opslaan') }}</button>
+      <button type="submit" formaction="/beheer/crashrapport/test">{{ _t('crash.test') }}</button>
+    </div>
+  </form>
+
+  <h2>{{ _t('crash.exporteren_melden') }}</h2>
+  <div class="kader" id="crash-export">
+    <div class="rij">
+      <a class="knop primair" href="/beheer/crashrapport/export" download>{{ _t('crash.export') }}</a>
+      <a class="knop" href="/beheer/crashrapport/export?maskeren=0" download>{{ _t('crash.export_ruw') }}</a>
+      {% if issue_url %}<a class="knop" id="bug-melden" href="{{ issue_url }}" target="_blank" rel="noopener noreferrer">🐞 {{ _t('crash.bug_melden') }}</a>{% endif %}
+    </div>
+    <ol class="muted">
+      <li>{{ _t('crash.stap1') }}</li>
+      <li>{{ _t('crash.stap2') }}</li>
+      <li>{{ _t('crash.stap3') }}</li>
+    </ol>
+  </div>
+
+  <h2>{{ _t('crash.lijst', n=crashes|length) }}</h2>
+  {% if not crashes %}
+    <p class="muted">{{ _t('crash.geen') }}</p>
+  {% else %}
+  <table id="crashes">
+    <tr><th>{{ _t('crash.kol_fout') }}</th><th>{{ _t('crash.kol_aantal') }}</th><th>{{ _t('crash.kol_laatst') }}</th><th></th></tr>
+    {% for c in crashes %}
+    <tr>
+      <td><code>{{ c.soort }}</code> <span class="muted">[{{ c.id }}] · {{ c.bron }}{% if c.versie %} · v{{ c.versie }}{% endif %}</span><br>
+        <span class="muted">{{ c.plaats }}</span><br>{{ c.bericht }}
+        {% if c.context %}<br><span class="muted">{{ c.context }}</span>{% endif %}
+        <details><summary class="muted">{{ _t('crash.traceback') }}</summary><pre>{{ c.traceback }}</pre></details></td>
+      <td>{{ c.aantal }}</td>
+      <td>{{ c.laatst|replace('T', ' ')|replace('+00:00', ' UTC') }}<br><span class="muted">{{ _t('crash.eerst') }} {{ c.eerst|replace('T', ' ')|replace('+00:00', ' UTC') }}</span></td>
+      <td>{% if issue_urls.get(c.id) %}<a href="{{ issue_urls[c.id] }}" target="_blank" rel="noopener noreferrer">🐞 {{ _t('crash.meld_deze') }}</a>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <form method="post" action="/beheer/crashrapport/wissen" data-bevestig="{{ _t('crash.wissen_bevestig') }}" style="margin-top:10px">
+    <button type="submit" class="gevaar">{{ _t('crash.wissen') }}</button>
+  </form>
+  {% endif %}
+  {% endif %}
+</main>
+<script src="/static/app.js" defer></script>
+</body>
+</html>
