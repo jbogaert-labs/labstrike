@@ -34,12 +34,12 @@ tshark -n -X lua_script:pentest.lua -r vangst.pcapng -Y pentest \
   -T fields -E occurrence=a -E aggregator='|' \
   -e frame.number -e pentest.check -e pentest.ernst -e pentest.host -e pentest.poort -e pentest.detail
 
-# De lijst met regels (id, ernst, titel)
-tshark -X lua_script:pentest.lua -X lua_script1:--regels -r vangst.pcapng -c 1 -q
+# De lijst met regels (id, ernst, titel) + slotregel "pentest.lua <versie>: <n> regels"
+tshark -X lua_script:pentest.lua -X lua_script1:--regels -G protocols | sed -n "/^telnet-klaretekst/,\$p"
 ```
 
 Met de stack (`docker compose up -d`) zit tshark met de plugin in de container
-`pentest-wireshark`:
+`pentest-wireshark` (ook als release-image `ghcr.io/jbogaert-labs/pentest-wireshark:<versie>`):
 
 ```bash
 docker cp vangst.pcapng pentest-wireshark:/tmp/v.pcapng
@@ -88,6 +88,19 @@ tshark laadt geen Lua-plugins als het als root draait; de container draait als n
 | `ssh-v1` | hoog | SSH protocol 1 |
 | `tftp` | laag | TFTP |
 | `syslog-klaretekst` | info | syslog over UDP |
+| `ftp-anoniem` | laag | FTP `USER anonymous` |
+| `dns-extern` | laag | DNS-vraag rechtstreeks naar een publiek adres (omzeilt je eigen resolver) |
+| `tls-cert-zwak` | middel | certificaat in de TLS 1.2-handshake met SHA-1/MD5 of RSA ≤ 1024 bit |
+| `snmp-schrijven` | hoog | SNMP SET met v1/v2c |
+| `ntp-beheer` | middel | NTP-antwoord in mode 6/7 (monlist, amplificatie) |
+| `ssdp` | laag | UPnP/SSDP |
+| `ntlm-anoniem` | middel | NTLM-login zonder gebruiker en zonder antwoord |
+| `sip-klaretekst` | middel | SIP zonder TLS (ook een digest-login) |
+| `mqtt-login-klaretekst` | hoog | MQTT CONNECT met wachtwoord zonder TLS |
+| `mqtt-klaretekst` | middel | MQTT zonder TLS |
+| `redis-klaretekst` | middel (hoog bij `AUTH`) | Redis-commando's zonder TLS |
+| `docker-api-klaretekst` | hoog | Docker Engine-API via http (2375) |
+| `nfs-auth-sys` | laag | NFS met AUTH_SYS |
 
 Een nieuwe regel: voeg hem toe in `REGELS` van `pentest.lua` én in `CATALOGUS` van
 `backend/infra_verkeer.py` (met fixadvies en vertaling in `web/locales/*.json`), en een

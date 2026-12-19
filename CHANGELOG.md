@@ -26,17 +26,22 @@ a published release image. No database migration.
   scanner image (every tool starts as non-root, read-only, without capabilities).
 - **Infra module "Traffic (Wireshark)"** (`backend/infra_verkeer.py`): listens passively for
   a bounded time to the traffic of your own hosts (allowlist `VERKEER_ALLOWLIST`, empty by
-  default) and reports 35 checks: cleartext passwords and sign-ins (Telnet, FTP, HTTP Basic,
-  login forms over http, POP3/IMAP/SMTP, LDAP, PostgreSQL, SNMP community, HSRP/VRRP/OSPF/RIP),
+  default) and reports 48 checks: cleartext passwords and sign-ins (Telnet, FTP, HTTP Basic,
+  login forms over http, POP3/IMAP/SMTP, LDAP, PostgreSQL, SNMP community and SET, MQTT,
+  Redis AUTH, SIP, HSRP/VRRP/OSPF/RIP), the Docker API on 2375 without TLS, NFS AUTH_SYS,
   weak encryption (old TLS, weak ciphers, SSH-1, SMBv1, SMB without signing, NTLMv1,
-  Kerberos RC4, RDP without NLA) and LAN risks (LLMNR, NBNS, WPAD, mDNS, AXFR, rogue DHCP
-  server or IPv6 router, duplicate IPs in ARP, CDP/LLDP). Nothing is sent; the capture lives
+  Kerberos RC4, RDP without NLA, weak certificates in the handshake, anonymous NTLM/FTP) and
+  LAN risks (LLMNR, NBNS, WPAD, mDNS, UPnP/SSDP, NTP mode 6/7, AXFR, DNS straight to the
+  internet, rogue DHCP server or IPv6 router, duplicate IPs in ARP, CDP/LLDP). Nothing is sent; the capture lives
   only on the container's tmpfs and is always deleted after the analysis. Also available as
   an autonomous light scan (`--module verkeer`).
 - **Wireshark plugin** `wireshark/pentest.lua`: the same rules as a Lua postdissector for
   Wireshark and tshark (`pentest.ernst == "hoog"`, Expert Information > Security).
-- **Container `pentest-wireshark`** (`Dockerfile.wireshark`): dumpcap + tshark + the plugin,
-  non-root, only dumpcap gets `NET_RAW`/`NET_ADMIN` via file capabilities, read-only.
+- **Release image `pentest-wireshark`** (`Dockerfile.wireshark`, linux/amd64 + linux/arm64,
+  SBOM + provenance): dumpcap + tshark + the plugin, non-root, only dumpcap gets
+  `NET_RAW`/`NET_ADMIN` via file capabilities, read-only. CI builds it and runs a smoke test
+  (the plugin loads with all rules, tshark runs as non-root without capabilities); the
+  one-click self-update rebuilds it when `Dockerfile.wireshark` or the plugin changes.
 
 ### Changed
 - The scanner image cross-compiles nuclei on the build platform instead of under QEMU, so the

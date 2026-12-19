@@ -30,7 +30,7 @@ PLUGIN = ROOT / "wireshark" / "pentest.lua"
 PCAP = ROOT / "tests" / "data" / "verkeer.pcap"
 # Regels zonder voorbeeldpakket in de testvangst (scapy maakt ze niet makkelijk na).
 ZONDER_VOORBEELD = {"rsh-rlogin", "ntlmv1", "kerberos-rc4", "cdp-lldp", "db-zonder-tls",
-                    "rdp-standaard-beveiliging"}
+                    "rdp-standaard-beveiliging", "ntlm-anoniem"}
 
 
 @pytest.fixture(autouse=True)
@@ -326,6 +326,7 @@ def test_plugin_echt_op_testvangst(tmp_path):
     # Nooit de demo-wachtwoorden of de base64 van de Basic-login in de uitvoer.
     assert "ZGVtbzpkZW1v" not in uit.stdout and "password=demo" not in uit.stdout
     assert "demo" not in uit.stdout.lower()     # geen wachtwoord, community of gebruikersnaam
+    assert "geheim" not in uit.stdout           # SNMP SET-community
     r = _run()
     v.verwerk(r, treffers)
     assert {b["check"] for b in r.bevindingen} == gezien

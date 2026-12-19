@@ -84,6 +84,57 @@ def pgsql_password() -> bytes:
     return b"p" + struct.pack(">I", 4 + len(pw)) + pw
 
 
+def tls_certificate_rsa1024() -> bytes:
+    """TLS 1.2-record met een Certificate-handshake: zelfondertekend RSA-1024 (demo)."""
+    import datetime
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.x509.oid import NameOID
+    sleutel = rsa.generate_private_key(public_exponent=65537, key_size=1024)
+    naam = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "demo.example")])
+    nu = datetime.datetime(2026, 1, 1)
+    cert = (x509.CertificateBuilder().subject_name(naam).issuer_name(naam).public_key(sleutel.public_key())
+            .serial_number(1).not_valid_before(nu).not_valid_after(nu + datetime.timedelta(days=365))
+            .sign(sleutel, hashes.SHA256()))
+    der = cert.public_bytes(serialization.Encoding.DER)
+    lijst = struct.pack(">I", len(der))[1:] + der
+    body = struct.pack(">I", len(lijst))[1:] + lijst
+    hs = b"\x0b" + struct.pack(">I", len(body))[1:] + body
+    return b"\x16\x03\x03" + struct.pack(">H", len(hs)) + hs
+
+
+def snmp_set(community: bytes) -> bytes:
+    """SNMPv2c SetRequest sysContact.0 = 'x' (BER)."""
+    oid = b"\x06\x08\x2b\x06\x01\x02\x01\x01\x04\x00"
+    vb = b"\x30" + bytes([len(oid) + 3]) + oid + b"\x04\x01x"
+    vbl = b"\x30" + bytes([len(vb)]) + vb
+    pdu = b"\x02\x01\x02\x02\x01\x00\x02\x01\x00" + vbl
+    pdu = b"\xa3" + bytes([len(pdu)]) + pdu
+    body = b"\x02\x01\x01" + b"\x04" + bytes([len(community)]) + community + pdu
+    return b"\x30" + bytes([len(body)]) + body
+
+
+def mqtt_connect() -> bytes:
+    """MQTT 3.1.1 CONNECT met gebruiker en wachtwoord ('demo')."""
+    def s(x: bytes) -> bytes:
+        return struct.pack(">H", len(x)) + x
+    var = s(b"MQTT") + b"\x04" + b"\xc2" + struct.pack(">H", 60)
+    payload = s(b"demo-client") + s(b"demo") + s(b"demo")
+    rest = var + payload
+    return b"\x10" + bytes([len(rest)]) + rest
+
+
+def rpc_nfs_null() -> bytes:
+    """ONC RPC-call NFSv3 NULL met AUTH_UNIX (TCP, met record marker)."""
+    machine = b"demo"
+    cred = struct.pack(">I", 0) + struct.pack(">I", len(machine)) + machine + struct.pack(">III", 0, 0, 0)
+    msg = struct.pack(">IIIIII", 0x1234, 0, 2, 100003, 3, 0) + struct.pack(">II", 1, len(cred)) + cred \
+        + struct.pack(">II", 0, 0)
+    return struct.pack(">I", 0x80000000 | len(msg)) + msg
+
+
 def dhcp_offer(server, mac):
     return (Ether(src=mac, dst="ff:ff:ff:ff:ff:ff") / IP(src=server, dst="255.255.255.255")
             / UDP(sport=67, dport=68) / BOOTP(op=2, yiaddr="10.20.30.77", siaddr=server, chaddr=b"\x02" * 6)
@@ -138,6 +189,28 @@ def bouw() -> list:
              / Raw(b"\x00\x01config.txt\x00octet\x00"))                                        # tftp rrq
     p.append(Ether(src=MAC_S, dst=MAC_C) / IP(src=SERVER, dst=CLIENT) / UDP(sport=40080, dport=514)
              / Raw(b"<13>Dec 18 12:00:00 demo test: hallo"))
+    # 19-12: extra regels
+    p.append(naar(21, b"USER anonymous\r\n", sport=40100))
+    p.append(Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst="203.0.113.53") / UDP(sport=40101, dport=53)
+             / DNS(qd=DNSQR(qname="example.org")))                                           # dns extern
+    p.append(van(443, tls_certificate_rsa1024(), dport=40102))
+    p.append(Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst=SERVER) / UDP(sport=40103, dport=161)
+             / Raw(snmp_set(b"geheim")))
+    p.append(Ether(src=MAC_S, dst=MAC_C) / IP(src=SERVER, dst=CLIENT) / UDP(sport=123, dport=40104)
+             / Raw(b"\x97\x00\x03\x2a" + b"\x00" * 4))                                     # ntp mode 7
+    p.append(Ether(src=MAC_C, dst="01:00:5e:7f:ff:fa") / IP(src=CLIENT, dst="239.255.255.250")
+             / UDP(sport=40105, dport=1900) / Raw(b"M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\n"
+                                                  b"MAN: \"ssdp:discover\"\r\nMX: 1\r\nST: ssdp:all\r\n\r\n"))
+    p.append(Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst=SERVER) / UDP(sport=5060, dport=5060)
+             / Raw(b"REGISTER sip:demo.example SIP/2.0\r\nVia: SIP/2.0/UDP 10.20.30.50:5060;branch=z9hG4bK1\r\n"
+                   b"From: <sip:demo@demo.example>;tag=1\r\nTo: <sip:demo@demo.example>\r\nCall-ID: 1@demo\r\n"
+                   b"CSeq: 2 REGISTER\r\nAuthorization: Digest username=\"demo\", realm=\"demo.example\", "
+                   b"nonce=\"abc\", uri=\"sip:demo.example\", response=\"0123456789abcdef0123456789abcdef\"\r\n"
+                   b"Content-Length: 0\r\n\r\n"))
+    p.append(naar(1883, mqtt_connect(), sport=40106))
+    p.append(naar(6379, b"*2\r\n$4\r\nAUTH\r\n$4\r\ndemo\r\n", sport=40107))
+    p.append(naar(2375, b"GET /v1.43/containers/json HTTP/1.1\r\nHost: 10.20.30.10:2375\r\n\r\n", sport=40108))
+    p.append(naar(2049, rpc_nfs_null(), sport=800))
     return p
 
 

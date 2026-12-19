@@ -6,6 +6,10 @@
 #        (2) scanner-image (v0.10.0): bouwen voor amd64 en een rooktest (elke tool start,
 #            als niet-root, read-only, zonder capabilities). Enkel als Dockerfile.scanner
 #            of deze workflow wijzigt; release.yml doet dezelfde rooktest vóór de push.
+#        (3) wireshark-image (19-12): bouwen voor amd64, de plugin laadt met al haar regels,
+#            de testvangst geeft bevindingen, en dumpcap kan als niet-root vangen met enkel
+#            NET_RAW/NET_ADMIN (file capabilities). Enkel als Dockerfile.wireshark, de
+#            plugin, de testvangst of een workflow wijzigt.
 # WAAROM: CONTRIBUTING.md noemde deze controles al; nu draaien ze ook echt bij een PR,
 #        zodat een kapotte image of doc niet pas bij een release opvalt.
 # VEILIG: enkel 'contents: read', geen secrets, niets gepusht of gepubliceerd.
@@ -95,3 +99,57 @@ jobs:
             dig -v
             whatweb --version
             test "$(id -u)" = 10001'
+
+  wireshark-image:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read   # paths-filter leest de gewijzigde bestanden van de PR
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dorny/paths-filter@v3
+        id: wijz
+        with:
+          filters: |
+            wireshark:
+              - Dockerfile.wireshark
+              - wireshark/**
+              - tests/data/verkeer.pcap
+              - .github/workflows/ci.yml
+              - .github/workflows/release.yml
+      - if: steps.wijz.outputs.wireshark == 'true'
+        uses: docker/setup-buildx-action@v3
+      - if: steps.wijz.outputs.wireshark == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.wireshark
+          platforms: linux/amd64
+          load: true
+          tags: rooktest/pentest-wireshark:ci
+          cache-from: type=gha,scope=pentest-wireshark
+      - name: Rooktest (plugin, niet-root, geen capabilities)
+        if: steps.wijz.outputs.wireshark == 'true'
+        run: |
+          docker run --rm --read-only --tmpfs /tmp --cap-drop ALL rooktest/pentest-wireshark:ci sh -c '
+            set -e
+            test "$(id -u)" = 10001
+            test ! -u /usr/bin/dumpcap
+            tshark -X lua_script:/opt/pentest/pentest.lua -X lua_script1:--regels -G protocols \
+              | grep -Eq "^pentest.lua [0-9.]+: [0-9]+ regels$"'
+      - name: Plugin op de testvangst (in de image)
+        if: steps.wijz.outputs.wireshark == 'true'
+        run: |
+          n=$(docker run --rm --read-only --tmpfs /tmp --cap-drop ALL -v "$PWD/tests/data:/data:ro" \
+                rooktest/pentest-wireshark:ci tshark -n -X lua_script:/opt/pentest/pentest.lua \
+                -r /data/verkeer.pcap -Y pentest -T fields -e pentest.check | wc -l)
+          echo "pakketten met een bevinding: $n"
+          test "$n" -ge 30
+      - name: Vangen als niet-root met enkel NET_RAW/NET_ADMIN
+        if: steps.wijz.outputs.wireshark == 'true'
+        run: |
+          docker run --rm --read-only --tmpfs /tmp --cap-drop ALL --cap-add NET_RAW --cap-add NET_ADMIN \
+            rooktest/pentest-wireshark:ci sh -c '
+              set -e
+              dumpcap -q -i lo -a duration:2 -w /tmp/x.pcapng
+              test -s /tmp/x.pcapng'

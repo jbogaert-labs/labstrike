@@ -9,7 +9,10 @@
 #          - zwakke versleuteling (oude TLS/SSL, zwakke ciphers, NTLMv1, Kerberos-RC4,
 #            SSH-1, SMBv1, SMB zonder signing, RDP zonder TLS/NLA);
 #          - aanvalsoppervlak op het LAN (LLMNR, NBNS, WPAD, mDNS, meerdere DHCP-servers
-#            of IPv6-routers, dubbele IP's in ARP, CDP/LLDP, AXFR, TFTP, syslog).
+#            of IPv6-routers, dubbele IP's in ARP, CDP/LLDP, AXFR, TFTP, syslog);
+#          - 19-12: MQTT, Redis, SIP, Docker-API zonder TLS, SNMP SET, NTP mode 6/7,
+#            UPnP/SSDP, NFS AUTH_SYS, anonieme FTP/NTLM, zwakke certificaten in de
+#            handshake en DNS rechtstreeks naar buiten.
 #        licht: VERKEER_DUUR_SEC vangen (standaard 60 s), enkel verkeer van/naar de doelen.
 #        zwaar: VERKEER_DUUR_ZWAAR_SEC (standaard 10 min) en ook ARP/DHCP/ICMPv6 van het
 #               hele segment (om een vreemde DHCP-server of router te zien).
@@ -119,6 +122,33 @@ CATALOGUS = {
         a="Beperk TFTP tot het provisioning-VLAN en zet het uit als het niet nodig is."),
     "syslog-klaretekst": dict(t="Syslog over UDP in klare tekst", e="info", c="klaretekst",
         a="Stuur logs via TLS (RFC 5425) of over een apart beheer-VLAN."),
+    # 19-12: extra regels (Jonas: "nog extra pentest scans")
+    "ftp-anoniem": dict(t="Anonieme FTP-login", e="laag", c="klaretekst",
+        a="Zet anonieme FTP uit, tenzij de server bewust publieke bestanden aanbiedt (dan enkel lezen)."),
+    "dns-extern": dict(t="DNS rechtstreeks naar een publieke resolver", e="laag", c="naamresolutie",
+        a="Laat hosts enkel je eigen resolver gebruiken en blokkeer uitgaand verkeer op poort 53 naar buiten."),
+    "tls-cert-zwak": dict(t="Zwak TLS-certificaat in de handshake", e="middel", c="tls",
+        a="Vervang het certificaat door één met RSA 2048+ of ECDSA en een SHA-256-handtekening."),
+    "snmp-schrijven": dict(t="SNMP SET in klare tekst", e="hoog", c="klaretekst",
+        a="Zet schrijftoegang (rw-community) uit of gebruik SNMPv3 met authPriv voor beheer."),
+    "ntp-beheer": dict(t="NTP beantwoordt beheerqueries (mode 6/7)", e="middel", c="netwerk",
+        a="Zet 'restrict default noquery' (ntpd) of gebruik chrony; mode 6/7 is bruikbaar voor amplificatie."),
+    "ssdp": dict(t="UPnP/SSDP actief", e="laag", c="netwerk",
+        a="Zet UPnP uit op servers en op de router (automatisch poorten openzetten)."),
+    "ntlm-anoniem": dict(t="Anonieme NTLM-sessie", e="middel", c="versleuteling",
+        a="Weiger anonieme sessies (RestrictAnonymous / 'restrict anonymous = 2' in Samba)."),
+    "sip-klaretekst": dict(t="SIP zonder TLS", e="middel", c="klaretekst",
+        a="Gebruik SIP over TLS (5061) en SRTP; beperk SIP tot het VoIP-VLAN."),
+    "mqtt-login-klaretekst": dict(t="MQTT-wachtwoord in klare tekst", e="hoog", c="klaretekst",
+        a="Gebruik MQTT over TLS (8883), sluit poort 1883 en wijzig het wachtwoord dat over de lijn ging."),
+    "mqtt-klaretekst": dict(t="MQTT zonder TLS", e="middel", c="klaretekst",
+        a="Gebruik MQTT over TLS (8883) en ACL's per client."),
+    "redis-klaretekst": dict(t="Redis zonder TLS", e="middel", c="klaretekst",
+        a="Bind Redis op localhost of een beheernet, zet TLS aan (tls-port) en gebruik ACL-gebruikers."),
+    "docker-api-klaretekst": dict(t="Docker-API via http (zonder TLS)", e="hoog", c="beheer",
+        a="Sluit poort 2375; gebruik de Unix-socket, SSH (docker -H ssh://) of TLS met clientcertificaten (2376)."),
+    "nfs-auth-sys": dict(t="NFS met AUTH_SYS (geen Kerberos)", e="laag", c="beheer",
+        a="Exporteer enkel naar vaste IP's met root_squash, of gebruik sec=krb5p."),
 }
 
 

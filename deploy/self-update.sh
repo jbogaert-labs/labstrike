@@ -147,6 +147,13 @@ bouw() {   # bouw <versie-label> <gewijzigde bestanden>
         $COMPOSE up -d --build --force-recreate scanner >/dev/null \
             || log "WAARSCHUWING: scannercontainer niet herbouwd; het diepe profiel mist mogelijk tools."
     fi
+    # 19-12: idem voor de wiresharkcontainer (infra-module Verkeer): nieuwe plugin-regels
+    # zitten in de image. Niet-fataal: zonder container meldt de module 'mislukt'.
+    if grep -qxE 'Dockerfile.wireshark|wireshark/pentest.lua|docker-compose.yml' <<<"$gewijzigd" \
+       && grep -qx wireshark < <($COMPOSE config --services 2>/dev/null); then
+        $COMPOSE up -d --build --force-recreate wireshark >/dev/null \
+            || log "WAARSCHUWING: wiresharkcontainer niet herbouwd; de module Verkeer gebruikt de oude plugin."
+    fi
     $COMPOSE up -d --build --force-recreate orchestrator >/dev/null || return 1
 }
 
