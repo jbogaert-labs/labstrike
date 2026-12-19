@@ -66,6 +66,12 @@ class Gestopt(Exception):
     """STOP-knop, kill-switch of verbindingenlimiet."""
 
 
+class Mislukt(Exception):
+    """Een module kon haar werk niet doen (bv. een hulpcontainer ontbreekt). De run
+    wordt 'mislukt' met deze reden, i.p.v. 'klaar' zonder bevindingen (dat zou een
+    lichte scan ten onrechte groen maken). Verkeer-module 18-12."""
+
+
 # =============================================================================
 # 1) Module-definitie
 # =============================================================================
@@ -108,7 +114,7 @@ def registreer(m: Module) -> Module:
 # importeerde. Nu registreert de kern de modules zelf, lui (de modules importeren de kern,
 # dus niet bovenaan dit bestand: dat zou een kringimport geven).
 INFRA_MODULES = ("infra_segmentatie", "infra_docker", "infra_ssh", "infra_proxmox",
-                 "infra_authentik", "infra_npm")
+                 "infra_authentik", "infra_npm", "infra_verkeer")
 
 
 def registreer_alle() -> dict[str, Module]:
@@ -635,6 +641,8 @@ def _draai(run_id, m: Module, doel_id, schoon, profiel, net) -> None:
             status, fout = "gestopt", str(e)
         except ScopeFout as e:
             status, fout = "mislukt", f"buiten scope: {e}"
+        except Mislukt as e:
+            status, fout = "mislukt", str(e)[:300]
         _bewaar(run_id, status, resultaat(r), fout)
     except Exception as e:
         _log.exception("infra-run #%s crashte", run_id)

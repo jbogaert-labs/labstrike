@@ -537,6 +537,29 @@ class Config:
     NPM_ALLOWLIST = [
         s.strip() for s in os.environ.get("NPM_ALLOWLIST", "").split(",") if s.strip()
     ]
+    # --- Verkeer (Wireshark): passieve verkeersanalyse (backend/infra_verkeer.py, 18-12) ---
+    # WAAROM: Jonas (18-12) wil een Wireshark-plugin met eigen container en pentest-scans
+    # rond verkeer. De module VANGT enkel (dumpcap, niets versturen) in de container
+    # pentest-wireshark en ontleedt met wireshark/pentest.lua. Eigen allowlist, standaard
+    # leeg = niets; de vangst blijft op de tmpfs van de container en wordt altijd gewist.
+    # Verkeer (Wireshark): hosts waarvan het verkeer gevangen mag worden (komma-gescheiden IP/CIDR, enkel privé). Leeg = niets.
+    VERKEER_ALLOWLIST = [
+        s.strip() for s in os.environ.get("VERKEER_ALLOWLIST", "").split(",") if s.strip()
+    ]
+    # Naam van de container met dumpcap/tshark en de Wireshark-plugin.
+    VERKEER_CONTAINER = os.environ.get("VERKEER_CONTAINER", "pentest-wireshark")
+    # Standaard netwerkinterface om op te luisteren ('any' = alle; bv. de mirror-/SPAN-poort). Per doel te overschrijven.
+    VERKEER_INTERFACE = os.environ.get("VERKEER_INTERFACE", "any")
+    # Hoe lang het lichte profiel luistert, in seconden (10-900).
+    VERKEER_DUUR_SEC = min(900, max(10, _int("VERKEER_DUUR_SEC", "60")))
+    # Hoe lang het zware profiel luistert, in seconden (10-3600).
+    VERKEER_DUUR_ZWAAR_SEC = min(3600, max(10, _int("VERKEER_DUUR_ZWAAR_SEC", "600")))
+    # Maximaal aantal pakketten per vangst (daarna stopt dumpcap).
+    VERKEER_MAX_PAKKETTEN = min(5_000_000, max(1000, _int("VERKEER_MAX_PAKKETTEN", "200000")))
+    # Maximale grootte van een vangst in MB (de tmpfs in docker-compose.yml is 256 MB).
+    VERKEER_MAX_MB = min(200, max(1, _int("VERKEER_MAX_MB", "100")))
+    # Bytes per pakket die bewaard worden (snaplen): genoeg voor logins en handshakes, niet voor hele bestanden.
+    VERKEER_SNAPLEN = min(65535, max(256, _int("VERKEER_SNAPLEN", "2048")))
     # --- Autonome lichte scans (backend/lichtescans.py, 13-12) ---
     # WAAROM: Jonas (13-12) wil dat de box de lichte, read-only profielen van de web-
     # en infra-modules zelf draait, zonder dashboardlogin, Kali-pc of RC-sessie. Enkel
@@ -557,10 +580,10 @@ class Config:
     LICHTE_SCANS_EXTRA_WEB = [
         s.strip() for s in os.environ.get("LICHTE_SCANS_EXTRA_WEB", "").split(",") if s.strip()
     ]
-    # Welke modules autonoom mogen (komma-gescheiden): web, segmentatie, docker, ssh, proxmox, authentik, npm.
+    # Welke modules autonoom mogen (komma-gescheiden): web, segmentatie, docker, ssh, proxmox, authentik, npm, verkeer.
     LICHTE_SCANS_MODULES = [
         s.strip().lower() for s in os.environ.get(
-            "LICHTE_SCANS_MODULES", "web,segmentatie,docker,ssh,proxmox,authentik,npm").split(",")
+            "LICHTE_SCANS_MODULES", "web,segmentatie,docker,ssh,proxmox,authentik,npm,verkeer").split(",")
         if s.strip()
     ]
 
@@ -664,6 +687,16 @@ class Config:
     # Contact in /.well-known/security.txt (RFC 9116, webcheck 13-12 punt 12): een
     # https-URL of mailto:. Leeg = de GitHub-pagina voor privé-meldingen van BRONCODE_URL.
     SECURITY_CONTACT = os.environ.get("SECURITY_CONTACT", "").strip()
+
+    # Crashreporter (Beheer > Crashrapporten): onverwachte fouten (traceback, geredigeerd)
+    # lokaal bewaren zodat een beheerder ze kan exporteren en als bug melden. Er gaat
+    # NIETS automatisch naar buiten. Standaard aan; een beheerder kan het in de UI uitzetten.
+    CRASH_RAPPORT = _bool("CRASH_RAPPORT", True)
+    # Hoeveel verschillende crashes (per vingerafdruk) bewaard blijven; de oudste valt weg.
+    CRASH_MAX = _int("CRASH_MAX", "50")
+    # Waar "Bug melden op GitHub" naartoe gaat (nieuw issue met het bug-formulier).
+    # Leeg = <BRONCODE_URL>/issues/new. Enkel https.
+    CRASH_ISSUE_URL = os.environ.get("CRASH_ISSUE_URL", "").strip()
 
     # --- Output ---
     # Map voor ruwe run-output (logs, nmap-XML) en opdrachtbestanden.

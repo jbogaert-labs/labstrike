@@ -10,7 +10,7 @@
 #        GET  /api/infra/runs[/{id}]          -> JSON
 #        Segmentatie: GET /api/infra/segmentatie/doelen/{id}/plan (voor een extern
 #        meetpunt) en POST /infra/segmentatie/doelen/{id}/meetpunt (resultaat plakken).
-# WAAROM: één set routes en templates voor zes modules (zie backend/infrakern.py).
+# WAAROM: één set routes en templates voor zeven modules (zie backend/infrakern.py).
 # VEILIG: elke POST vraagt beheerrechten als login aan staat (middleware + tweede slot
 #        hier) en komt in het actielogboek (zonder formulierwaarden). Geheimen worden
 #        nooit teruggetoond; de pagina toont enkel de laatste 4 tekens.
@@ -29,6 +29,7 @@ from . import infra_ssh  # noqa: F401  (registreert de module)
 from . import infra_proxmox  # noqa: F401  (registreert de module)
 from . import infra_authentik  # noqa: F401  (registreert de module)
 from . import infra_npm  # noqa: F401  (registreert de module)
+from . import infra_verkeer  # noqa: F401  (registreert de module)
 from .config import config
 from .webpentest_web import TEMPLATES, _json
 

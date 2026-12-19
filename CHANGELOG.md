@@ -7,8 +7,12 @@ as release notes; the app shows them on *About & updates*.
 
 ## [Unreleased]
 
-New non-destructive scans in the deep web-pentest profile, and the scanner container is now
-a published release image. No database migration.
+## [0.10.0] - 2026-12-19
+
+New non-destructive scans in the deep web-pentest profile, a passive traffic module with a
+Wireshark plugin, a crash reporter and a much richer *About & updates* page. The scanner and
+Wireshark containers are now published release images. No database migration: the crash
+reporter settings use the existing `app_instellingen` table.
 
 ### Added
 - **Deep profile: DNS and e-mail hygiene** (`dns`): one `dig` call with plain lookups checks
@@ -24,6 +28,45 @@ a published release image. No database migration.
 - **CI workflow** for pushes and pull requests: ruff, config/detection-rule/namespace checks,
   version pins, pytest, shellcheck, `mkdocs build --strict`, and a build + smoke test of the
   scanner image (every tool starts as non-root, read-only, without capabilities).
+- **Infra module "Traffic (Wireshark)"** (`backend/infra_verkeer.py`): listens passively for
+  a bounded time to the traffic of your own hosts (allowlist `VERKEER_ALLOWLIST`, empty by
+  default) and reports 48 checks: cleartext passwords and sign-ins (Telnet, FTP, HTTP Basic,
+  login forms over http, POP3/IMAP/SMTP, LDAP, PostgreSQL, SNMP community and SET, MQTT,
+  Redis AUTH, SIP, HSRP/VRRP/OSPF/RIP), the Docker API on 2375 without TLS, NFS AUTH_SYS,
+  weak encryption (old TLS, weak ciphers, SSH-1, SMBv1, SMB without signing, NTLMv1,
+  Kerberos RC4, RDP without NLA, weak certificates in the handshake, anonymous NTLM/FTP) and
+  LAN risks (LLMNR, NBNS, WPAD, mDNS, UPnP/SSDP, NTP mode 6/7, AXFR, DNS straight to the
+  internet, rogue DHCP server or IPv6 router, duplicate IPs in ARP, CDP/LLDP). Nothing is sent; the capture lives
+  only on the container's tmpfs and is always deleted after the analysis. Also available as
+  an autonomous light scan (`--module verkeer`).
+- **Wireshark plugin** `wireshark/pentest.lua`: the same rules as a Lua postdissector for
+  Wireshark and tshark (`pentest.ernst == "hoog"`, Expert Information > Security).
+- **Release image `pentest-wireshark`** (`Dockerfile.wireshark`, linux/amd64 + linux/arm64,
+  SBOM + provenance): dumpcap + tshark + the plugin, non-root, only dumpcap gets
+  `NET_RAW`/`NET_ADMIN` via file capabilities, read-only. CI builds it and runs a smoke test
+  (the plugin loads with all rules, tshark runs as non-root without capabilities); the
+  one-click self-update rebuilds it when `Dockerfile.wireshark` or the plugin changes.
+- **Admin > Crash reports** (`/beheer/crashrapport`): unexpected errors (a request that
+  crashes, a crashed thread, or any `log.exception` in a background task) are stored locally,
+  grouped per fingerprint with a counter, redacted like the audit log. Administrators can turn
+  it on/off, choose how many log lines go into the export, record a test crash, export a
+  `.txt` crash log (IP and e-mail addresses masked by default) and open a pre-filled GitHub
+  bug report (version, install type, error title; never the traceback). Nothing is sent
+  automatically. New settings `CRASH_RAPPORT`, `CRASH_MAX`, `CRASH_ISSUE_URL`.
+- **About & updates**: current and newest version side by side, the changelog of *every*
+  release between them (not only the latest), both support buttons (Sponsor on GitHub, Buy
+  me a coffee) at the top, and a **live update log**: `deploy/self-update.sh` now writes its
+  full output (backup, docker build, health check, rollback) to `update/update.log`, and the
+  page streams it while an update runs and reloads when the new version is up.
+- **ClusterForge guidance** on About & updates: a clear "never do this under ClusterForge"
+  list (no self-update, no manual `git pull`/`docker compose up` on nodes, no restores during
+  a task, no version edits on a node) with the reason, also shown (collapsed) on installs
+  without ClusterForge together with how to switch to `UPDATE_BEHEER=clusterforge`.
+- Admin navigation (About & updates, Crash reports, Notifications) and an *Admin* link on the
+  dashboard.
+- The *Sponsor on GitHub* link can now be set in the UI, like the coffee and docs links.
+- Tests for the update logic, the crash reporter, and a check that every translation key used
+  in a template exists in every language.
 
 ### Changed
 - The scanner image cross-compiles nuclei on the build platform instead of under QEMU, so the

@@ -8,7 +8,7 @@ Elke sleutel die de orchestrator uit de omgeving leest (op de box: `config/confi
 Secrets staan **nooit** in `config.env`: daar staat enkel het pad naar een 600-bestand
 (sleutels die eindigen op `_FILE`).
 
-Aantal sleutels: **169**.
+Aantal sleutels: **180**.
 
 ## Database
 
@@ -212,6 +212,19 @@ Aantal sleutels: **169**.
 | `AUTHENTIK_ALLOWLIST` | `""` | Authentik/SSO: IP van Authentik of de proxy ervoor (komma-gescheiden IP/CIDR, enkel privé). Leeg = niets. |
 | `NPM_ALLOWLIST` | `""` | NPM/TLS: Nginx Proxy Manager-server (komma-gescheiden IP/CIDR, enkel privé). Leeg = niets. |
 
+## Verkeer (Wireshark): passieve verkeersanalyse (backend/infra_verkeer.py, 18-12)
+
+| Sleutel | Standaard | Uitleg |
+|---|---|---|
+| `VERKEER_ALLOWLIST` | `""` | WAAROM: Jonas (18-12) wil een Wireshark-plugin met eigen container en pentest-scans rond verkeer. De module VANGT enkel (dumpcap, niets versturen) in de container pentest-wireshark en ontleedt met wireshark/pentest.lua. Eigen allowlist, standaard leeg = niets; de vangst blijft op de tmpfs van de container en wordt altijd gewist. Verkeer (Wireshark): hosts waarvan het verkeer gevangen mag worden (komma-gescheiden IP/CIDR, enkel privé). Leeg = niets. |
+| `VERKEER_CONTAINER` | `"pentest-wireshark"` | Naam van de container met dumpcap/tshark en de Wireshark-plugin. |
+| `VERKEER_INTERFACE` | `"any"` | Standaard netwerkinterface om op te luisteren ('any' = alle; bv. de mirror-/SPAN-poort). Per doel te overschrijven. |
+| `VERKEER_DUUR_SEC` | `"60"` | Hoe lang het lichte profiel luistert, in seconden (10-900). |
+| `VERKEER_DUUR_ZWAAR_SEC` | `"600"` | Hoe lang het zware profiel luistert, in seconden (10-3600). |
+| `VERKEER_MAX_PAKKETTEN` | `"200000"` | Maximaal aantal pakketten per vangst (daarna stopt dumpcap). |
+| `VERKEER_MAX_MB` | `"100"` | Maximale grootte van een vangst in MB (de tmpfs in docker-compose.yml is 256 MB). |
+| `VERKEER_SNAPLEN` | `"2048"` | Bytes per pakket die bewaard worden (snaplen): genoeg voor logins en handshakes, niet voor hele bestanden. |
+
 ## Autonome lichte scans (backend/lichtescans.py, 13-12)
 
 | Sleutel | Standaard | Uitleg |
@@ -222,7 +235,7 @@ Aantal sleutels: **169**.
 | `LICHTE_SCANS_VENSTERS` | `"45-60"` | Vensters (minuut van het uur, begin-einde, komma-gescheiden) waarin autonome lichte scans mogen lopen. Standaard het pentestvenster van het uurschema (45-60 = :45-:00); ongeldig = dicht. |
 | `LICHTE_SCANS_MIN_REST_MIN` | `"5"` | Minder dan zoveel minuten over in het venster: geen nieuwe lichte scan meer starten. |
 | `LICHTE_SCANS_EXTRA_WEB` | `""` | Extra web-doelen voor de lichte scans buiten het manifest (komma-gescheiden URL's, bv. de ntfy-server). Scope-poort (WEBPENTEST_ALLOWLIST/LAN_VIPS) geldt gewoon. |
-| `LICHTE_SCANS_MODULES` | `"web,segmentatie,docker,ssh,proxmox,authentik,npm"` | Welke modules autonoom mogen (komma-gescheiden): web, segmentatie, docker, ssh, proxmox, authentik, npm. |
+| `LICHTE_SCANS_MODULES` | `"web,segmentatie,docker,ssh,proxmox,authentik,npm,verkeer"` | Welke modules autonoom mogen (komma-gescheiden): web, segmentatie, docker, ssh, proxmox, authentik, npm, verkeer. |
 
 ## CVE- en EPSS-verrijking (backend/cve.py)
 
@@ -277,6 +290,9 @@ Aantal sleutels: **169**.
 | `BRONCODE_URL` | `"https://github.com/jbogaert-labs/pentest"` | Link naar de broncode in de balk onderaan elke pagina. WAAROM: de AGPL-3.0 (§13) vraagt dat wie de app via het netwerk gebruikt de broncode kan krijgen. Wie een aangepaste versie draait, zet hier de URL van zijn eigen fork. Leeg = geen link. |
 | `API_DOCS` | `False` | Swagger (/docs, /redoc) en /openapi.json aanzetten. Standaard UIT (webcheck 13-12 punt 5): zonder login waren ze openbaar en tonen ze elke route. Zet enkel aan voor ontwikkeling; met login aan vallen ze dan wel onder de login-middleware. |
 | `SECURITY_CONTACT` | `""` | Contact in /.well-known/security.txt (RFC 9116, webcheck 13-12 punt 12): een https-URL of mailto:. Leeg = de GitHub-pagina voor privé-meldingen van BRONCODE_URL. |
+| `CRASH_RAPPORT` | `True` | Crashreporter (Beheer > Crashrapporten): onverwachte fouten (traceback, geredigeerd) lokaal bewaren zodat een beheerder ze kan exporteren en als bug melden. Er gaat NIETS automatisch naar buiten. Standaard aan; een beheerder kan het in de UI uitzetten. |
+| `CRASH_MAX` | `"50"` | Hoeveel verschillende crashes (per vingerafdruk) bewaard blijven; de oudste valt weg. |
+| `CRASH_ISSUE_URL` | `""` | Waar "Bug melden op GitHub" naartoe gaat (nieuw issue met het bug-formulier). Leeg = <BRONCODE_URL>/issues/new. Enkel https. |
 
 ## Output
 
@@ -289,7 +305,7 @@ Aantal sleutels: **169**.
 | Sleutel | Standaard | Uitleg |
 |---|---|---|
 | `ACTIELOG_STRENG` | `"true"` | Fail-closed aan/uit. WAAROM configureerbaar: standaard AAN (geen aanval zonder logregel). Enkel als noodklep bij een migratieprobleem uit te zetten via ACTIELOG_STRENG=false in config.env; dan wordt een logfout enkel een waarschuwing. _(in `backend/actielog.py`)_ |
-| `LOG_BESTAND` | `os.path.join(os.environ.get("RESULTS_DIR", "/app/results"), "logs", "orchestrator.log")` | Pad van het blijvende logbestand; leeg = geen logbestand (enkel de containerlog). _(in `backend/logging_setup.py`)_ |
+| `LOG_BESTAND` | `os.path.join(config.RESULTS_DIR, "logs", "orchestrator.log")` | — _(in `backend/crashrapport.py`)_ |
 | `LOG_BESTAND_MB` | `"20"` | Maximale grootte van één logbestand in MB vóór het roteert. _(in `backend/logging_setup.py`)_ |
 | `LOG_BESTAND_AANTAL` | `"10"` | Aantal oude logbestanden dat bewaard blijft (orchestrator.log.1 ... .N). _(in `backend/logging_setup.py`)_ |
 | `LOG_LEVEL` | `"INFO"` | Logniveau van de containerlog: DEBUG, INFO (standaard), WARNING of ERROR. _(in `backend/logging_setup.py`)_ |

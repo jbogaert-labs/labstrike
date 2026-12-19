@@ -13,6 +13,9 @@
 #                ghcr.io/<eigenaar>/pentest-scanner       (Dockerfile.scanner, v0.10.0: de
 #                  niet-destructieve tools van het diepe profiel; nmap, testssl.sh,
 #                  nuclei, dig, whatweb; niet-root, geen exploit-tools)
+#                ghcr.io/<eigenaar>/pentest-wireshark     (Dockerfile.wireshark, 19-12: dumpcap,
+#                  tshark en de plugin wireshark/pentest.lua voor de infra-module Verkeer;
+#                  niet-root, enkel dumpcap mag vangen, verstuurt niets)
 #              met een SBOM (v0.10.0) naast de provenance;
 #              tags: <versie>, <major>.<minor>, latest (niet bij pre-releases);
 #          (3) de digests onder de release-notes zetten (de tekst van Jonas blijft staan);
@@ -24,6 +27,7 @@
 #        tag (dat doet Jonas); de attacker-image (Kali, exploit-tools) wordt bewust nooit
 #        gebouwd. De scanner-image wel: die bevat enkel niet-destructieve tools.
 #        De scanner-image krijgt vóór het pushen een rooktest (amd64): elke tool start.
+#        De wireshark-image ook: tshark laadt de plugin (geen setuid, niet-root).
 # =============================================================================
 name: Release
 
@@ -86,6 +90,15 @@ jobs:
               nmap --version && testssl.sh --version && nuclei -version
               && test -d /opt/nuclei-templates && dig -v && whatweb --version
               && test "$(id -u)" = 10001
+          - naam: pentest-wireshark
+            dockerfile: Dockerfile.wireshark
+            # Rooktest vóór de push: tshark laadt de plugin met al haar regels, als niet-root.
+            # Zonder capabilities (zoals de rooktest draait) kan dumpcap niet vangen; dat test
+            # ci.yml apart met NET_RAW/NET_ADMIN.
+            rook: >-
+              tshark -X lua_script:/opt/pentest/pentest.lua -X lua_script1:--regels -G protocols
+              | grep -Eq '^pentest.lua [0-9.]+: [0-9]+ regels$'
+              && test "$(id -u)" = 10001 && test ! -u /usr/bin/dumpcap
     steps:
       - uses: actions/checkout@v5
         with:

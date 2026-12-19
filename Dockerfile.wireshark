@@ -1,0 +1,45 @@
+# =============================================================================
+# Dockerfile.wireshark  -  Wireshark/tshark-container voor de infra-module "Verkeer"
+# =============================================================================
+# WAT:   dumpcap (vangen) + tshark (ontleden) + de eigen Wireshark-plugin
+#        wireshark/pentest.lua. De orchestrator voert hierin via 'docker exec' enkel
+#        de commando's uit backend/infra_verkeer.py uit: een begrensde, PASSIEVE vangst
+#        met een capture-filter op de doelen, daarna tshark met de plugin.
+# WAAROM: Jonas (18-12): Wireshark-plugin + container + pentest-scans rond verkeer.
+#        Eigen container: tshark ontleedt onbetrouwbaar netwerkverkeer en heeft een
+#        lange lijst dissector-CVE's; dat hoort niet in de orchestrator (docker-socket).
+# VEILIG (zoals Wireshark het zelf aanraadt, privilege-scheiding):
+#   - Alles draait als niet-root (uid 10001). Enkel dumpcap, het kleine programma dat
+#     niets ontleedt, krijgt via file capabilities CAP_NET_RAW + CAP_NET_ADMIN; tshark
+#     (de dissectors) draait zonder enige capability.
+#   - docker-compose.yml: cap_drop ALL + enkel NET_RAW/NET_ADMIN in de bounding set,
+#     read-only bestandssysteem, vangsten enkel op een tmpfs (/tmp), dus nooit op schijf.
+#   - Alle setuid/setgid-bits worden verwijderd: de gebruiker kan nooit root worden.
+#   - libcap2-bin blijft staan: wireshark-common hangt ervan af (verwijderen haalt tshark
+#     mee weg, zo bleek in CI). setcap kan in de container niets: CAP_SETFCAP zit niet in
+#     de bounding set (cap_drop ALL).
+#   - Geen netwerktools die iets versturen (geen nmap, geen scapy): vangen is passief.
+# =============================================================================
+FROM debian:bookworm-slim
+ENV DEBIAN_FRONTEND=noninteractive
+# 'install-setuid false': Debian maakt dumpcap anders setuid-root; wij zetten hieronder
+# zelf de (kleinere) capabilities.
+RUN echo "wireshark-common wireshark-common/install-setuid boolean false" | debconf-set-selections \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends tshark libcap2-bin coreutils procps ca-certificates \
+ && useradd --system --user-group --uid 10001 --home-dir /tmp --shell /usr/sbin/nologin wireshark-scan \
+ && chgrp wireshark-scan /usr/bin/dumpcap && chmod 0750 /usr/bin/dumpcap \
+ && setcap cap_net_raw,cap_net_admin=eip /usr/bin/dumpcap \
+ && command -v tshark >/dev/null \
+ && apt-get clean && rm -rf /var/lib/apt/lists/* \
+ && (find / -xdev -perm /6000 -type f -exec chmod a-s {} + 2>/dev/null || true)
+
+# De plugin staat op een vaste plek en wordt expliciet geladen (tshark -X lua_script:),
+# los van de architectuur-afhankelijke pluginmap.
+COPY wireshark/pentest.lua /opt/pentest/pentest.lua
+RUN chmod 0644 /opt/pentest/pentest.lua
+
+USER wireshark-scan
+ENV HOME=/tmp
+# Doet uit zichzelf niets; de orchestrator exec't er commando's in.
+CMD ["sleep", "infinity"]

@@ -1,7 +1,7 @@
 # =============================================================================
 # backend/scan.py  -  CLI: lichte scans starten op de box zelf (zonder UI/login)
 # =============================================================================
-# WAT:   python -m backend.scan --licht --module web|segment|docker|ssh|proxmox|authentik|npm|alle
+# WAT:   python -m backend.scan --licht --module web|segment|docker|ssh|proxmox|authentik|npm|verkeer|alle
 #        (Engels mag ook: --light, --target, --overdue-only, --module all)
 #                               [--doel <naam>] [--alleen-achterstallig]
 #        python -m backend.scan --status
@@ -36,7 +36,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--licht", "--light", dest="licht", action="store_true",
                    help=_m("verplicht bij starten: enkel het lichte profiel (zwaar kan enkel via de UI)"))
     p.add_argument("--module", action="append", default=[],
-                   help=_m("web, segment(atie), docker, ssh, proxmox, authentik, npm of alle (herhaalbaar)"))
+                   help=_m("web, segment(atie), docker, ssh, proxmox, authentik, npm, verkeer of alle (herhaalbaar)"))
     p.add_argument("--doel", "--target", dest="doel", default="",
                    help=_m("enkel dit doel (app-slug of infra-doelnaam)"))
     p.add_argument("--alleen-achterstallig", "--overdue-only", dest="alleen_achterstallig",
@@ -73,7 +73,7 @@ def main(argv: list[str] | None = None) -> int:
                  "Zware checks start je in de UI (met bevestiging)."), file=sys.stderr)
         return 2
     if not args.module:
-        print(_m("Geef --module mee (web, segment, docker, ssh, proxmox, authentik, npm of alle)."),
+        print(_m("Geef --module mee (web, segment, docker, ssh, proxmox, authentik, npm, verkeer of alle)."),
               file=sys.stderr)
         return 2
     try:

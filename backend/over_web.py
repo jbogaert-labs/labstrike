@@ -3,9 +3,10 @@
 # =============================================================================
 # WAT:   GET  /beheer/over                 -> pagina Over & updates (iedereen ingelogd)
 #        GET  /api/over                    -> versie, beheer-modus, updatestatus (JSON)
+#        GET  /api/over/updatelog?vanaf=N  -> live uitvoer van de host-updater (JSON)
 #        POST /beheer/over/controleer      -> nu op GitHub Releases kijken
 #        POST /beheer/over/update          -> zelfupdate aanvragen (veld tag; beheer)
-#        POST /beheer/over/instellingen    -> koffie_url / docs_url bewaren (beheer)
+#        POST /beheer/over/instellingen    -> koffie_url / sponsor_url / docs_url bewaren (beheer)
 #        POST /taal                        -> eigen taal kiezen (cookie), terug naar 'terug'
 # WAAROM apart van main.py: plugin-stijl zoals eigenprojecten_web.py; main.py hoeft
 #        enkel de router op te nemen. De logica zit in backend/over.py en i18n.py.
@@ -70,7 +71,8 @@ def over_pagina(request: Request, m: str = "", ok: str = "1"):
         "releases_url": over.veilige_url(config.UPDATE_RELEASES_URL) or "",
         "koffie": over.koffie_url(),
         # Sponsorknop (Jonas 14-12): enkel uit de omgeving (SPONSOR_URL), enkel https.
-        "sponsor": over.veilige_url(config.SPONSOR_URL) or "",
+        "sponsor": over.sponsor_url(),
+        "updatelog": over.update_log(),
         "docs": over.docs_url(),
         "mag_wijzigen": _mag_wijzigen(request),
         "melding": m if m in MELDINGEN else "",
@@ -85,6 +87,19 @@ def api_over():
     return JSONResponse({**over.versie_info(), "beheer": over.beheer_modus(),
                          "laatste_check": over.laatste_check(), "update": status,
                          "bezig": over.bezig(status)},
+                        headers={"Cache-Control": "no-store"})
+
+
+@router.get("/api/over/updatelog")
+def api_updatelog(vanaf: int = 0):
+    """Live updatelog voor de pagina (app.js vraagt dit elke 2 s zolang een update
+    loopt): enkel de regels na byte 'vanaf', plus de fase uit status.json. Leest enkel
+    wat de host-updater in UPDATE_DIR schreef; elke ingelogde gebruiker mag kijken,
+    net zoals naar de status op de pagina."""
+    status = over.update_status()
+    return JSONResponse({**over.update_log(vanaf), "fase": status.get("fase", ""),
+                         "stap": status.get("stap", ""), "bezig": over.bezig(status),
+                         "versie": over.huidige_versie()},
                         headers={"Cache-Control": "no-store"})
 
 
@@ -110,16 +125,18 @@ def over_update(request: Request, tag: str = Form("")):
 
 
 @router.post("/beheer/over/instellingen")
-def over_instellingen(request: Request, koffie_url: str = Form(""), docs_url: str = Form("")):
+def over_instellingen(request: Request, koffie_url: str = Form(""), sponsor_url: str = Form(""),
+                      docs_url: str = Form("")):
     if not _mag_wijzigen(request):
         return _terug("over.melding.geen_rechten", False)
+    waarden = {"koffie_url": koffie_url, "sponsor_url": sponsor_url, "docs_url": docs_url}
     try:
-        # Eerst beide valideren, dan pas bewaren: niets half opslaan.
-        for w in (koffie_url, docs_url):
+        # Eerst alles valideren, dan pas bewaren: niets half opslaan.
+        for w in waarden.values():
             if w.strip() and not over.veilige_url(w):
                 raise over.InstellingFout("ongeldige_url")
-        over.zet_instelling("koffie_url", koffie_url, _door(request))
-        over.zet_instelling("docs_url", docs_url, _door(request))
+        for sleutel, w in waarden.items():
+            over.zet_instelling(sleutel, w, _door(request))
     except over.InstellingFout:
         return _terug("over.melding.ongeldige_url", False)
     return _terug("over.melding.opgeslagen")

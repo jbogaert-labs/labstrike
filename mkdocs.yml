@@ -35,6 +35,9 @@ plugins:
             Backup & restore: Back-up en herstel
             Updating: Updaten
             Security: Beveiliging
+# Waarschuwingskaders (!!! danger) in updating.md (ClusterForge, 19-12).
+markdown_extensions:
+  - admonition
 nav:
   - Home: index.md
   - Install: install.md

@@ -4,7 +4,7 @@
 # WAT:   De box draait zelf, op een vast ritme, het LICHTE (read-only) profiel van
 #        elke module op de doelen die Jonas zelf opsloeg:
 #          - web         : de web_url van elke app in config/eigen-projecten.json;
-#          - segmentatie, docker, ssh, proxmox, authentik, npm : de opgeslagen
+#          - segmentatie, docker, ssh, proxmox, authentik, npm, verkeer : de opgeslagen
 #            infra-doelen (tabel infra_doelen).
 #        Twee ingangen, dezelfde code en dezelfde poorten:
 #          - de achtergrond-lus (start()/stop(), vanuit main.py) binnen de vensters
@@ -50,6 +50,7 @@ from . import infra_ssh  # noqa: F401  (registreert de module)
 from . import infra_proxmox  # noqa: F401  (registreert de module)
 from . import infra_authentik  # noqa: F401  (registreert de module)
 from . import infra_npm  # noqa: F401  (registreert de module)
+from . import infra_verkeer  # noqa: F401  (registreert de module)
 from . import meldproblemen
 from . import ntfy
 from . import scheduler
@@ -61,9 +62,10 @@ from .logging_setup import log
 _log = log("lichtescans")
 
 # Volgorde = volgorde waarin een ronde ze afloopt (goedkoopste/meest gevraagde eerst).
-SOORTEN = ("web", "segmentatie", "docker", "ssh", "proxmox", "authentik", "npm")
+SOORTEN = ("web", "segmentatie", "docker", "ssh", "proxmox", "authentik", "npm", "verkeer")
 # Korte namen die Jonas typt in de CLI.
-ALIASSEN = {"segment": "segmentatie", "seg": "segmentatie", "pve": "proxmox", "sso": "authentik"}
+ALIASSEN = {"segment": "segmentatie", "seg": "segmentatie", "pve": "proxmox", "sso": "authentik",
+            "wireshark": "verkeer"}
 PROFIEL = "licht"           # het ENIGE profiel dat hier ooit gestart wordt
 DOOR_AUTO = "scheduler:licht"
 DOOR_CLI = "cli:licht"
