@@ -133,8 +133,19 @@ bouw() {   # bouw <versie-label> <gewijzigde bestanden>
             $COMPOSE exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$seed" >/dev/null || return 1
         fi
     done
-    if printf '%s\n' "$gewijzigd" | grep -qx 'Dockerfile.attacker'; then
+    # WAAROM here-string i.p.v. 'printf | grep -q' (v0.10.0, shellcheck SC2337): met
+    # pipefail kan grep -q vroeg stoppen en printf een SIGPIPE geven -> vals 'niet gevonden'.
+    if grep -qx 'Dockerfile.attacker' <<<"$gewijzigd"; then
         $COMPOSE up -d --build --force-recreate attacker >/dev/null || return 1
+    fi
+    # v0.10.0: ook de scannercontainer (diepe profiel) herbouwen als zijn Dockerfile
+    # wijzigt, anders mist hij nieuwe tools (dig/whatweb) tot een handmatige build.
+    # Niet-fataal, zoals in docs/webpentest.md: mislukt dit, dan draait de orchestrator
+    # gewoon door en meldt het diepe profiel de ontbrekende tool als notitie.
+    if grep -qxE 'Dockerfile.scanner|docker-compose.yml' <<<"$gewijzigd" \
+       && grep -qx scanner < <($COMPOSE config --services 2>/dev/null); then
+        $COMPOSE up -d --build --force-recreate scanner >/dev/null \
+            || log "WAARSCHUWING: scannercontainer niet herbouwd; het diepe profiel mist mogelijk tools."
     fi
     $COMPOSE up -d --build --force-recreate orchestrator >/dev/null || return 1
 }
@@ -144,7 +155,7 @@ gezond() {   # gezond <verwachte korte commit>
     for _ in $(seq 1 "$HEALTH_POGINGEN"); do
         if antwoord="$(curl -fsS --max-time 5 "$HEALTH_URL" 2>/dev/null)"; then
             # /health toont de commit als "versie"; die moet de nieuwe zijn.
-            if printf '%s' "$antwoord" | grep -q "\"versie\"[[:space:]]*:[[:space:]]*\"$verwacht"; then
+            if grep -q "\"versie\"[[:space:]]*:[[:space:]]*\"$verwacht" <<<"$antwoord"; then
                 return 0
             fi
         fi

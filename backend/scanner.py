@@ -1,11 +1,13 @@
 # =============================================================================
 # backend/scanner.py  -  Diepe, NIET-destructieve scans in de eigen scannercontainer
 # =============================================================================
-# WAT:   Draait vier externe scanners voor het web-pentestprofiel "diep":
+# WAT:   Draait externe scanners voor het web-pentestprofiel "diep":
 #          - nmap -sT -sV -p- met enkel veilige NSE-scripts (alle TCP-poorten, versies);
 #          - testssl.sh (TLS-protocollen, ciphers, certificaat, bekende TLS-lekken);
 #          - nuclei met een vaste lijst veilige tags, rate limit, zonder OAST/interactsh;
-#          - OWASP ZAP baseline (spider + PASSIEVE regels, geen actieve aanval).
+#          - OWASP ZAP baseline (spider + PASSIEVE regels, geen actieve aanval);
+#          - dig: SPF/DMARC/CAA/DNSSEC van het domein (enkel lookups, v0.10.0);
+#          - whatweb met aggression 1: technologie + versies (één GET, v0.10.0).
 #        Elke tool draait via 'docker exec' in een eigen, lichte container
 #        (pentest-scanner, resp. pentest-zap), nooit in de Kali-attacker. De uitvoer
 #        wordt hier geparsed tot bevindingen in het formaat van webpentest.Run.vind.
@@ -40,7 +42,7 @@ from .logging_setup import log
 
 _log = log("scanner")
 
-TOOLS = ("nmap", "testssl", "nuclei", "zap")
+TOOLS = ("nmap", "testssl", "nuclei", "zap", "dns", "whatweb")
 
 
 class ScannerFout(RuntimeError):
@@ -378,3 +380,195 @@ def parse_nmap(xml_tekst: str) -> tuple[list[dict], list[dict]]:
                         software.append({"product": dienst["product"] or deel[2], "versie": deel[3],
                                          "cpe": c23, "bron": f"nmap -sV poort {dienst['poort']}"})
     return poorten, software
+
+
+# =============================================================================
+# 4) Nieuwe niet-destructieve tools (v0.10.0): DNS-/mailhygiëne en whatweb
+# =============================================================================
+# WAT:   - dns: één 'dig'-aanroep met enkel gewone lookups (TXT, MX, CAA, DS) voor het
+#          domein van de host -> SPF, DMARC, CAA en DNSSEC. GEEN zone transfer (AXFR):
+#          nmap rekent die tot 'intrusive', en dat blijft hier zo.
+#        - whatweb: technologie- en versieherkenning met aggression 1 ("stealthy"): één
+#          GET per doel (plus hooguit twee redirects), dezelfde last als een browser.
+#          Versies met een gekende CPE gaan naar de CVE-verrijking, net als nmap -sV.
+# WAAROM: Jonas (18-12): extra pentest-scans die niets kapot kunnen maken. dig zat al in
+#        de image (dnsutils); whatweb is een klein Debian-pakket.
+# VEILIG: geen van beide stuurt payloads, probeert logins of schrijft iets. De dns-tool
+#        draait enkel voor een publieke DNS-naam (nooit voor een IP of een intern
+#        domein als .lan/.internal) en raakt het doel zelf niet: enkel de resolver.
+_INTERNE_TLD = frozenset({"lan", "local", "internal", "intern", "home", "arpa", "localdomain", "localhost",
+                          "test", "example", "invalid", "corp", "private", "intranet", "lab", "box"})
+_TWEEDE_NIVEAU = frozenset({"co", "com", "org", "net", "ac", "gov", "edu", "or", "ne", "gv", "ltd", "plc"})
+_NAAM = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
+
+
+def domein_van(host: str) -> str | None:
+    """Het registreerbare domein van een publieke DNS-naam (benadering zonder public-
+    suffix-lijst: 'app.example.com' -> 'example.com', 'x.example.co.uk' -> 'example.co.uk').
+    None voor een IP, een ongeldige naam of een intern domein (.lan, .internal, ...)."""
+    h = (host or "").strip().rstrip(".").lower()
+    if not _NAAM.match(h):
+        return None
+    delen = h.split(".")
+    if delen[-1] in _INTERNE_TLD or (len(delen) >= 2 and delen[-2:] == ["home", "arpa"]):
+        return None
+    if len(delen) >= 3 and len(delen[-1]) == 2 and delen[-2] in _TWEEDE_NIVEAU:
+        return ".".join(delen[-3:])
+    return ".".join(delen[-2:])
+
+
+def cmd_dns(domein: str, limiet: int) -> list[str]:
+    """Eén dig-aanroep met vier gewone lookups; enkel de answer-sectie, korte time-outs.
+    domein komt uit domein_van() (strikte regex), nooit vrije invoer."""
+    if not _NAAM.match(domein or ""):
+        raise ValueError("ongeldig domein")
+    return ["timeout", str(limiet), "dig", "+noall", "+answer", "+time=3", "+tries=1",
+            domein, "TXT", domein, "MX", domein, "CAA", domein, "DS", f"_dmarc.{domein}", "TXT"]
+
+
+def _dig_records(uitvoer: str) -> list[tuple[str, str, str]]:
+    """'naam TTL IN TYPE data' -> [(naam, type, data)], naam zonder punt, data zonder
+    aanhalingstekens (lange TXT-records staan in stukken: "v=spf1 " "include:...")."""
+    uit = []
+    for regel in (uitvoer or "").splitlines():
+        if not regel.strip() or regel.startswith(";"):
+            continue
+        delen = regel.split(None, 4)
+        if len(delen) < 5 or delen[2].upper() != "IN":
+            continue
+        data = delen[4].strip()
+        if delen[3].upper() == "TXT":
+            stukken = re.findall(r'"((?:[^"\\]|\\.)*)"', data)
+            data = "".join(stukken) if stukken else data
+        uit.append((delen[0].rstrip(".").lower(), delen[3].upper(), data[:500]))
+    return uit
+
+
+_DNS = {
+    "dns-spf-ontbreekt": ("Geen SPF-record voor het domein",
+                          "Publiceer een SPF-record (TXT 'v=spf1 ... -all'); verstuurt het domein geen mail, "
+                          "zet dan 'v=spf1 -all' zodat niemand namens het domein mailt."),
+    "dns-spf-zwak": ("SPF-record laat te veel toe",
+                     "Eindig het SPF-record met '-all' (of '~all' tijdens een overgang), nooit '+all' of '?all'."),
+    "dns-spf-dubbel": ("Meerdere SPF-records (ongeldig, permerror)",
+                       "Voeg alle SPF-regels samen in één TXT-record dat met 'v=spf1' begint."),
+    "dns-dmarc-ontbreekt": ("Geen DMARC-record voor het domein",
+                            "Publiceer _dmarc.<domein> TXT 'v=DMARC1; p=quarantine; rua=mailto:...' "
+                            "(of p=reject); zonder DMARC kan iedereen het domein vervalsen."),
+    "dns-dmarc-none": ("DMARC staat op p=none (enkel monitoren)",
+                       "Zet het DMARC-beleid op p=quarantine of p=reject zodra de rapporten in orde zijn."),
+    "dns-caa-ontbreekt": ("Geen CAA-record voor het domein",
+                          "Beperk met een CAA-record welke CA's certificaten mogen uitgeven, "
+                          "bv. 'example.com CAA 0 issue \"letsencrypt.org\"'."),
+    "dns-dnssec-uit": ("DNSSEC staat niet aan voor het domein",
+                       "Zet DNSSEC aan bij je DNS-provider en registrar (DS-record), tegen vervalste DNS-antwoorden."),
+}
+
+
+def parse_dns(uitvoer: str, domein: str) -> list[dict]:
+    """Bevindingen uit de dig-uitvoer. Enkel het domein en de soort fout in detail;
+    nooit de inhoud van TXT-records (kan verificatietokens bevatten)."""
+    recs = _dig_records(uitvoer)
+    d = (domein or "").lower()
+
+    def van(naam: str, soort: str) -> list[str]:
+        return [x[2] for x in recs if x[0] == naam and x[1] == soort]
+    mail = bool(van(d, "MX"))
+    spf = [t for t in van(d, "TXT") if t.lower().startswith("v=spf1")]
+    dmarc = [t for t in van(f"_dmarc.{d}", "TXT") if t.lower().replace(" ", "").startswith("v=dmarc1")]
+    vondsten: list[tuple[str, str, str]] = []   # (check, ernst, detail)
+    if not spf:
+        vondsten.append(("dns-spf-ontbreekt", "middel" if mail else "laag",
+                         "het domein ontvangt mail (MX)" if mail else "geen MX-record"))
+    elif len(spf) > 1:
+        vondsten.append(("dns-spf-dubbel", "middel", f"{len(spf)} SPF-records"))
+    else:
+        einde = re.search(r"(^|\s)([+?~-]?)all(\s|$)", spf[0].lower())
+        kwal = einde.group(2) if einde else None
+        if kwal in ("", "+"):
+            vondsten.append(("dns-spf-zwak", "hoog", "'+all': elke server mag namens het domein mailen"))
+        elif kwal == "?":
+            vondsten.append(("dns-spf-zwak", "laag", "'?all' (neutraal)"))
+    if not dmarc:
+        vondsten.append(("dns-dmarc-ontbreekt", "middel" if mail else "laag",
+                         "het domein ontvangt mail (MX)" if mail else "geen MX-record"))
+    elif re.search(r"(^|;)\s*p\s*=\s*none\b", dmarc[0].lower()):
+        vondsten.append(("dns-dmarc-none", "laag", "p=none"))
+    if not van(d, "CAA"):
+        vondsten.append(("dns-caa-ontbreekt", "info", "geen CAA"))
+    if not van(d, "DS"):
+        vondsten.append(("dns-dnssec-uit", "info", "geen DS-record bij de parent"))
+    return [{"check": check, "titel": _DNS[check][0], "ernst": ernst, "categorie": "dns", "pad": "/",
+             "detail": f"{d}: {detail}"[:240], "advies": _DNS[check][1], "ref": "RFC 7208/7489/8659"}
+            for check, ernst, detail in vondsten]
+
+
+def cmd_whatweb(url: str, json_pad: str, limiet: int) -> list[str]:
+    """whatweb met aggression 1 (één verzoek per doel), JSON-log naar een bestand in de
+    tmpfs, geen eigen uitvoer naar stdout. Korte time-outs, hooguit twee redirects."""
+    return ["timeout", str(limiet), "whatweb", "--aggression", "1", "--quiet", "--no-errors",
+            "--max-redirects", "2", "--open-timeout", "10", "--read-timeout", "20",
+            "--user-agent", "pentest-orchestrator-diep/1.0 (eigen server-test)",
+            f"--log-json={json_pad}", url]
+
+
+# whatweb-plugin -> (vendor, product) in NVD. Enkel deze krijgen een CPE (CVE-verrijking);
+# de rest staat enkel in de technologielijst.
+_WHATWEB_CPE = {
+    "apache": ("apache", "http_server"), "nginx": ("f5", "nginx"), "php": ("php", "php"),
+    "wordpress": ("wordpress", "wordpress"), "drupal": ("drupal", "drupal"), "jquery": ("jquery", "jquery"),
+    "microsoft-iis": ("microsoft", "internet_information_services"), "openssl": ("openssl", "openssl"),
+    "lighttpd": ("lighttpd", "lighttpd"), "apache-tomcat": ("apache", "tomcat"),
+    "phpmyadmin": ("phpmyadmin", "phpmyadmin"), "grafana": ("grafana", "grafana"),
+    "openresty": ("openresty", "openresty"), "caddy": ("caddyserver", "caddy"),
+}
+# Plugins die niets over de software zeggen (statuscode, land, opgemaakte titel, ...).
+_WHATWEB_RUIS = frozenset({"country", "ip", "title", "httpserver", "redirectlocation", "uncommonheaders",
+                           "html5", "script", "meta-author", "email", "cookies", "httponly", "x-frame-options",
+                           "strict-transport-security", "x-xss-protection", "x-ua-compatible", "frame",
+                           "passwordfield", "meta-refresh-redirect", "content-language", "via-proxy"})
+_VERSIE = re.compile(r"^\d+(\.\d+){0,3}[a-z0-9.~+-]{0,12}$", re.I)
+
+
+def parse_whatweb(tekst: str) -> tuple[list[str], list[dict]]:
+    """Geeft (technologieën, software) terug. technologie = 'Naam' of 'Naam versie';
+    software in hetzelfde formaat als parse_nmap (enkel bekende producten met een
+    geldige versie). Strings uit de plugins (titels, e-mails, IP's) bewaren we nooit."""
+    try:
+        data = json.loads(tekst or "[]")
+    except ValueError:   # onvolledig bestand (timeout): per regel proberen
+        data = []
+        for regel in (tekst or "").splitlines():
+            regel = regel.strip().rstrip(",")
+            if regel.startswith("{"):
+                try:
+                    data.append(json.loads(regel))
+                except ValueError:
+                    pass
+    if isinstance(data, dict):
+        data = [data]
+    tech: list[str] = []
+    software: list[dict] = []
+    for doel in data if isinstance(data, list) else []:
+        plugins = doel.get("plugins") if isinstance(doel, dict) else None
+        if not isinstance(plugins, dict):
+            continue
+        for naam, info in plugins.items():
+            sleutel = str(naam).strip().lower()
+            if not re.fullmatch(r"[a-z0-9][a-z0-9 ._-]{0,40}", sleutel) or sleutel in _WHATWEB_RUIS:
+                continue
+            versies = [str(v) for v in ((info or {}).get("version") or []) if _VERSIE.match(str(v))] \
+                if isinstance(info, dict) else []
+            label = f"{naam} {versies[0]}" if versies else str(naam)
+            if label not in tech:
+                tech.append(label[:60])
+            cpe = _WHATWEB_CPE.get(sleutel)
+            if cpe and versies:
+                v = versies[0].lower()
+                if not _CPE_DEEL.match(v):
+                    continue
+                c23 = f"cpe:2.3:a:{cpe[0]}:{cpe[1]}:{v}:*:*:*:*:*:*:*"
+                if not any(x["cpe"] == c23 for x in software):
+                    software.append({"product": str(naam)[:60], "versie": v[:40], "cpe": c23,
+                                     "bron": "whatweb (aggression 1)"})
+    return tech[:40], software

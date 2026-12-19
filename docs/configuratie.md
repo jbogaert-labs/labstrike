@@ -182,11 +182,11 @@ Aantal sleutels: **177**.
 |---|---|---|
 | `SCANNER_CONTAINER` | `"pentest-scanner"` | WAAROM: Jonas (logreview 13-12) wil dieper scannen (nmap -p-, testssl, nuclei, ZAP baseline) zonder Kali-image en zonder iets kapot te maken. De tools draaien in een eigen lichte scannercontainer en een ZAP-container (docker-compose.yml). Enkel handmatig met extra bevestiging; nooit autonoom. Naam van de container met nmap, testssl.sh en nuclei. |
 | `ZAP_CONTAINER` | `"pentest-zap"` | Naam van de container met OWASP ZAP (enkel de passieve baseline-scan). |
-| `DIEP_TOOLS` | `"nmap,testssl,nuclei,zap"` | Welke tools het diepe profiel draait (komma-gescheiden): nmap, testssl, nuclei, zap. |
+| `DIEP_TOOLS` | `"nmap,testssl,nuclei,zap,dns,whatweb"` | Welke tools het diepe profiel draait (komma-gescheiden): nmap, testssl, nuclei, zap, dns (SPF/DMARC/CAA/DNSSEC via dig), whatweb (technologie en versies). |
 | `DIEP_TIMEOUT_MIN` | `"20"` | Maximale duur per tool in minuten (daarna stopt 'timeout' de tool). |
 | `DIEP_NMAP_RATE` | `"200"` | nmap: maximaal aantal pakketten per seconde voor de scan van alle TCP-poorten. |
 | `DIEP_NUCLEI_RATE` | `"10"` | nuclei: maximaal aantal verzoeken per seconde naar het doel. |
-| `DIEP_NUCLEI_TAGS` | `"tech,misconfig,exposure,ssl,tls,panel,config,disclosure,headers,cors"` | nuclei: template-tags die mogen (komma-gescheiden). Aanvallende tags (intrusive, dos, fuzz, bruteforce, default-login, rce, sqli, xss, lfi, ssrf, oast, ...) blijven altijd uitgesloten. |
+| `DIEP_NUCLEI_TAGS` | `"tech,misconfig,exposure,ssl,tls,panel,config,disclosure,headers,cors,takeover"` | nuclei: template-tags die mogen (komma-gescheiden). Aanvallende tags (intrusive, dos, fuzz, bruteforce, default-login, rce, sqli, xss, lfi, ssrf, oast, ...) blijven altijd uitgesloten. |
 | `DIEP_ZAP_MINUTEN` | `"2"` | ZAP baseline: hoeveel minuten de spider hooguit rondkijkt. |
 
 ## Database-pentestmodule eigen clusters (backend/dbpentest.py, 13-12)
