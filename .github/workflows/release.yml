@@ -10,6 +10,10 @@
 #              build-provenance (attestation):
 #                ghcr.io/<eigenaar>/pentest-orchestrator  (Dockerfile.orchestrator)
 #                ghcr.io/<eigenaar>/pentest-db            (Dockerfile.db, schema ingebakken)
+#                ghcr.io/<eigenaar>/pentest-scanner       (Dockerfile.scanner, v0.10.0: de
+#                  niet-destructieve tools van het diepe profiel; nmap, testssl.sh,
+#                  nuclei, dig, whatweb; niet-root, geen exploit-tools)
+#              met een SBOM (v0.10.0) naast de provenance;
 #              tags: <versie>, <major>.<minor>, latest (niet bij pre-releases);
 #          (3) de digests onder de release-notes zetten (de tekst van Jonas blijft staan);
 #          (4) docs/ + mkdocs.yml bouwen (mkdocs build --strict) en naar GitHub Pages
@@ -17,7 +21,9 @@
 # WAAROM EIGEN JOB (Jonas 14-12): het org-sjabloon public-release.yml bouwt één image uit
 #        een Dockerfile in de root; deze app heeft er twee met eigen namen.
 # VEILIG: enkel GITHUB_TOKEN (packages/pages), geen andere secrets; maakt geen Release of
-#        tag (dat doet Jonas); de attacker-image wordt bewust nooit gebouwd.
+#        tag (dat doet Jonas); de attacker-image (Kali, exploit-tools) wordt bewust nooit
+#        gebouwd. De scanner-image wel: die bevat enkel niet-destructieve tools.
+#        De scanner-image krijgt vóór het pushen een rooktest (amd64): elke tool start.
 # =============================================================================
 name: Release
 
@@ -73,6 +79,13 @@ jobs:
             dockerfile: Dockerfile.orchestrator
           - naam: pentest-db
             dockerfile: Dockerfile.db
+          - naam: pentest-scanner
+            dockerfile: Dockerfile.scanner
+            # Rooktest vóór de push: elke tool start (als niet-root, zoals in productie).
+            rook: >-
+              nmap --version && testssl.sh --version && nuclei -version
+              && test -d /opt/nuclei-templates && dig -v && whatweb --version
+              && test "$(id -u)" = 10001
     steps:
       - uses: actions/checkout@v5
         with:
@@ -94,6 +107,21 @@ jobs:
             type=raw,value=latest,enable=${{ !github.event.release.prerelease }}
       - id: datum
         run: echo "nu=$(date -u '+%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
+      - name: Rooktest (amd64, lokaal geladen)
+        if: matrix.rook
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64
+          load: true
+          tags: rooktest/${{ matrix.naam }}:ci
+          cache-from: type=gha,scope=${{ matrix.naam }}
+      - name: Rooktest draaien
+        if: matrix.rook
+        env:
+          ROOK: ${{ matrix.rook }}
+        run: docker run --rm --read-only --tmpfs /tmp --cap-drop ALL rooktest/${{ matrix.naam }}:ci sh -c "$ROOK"
       - id: push
         uses: docker/build-push-action@v6
         with:
@@ -109,6 +137,8 @@ jobs:
             BUILD_DATUM=${{ steps.datum.outputs.nu }}
           cache-from: type=gha,scope=${{ matrix.naam }}
           cache-to: type=gha,mode=max,scope=${{ matrix.naam }}
+          # SBOM (SPDX) als attestation bij de image: welke pakketten erin zitten.
+          sbom: true
       - uses: actions/attest-build-provenance@v2
         with:
           subject-name: ghcr.io/${{ needs.controle.outputs.eigenaar }}/${{ matrix.naam }}

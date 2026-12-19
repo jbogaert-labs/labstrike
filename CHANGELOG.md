@@ -7,6 +7,36 @@ as release notes; the app shows them on *About & updates*.
 
 ## [Unreleased]
 
+New non-destructive scans in the deep web-pentest profile, and the scanner container is now
+a published release image. No database migration.
+
+### Added
+- **Deep profile: DNS and e-mail hygiene** (`dns`): one `dig` call with plain lookups checks
+  SPF (missing, `+all`/`?all`, duplicate records), DMARC (missing, `p=none`), CAA and DNSSEC
+  for the target's domain. No zone transfer; skipped for IPs and internal domains (`.lan`,
+  `.internal`, `.home.arpa`…); TXT contents are never stored.
+- **Deep profile: technology fingerprint** (`whatweb`, aggression 1 = one GET): recognised
+  web server, CMS and framework versions are listed and, for known products (nginx, Apache,
+  PHP, WordPress, Drupal, IIS, Tomcat, Grafana…), fed into the CVE enrichment as CPEs.
+- nuclei also runs the `takeover` templates by default (dangling CNAME / subdomain takeover).
+- **Release image `pentest-scanner`** (linux/amd64 + linux/arm64) with build provenance, next
+  to the orchestrator and database images. All release images now also carry an SBOM.
+- **CI workflow** for pushes and pull requests: ruff, config/detection-rule/namespace checks,
+  version pins, pytest, shellcheck, `mkdocs build --strict`, and a build + smoke test of the
+  scanner image (every tool starts as non-root, read-only, without capabilities).
+
+### Changed
+- The scanner image cross-compiles nuclei on the build platform instead of under QEMU, so the
+  arm64 release build takes minutes instead of tens of minutes.
+- `DIEP_TOOLS` defaults to `nmap,testssl,nuclei,zap,dns,whatweb`.
+
+### Fixed
+- One-click self-update (`deploy/self-update.sh`) now rebuilds the scanner container when
+  `Dockerfile.scanner` or `docker-compose.yml` changes (non-fatal), so new tools arrive with
+  the update.
+- `deploy/self-update.sh`: `printf | grep -q` under `pipefail` could report "not found" by a
+  SIGPIPE race (shellcheck SC2337); replaced by here-strings.
+
 ## [0.9.2] - 2026-12-17
 
 Bilingual finishing touches: the last Dutch text that still came through in the English
