@@ -1,11 +1,11 @@
 <!doctype html>
-<!--
+{#
   web/templates/rapportjob.html  -  Wachtpagina voor een rapport-PDF (backlog D12)
   WAT:   toont of de PDF nog wacht, bezig is, klaar is (downloadlink) of mislukte.
          Ververst zichzelf elke 3 s zolang het niet klaar is (meta refresh, geen JS,
          dus geen CSP-uitzondering nodig).
   WAAROM: de PDF wordt in de achtergrond gemaakt; zo blijft je browser niet hangen.
--->
+#}
 <html lang="{{ ui_taal() }}">
 <head>
   <meta charset="utf-8">

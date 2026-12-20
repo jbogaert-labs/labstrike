@@ -1,5 +1,5 @@
 <!doctype html>
-<!--
+{#
   web/templates/rapport.html  -  Klantrapport per opdracht (HTML + bron voor de PDF)
   WAT:   Managementsamenvatting, scope en aanpak, overzichtstabel en per bevinding
          ernst/CVSS, bewijs, hersteladvies en hertestresultaat. Tweetalig via de
@@ -9,7 +9,7 @@
          Dezelfde HTML wordt door WeasyPrint naar PDF omgezet (voor_pdf = True
          verbergt dan de schermknoppen).
   VEILIG: alle DB-tekst gaat door Jinja-autoescape; bewijs is vooraf geredigeerd.
--->
+#}
 <html lang="{{ taal }}">
 <head>
   <meta charset="utf-8">
