@@ -44,7 +44,7 @@ def opdracht():
                   ON CONFLICT (id) DO NOTHING""")
     db.execute("""INSERT INTO targets (ip, hostname, in_scope, engagement_id)
                   SELECT (%s || g)::inet, 'u10-' || g, TRUE, %s FROM generate_series(1, 20) g
-                  ON CONFLICT (ip) DO UPDATE SET engagement_id = EXCLUDED.engagement_id""", (NET, eid))
+                  ON CONFLICT (ip) DO UPDATE SET engagement_id = EXCLUDED.engagement_id, in_scope = TRUE""", (NET, eid))
     tids = [r["id"] for r in db.query("SELECT id FROM targets WHERE engagement_id = %s ORDER BY id", (eid,))]
     db.execute("""INSERT INTO findings (id, target_id, host, port, title, severity, status, engagement_id)
                   SELECT 'F-u10-' || g, (%s::int[])[1 + g %% 20], (%s || (1 + g %% 20))::inet, 1 + g %% 60000,

@@ -53,16 +53,16 @@ def test_foute_nooit_regel_telt_niet_mee(monkeypatch):
 def test_rapport_filtert_nooit_aanraken_en_archief(monkeypatch):
     doelen = [
         {"id": 1, "ip": "198.51.100.10", "hostname": "a", "rol": None, "doeltype": "productie",
-         "gearchiveerd": False},
+         "gearchiveerd": False, "in_scope": True},
         {"id": 2, "ip": "198.51.100.42", "hostname": "lab", "rol": "wegwerp-lab",
-         "doeltype": "productie", "gearchiveerd": False},
+         "doeltype": "productie", "gearchiveerd": False, "in_scope": True},
         {"id": 3, "ip": "198.51.100.11", "hostname": "oud", "rol": None, "doeltype": "productie",
-         "gearchiveerd": True},
+         "gearchiveerd": True, "in_scope": True},
     ]
     bev = [
-        {"id": 10, "target_id": 1, "tgt_ip": "198.51.100.10", "tgt_gearchiveerd": False},
-        {"id": 11, "target_id": 2, "tgt_ip": "198.51.100.42", "tgt_gearchiveerd": False},
-        {"id": 12, "target_id": 3, "tgt_ip": "198.51.100.11", "tgt_gearchiveerd": True},
+        {"id": 10, "target_id": 1, "tgt_ip": "198.51.100.10", "tgt_gearchiveerd": False, "tgt_in_scope": True},
+        {"id": 11, "target_id": 2, "tgt_ip": "198.51.100.42", "tgt_gearchiveerd": False, "tgt_in_scope": True},
+        {"id": 12, "target_id": 3, "tgt_ip": "198.51.100.11", "tgt_gearchiveerd": True, "tgt_in_scope": True},
     ]
     gezien = {}
 
