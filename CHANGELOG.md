@@ -43,6 +43,10 @@ as release notes; the app shows them on *About & updates*.
 - **Live update log** (*About & updates*): lines go through the same secret redaction as the
   action log before any logged-in user can read them.
 - The **Traffic (Wireshark)** module is labelled *Experimental*, like the other infra modules.
+- **The scheduler no longer stalls silently.** The AI assessment after each cycle ran inside
+  the cycle and could hold the scheduler for hours with a slow model, so later windows were
+  skipped. It now runs in the background, and the dashboard says why the scheduler is idle:
+  a cycle that hangs, every target unreachable, or no cycle for two hours.
 
 ### Security
 - **Content-Security-Policy now sets `form-action`.** Forms may only post to the app itself
