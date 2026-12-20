@@ -14,13 +14,30 @@
 #        Backlog L3: als vangnet gaat elke regel bovendien door RedactieFilter, met
 #        dezelfde redactie als het actielogboek (bekende eigen geheimen, Bearer,
 #        cfi_/cfa_/ghp_, user:pass@, wachtwoord=...). Ook de traceback.
+#        Deep scan 20-12 (CodeQL py/log-injection): the message itself is always one
+#        line. Line breaks become a visible marker and ANSI/control characters are
+#        dropped, so a value from a request (a login name, a URL parameter, a target
+#        name) can never forge an extra log line or recolour a terminal.
 # =============================================================================
 import logging
 import os
+import re
 import sys
 import threading
 
 _bezig = threading.local()
+
+# Every line break a log viewer may honour: CR, LF, VT, FF, NEL and the Unicode
+# line/paragraph separators. Replaced by a visible marker, not removed, so the
+# original text stays readable. Tracebacks keep their line breaks (exc_text is
+# built by us, not by the caller).
+_REGELEINDE = re.compile(r"\r\n|[\r\n\x0b\x0c\x85\u2028\u2029]")
+
+
+def een_regel(bericht: str) -> str:
+    """The message as a single line without control characters (see above)."""
+    from .stuurtekens import zonder_stuurtekens
+    return zonder_stuurtekens(_REGELEINDE.sub(" \u23ce ", bericht))
 
 
 class RedactieFilter(logging.Filter):
@@ -43,7 +60,7 @@ class RedactieFilter(logging.Filter):
                 bericht = record.getMessage()
             except Exception:  # kapotte %-opmaak: liever ruw dan niets, wel geredigeerd
                 bericht = f"{record.msg} {record.args}"
-            record.msg, record.args = redigeer(bericht), None
+            record.msg, record.args = een_regel(redigeer(bericht)), None
             if record.exc_info and not record.exc_text:
                 record.exc_text = logging.Formatter().formatException(record.exc_info)
             if record.exc_text:
