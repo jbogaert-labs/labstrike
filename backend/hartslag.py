@@ -26,7 +26,7 @@ HARTSLAG_INTERVAL_SEC = 20
 # Een run zonder hartslag sinds zoveel seconden (en ook niet recent aangemaakt/gestart)
 # is een wees. Ruim boven het interval, zodat een trage DB-update nooit een levende run raakt.
 WEES_NA_SEC = 120
-TABELLEN = ("webpentest_runs", "infra_runs", "dbpentest_runs")
+TABELLEN = ("webpentest_runs", "infra_runs", "dbpentest_runs", "codescan_runs")
 WEES_SQL = (f"COALESCE(hartslag_op, gestart_op, aangemaakt_op) < now() - interval '{WEES_NA_SEC} seconds'")
 
 

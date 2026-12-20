@@ -105,6 +105,9 @@ def _laad_manifest() -> list[dict]:
             "achter_npm": p.get("achter_npm") is True,
             "web_paden": [str(x) for x in (p.get("web_paden") or [])
                           if isinstance(x, str) and x.startswith("/")],
+            # Code-scan module (20-12): published container images of this project
+            # (e.g. ghcr.io/<owner>/<name>:latest). Scope is checked in backend/codescan.py.
+            "images": [str(x).strip() for x in (p.get("images") or []) if isinstance(x, str) and x.strip()],
         })
     return uit
 

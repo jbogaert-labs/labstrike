@@ -8,7 +8,7 @@ Elke sleutel die de orchestrator uit de omgeving leest (op de box: `config/confi
 Secrets staan **nooit** in `config.env`: daar staat enkel het pad naar een 600-bestand
 (sleutels die eindigen op `_FILE`).
 
-Aantal sleutels: **180**.
+Aantal sleutels: **190**.
 
 ## Database
 
@@ -197,6 +197,21 @@ Aantal sleutels: **180**.
 | `DBPENTEST_TIMEOUT` | `"6"` | Time-out per verbinding/verzoek in seconden. |
 | `DBPENTEST_PAUZE_MS` | `"200"` | Pauze tussen twee verbindingen in milliseconden (spaart de clusters, ook in productie). |
 | `DBPENTEST_MAX_VERBINDINGEN` | `"250"` | Maximaal aantal verbindingen per run (vangnet; MariaDB blokkeert een host na max_connect_errors). |
+
+## Code-scan module (backend/codescan.py, 20-12)
+
+| Sleutel | Standaard | Uitleg |
+|---|---|---|
+| `CODESCAN_CONTAINER` | `"pentest-codescan"` | WHY: run the public security scanners (Semgrep, gitleaks, Trivy, Grype, pip-audit, npm audit, govulncheck, OpenSSF Scorecard) against our OWN repositories and container images and bundle the results per project. These scans read a git clone and query registries/advisory databases; they never connect to a server of ours. Name of the container with the code scanners (Dockerfile.codescan). |
+| `CODESCAN_TOOLS` | `"gitleaks,semgrep,trivy,grype,pip-audit,npm-audit,govulncheck,scorecard"` | Which scanners a code-scan run uses (comma-separated): gitleaks, semgrep, trivy, grype, pip-audit, npm-audit, govulncheck, scorecard. |
+| `CODESCAN_EIGENAARS` | `"jbogaert-labs"` | GitHub owners (users/organisations, comma-separated) whose repositories may be scanned. Any other repository is refused. |
+| `CODESCAN_IMAGE_PREFIXEN` | `"ghcr.io/jbogaert-labs/"` | Image prefixes (comma-separated) that may be scanned, e.g. ghcr.io/<owner>/. Any other image is refused. |
+| `CODESCAN_PLATFORM_REPO` | `"https://github.com/jbogaert-labs/pentest"` | Repository of this platform itself, scanned as project 'pentest' (empty = leave the platform out). |
+| `CODESCAN_PLATFORM_IMAGES` | `"ghcr.io/jbogaert-labs/pentest-orchestrator:latest,ghcr.io/jbogaert-labs/pentest-db:latest," "ghcr.io/jbogaert-labs/pentest-scanner:latest"` | Published images of this platform (comma-separated), scanned with project 'pentest'. |
+| `CODESCAN_TIMEOUT_MIN` | `"20"` | Maximum duration per scanner in minutes (then 'timeout' stops it). |
+| `CODESCAN_SEMGREP_CONFIG` | `"p/default"` | Semgrep rule set (registry name such as p/default, or a path inside the container). Fetched from semgrep.dev at scan time. |
+| `CODESCAN_GIT_DIEPTE` | `"0"` | Git history depth of the clone; 0 = full history (gitleaks then checks every commit). |
+| `CODESCAN_GITHUB_TOKEN_FILE` | `""` | File (mode 600) with a read-only GitHub token: needed for OpenSSF Scorecard and for cloning private repositories. Empty = Scorecard is skipped. |
 
 ## Infra-pentestmodules (backend/infrakern.py + backend/infra_*.py, 13-12)
 
