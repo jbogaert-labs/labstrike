@@ -1278,3 +1278,29 @@ ALTER TABLE webpentest_runs ADD CONSTRAINT webpentest_runs_diep_bevestigd
 -- met de hostnaam als Host-header en SNI. Bewaard zodat het rapport toont waarlangs
 -- getest werd. Idempotent.
 ALTER TABLE webpentest_runs ADD COLUMN IF NOT EXISTS via TEXT;
+
+-- codescan_runs (20-12): code- and supply-chain scans of our OWN repositories and images
+-- (backend/codescan.py, container pentest-codescan). One row = one project scanned by
+-- Semgrep, gitleaks, Trivy, Grype, pip-audit, npm audit, govulncheck and OpenSSF Scorecard.
+-- REDACTION: findings hold rule/package/version/path/reference only; never a secret value
+-- (gitleaks --redact) or a source-code snippet. Idempotent.
+CREATE TABLE IF NOT EXISTS codescan_runs (
+    id             BIGSERIAL PRIMARY KEY,
+    project        TEXT NOT NULL,                -- slug ('pentest' = this platform)
+    project_naam   TEXT NOT NULL,
+    repo           TEXT NOT NULL DEFAULT '',     -- https://github.com/<owner>/<repo>, '' = none in scope
+    images         TEXT[] NOT NULL DEFAULT '{}',
+    status         TEXT NOT NULL DEFAULT 'wachtrij'
+                   CHECK (status IN ('wachtrij', 'bezig', 'klaar', 'mislukt', 'gestopt')),
+    gestart_door   TEXT NOT NULL DEFAULT '',
+    aangemaakt_op  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    gestart_op     TIMESTAMPTZ,
+    klaar_op       TIMESTAMPTZ,
+    hartslag_op    TIMESTAMPTZ,
+    tools          JSONB NOT NULL DEFAULT '{}'::jsonb,   -- per tool: status, targets, findings, note
+    bevindingen    JSONB NOT NULL DEFAULT '[]'::jsonb,
+    telling        JSONB NOT NULL DEFAULT '{}'::jsonb,   -- per severity
+    scorecard      NUMERIC(4, 1),                        -- OpenSSF Scorecard 0-10
+    fout           TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_codescan_runs_project ON codescan_runs(project, id DESC);
