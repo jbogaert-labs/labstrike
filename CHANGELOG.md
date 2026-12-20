@@ -40,6 +40,9 @@ as release notes; the app shows them on *About & updates*.
 - **Crash report export**: the e-mail masking pattern could take over a second on long log
   lines without an `@` (quadratic regex); it now has bounded lengths and stays linear.
 - **Crash report download** uses the shared, safe `Content-Disposition` header builder.
+- **English interface**: the engagement report follows the visitor's language when no
+  `?taal=` is given, the reason an engagement cannot be activated is translated, and the
+  developer notes at the top of each template are no longer sent to the browser.
 - **Live update log** (*About & updates*): lines go through the same secret redaction as the
   action log before any logged-in user can read them.
 - The **Traffic (Wireshark)** module is labelled *Experimental*, like the other infra modules.
