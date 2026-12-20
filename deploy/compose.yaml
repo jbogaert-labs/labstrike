@@ -59,12 +59,17 @@ services:
     # een update ook het schema bijwerkt. De orchestrator wacht tot dit gelukt is.
     restart: "no"
     network_mode: none
-    command: ["/pentest-db/migreer.sh"]
+    # Before migrating: hand the results volume to the orchestrator's non-root user
+    # (uid 10001). WHY here: this one-shot service already runs as root with the
+    # default capabilities, so the orchestrator itself needs no CHOWN capability.
+    # Also fixes volumes created by older versions, when the app still ran as root.
+    command: ["sh", "-c", "chown -R 10001:10001 /app/results && exec /pentest-db/migreer.sh"]
     environment:
       POSTGRES_DB: orchestrator
       POSTGRES_USER: orchestrator
     volumes:
       - pgsock:/var/run/postgresql
+      - results:/app/results
     depends_on:
       db:
         condition: service_healthy
@@ -81,6 +86,8 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+    # Run as the image's non-root user (uid/gid 10001), also with older images.
+    user: "10001:10001"
     # Minimale rechten: geen capabilities, geen privilege-escalatie, geen docker-socket.
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

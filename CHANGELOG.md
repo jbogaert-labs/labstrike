@@ -32,6 +32,13 @@ as release notes; the app shows them on *About & updates*.
   action log before any logged-in user can read them.
 - The **Traffic (Wireshark)** module is labelled *Experimental*, like the other infra modules.
 
+### Security
+- **The orchestrator image no longer runs as root.** It switches to a dedicated user
+  (uid/gid 10001). The one-line install and the Lokale AI plugin also set this user in their
+  compose file, and the migrate step hands the results volume to it, so existing installs
+  keep their data. The home-lab stack (`docker-compose.yml`) keeps running the orchestrator
+  as root on purpose, because it drives the attacker container through the Docker socket.
+
 ## [0.10.0] - 2026-12-19
 
 New non-destructive scans in the deep web-pentest profile, a passive traffic module with a
