@@ -196,9 +196,12 @@ fi
 # --- 3. Orchestrator herbouwen als code/UI/compose wijzigde -----------------
 # GIT_COMMIT gaat als build-arg mee (docker-compose.yml), zodat het dashboard toont
 # welke commit er draait. Enkel het korte commit-id, geen geheim.
-export GIT_COMMIT="$(git rev-parse --short HEAD)"
+# Eerst toekennen, dan exporteren (shellcheck SC2155): zo maskeert export geen fout.
+GIT_COMMIT="$(git rev-parse --short HEAD)"
+export GIT_COMMIT
 # Over & updates: builddatum mee (UTC); geen release-label, want we volgen een branch.
-export BUILD_DATUM="$(date -u '+%FT%TZ')"
+BUILD_DATUM="$(date -u '+%FT%TZ')"
+export BUILD_DATUM
 export APP_VERSIE=""
 if raakt '^(backend/|web/|Dockerfile\.orchestrator$|docker-compose\.yml$)'; then
     log "orchestrator-bouwstenen gewijzigd -> orchestrator herbouwen."
