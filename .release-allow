@@ -1,0 +1,16 @@
+#RELEASEALLOW uitleg elke regel is een ERE die een volledige scanregel vrijgeeft dus houd ze smal en zet nooit een lege regel
+#RELEASEALLOW 1 publieke docs-site is de enige toegelaten jbogaert be naam
+docs\.jbogaert\.be/(pentest|\$REPO|\$Repo|<repo>)/
+#RELEASEALLOW 2 publieke GitHub Sponsors-link van de maker bewust gekozen
+github\.com/sponsors/Jonasz1996
+#RELEASEALLOW 3 documentatievoorbeeldnet 10 punt 0 slash 16 en demonet 10 punt 20 punt 30 slash 24 nooit echte adressen
+(^|[^0-9])10\.0\.[0-9]{1,3}\.[0-9]{1,3}
+(^|[^0-9])10\.20\.30\.[0-9]{1,3}
+#RELEASEALLOW 4 definities van hele privebereiken RFC1918 als standaard of vangnet geen host
+192\.168\.0\.0/16
+172\.16\.0\.0/12
+#RELEASEALLOW 5 de scanregel zelf in de lokale proef van de lekscan bevat de zoekpatronen
+^scripts/publiek-scan\.sh:[0-9]+:PATROON='
+#RELEASEALLOW 6 meta-tests die de lekscan zelf bewaken noemen de verboden patronen of het docs-domein
+^tests/test_publiek_klaar\.py:[0-9]+: +assert r not in \{
+^tests/test_installatie_1regel\.py:[0-9]+:.*docs\.jbogaert\.be

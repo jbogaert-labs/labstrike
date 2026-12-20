@@ -7,6 +7,28 @@ as release notes; the app shows them on *About & updates*.
 
 ## [Unreleased]
 
+### Changed
+- **Development moved to this repository** (`jbogaert-labs/pentest` is now the source; there is
+  no separate private export any more). The full test suite (about 2,700 tests, including the
+  database and end-to-end tests), the backlog, the operations runbook and the self-deploy
+  timer for a home-lab install now live here too.
+- **CI** now runs everything on every pull request: gitleaks plus a scan for internal
+  addresses and names, ruff, pip-audit, all tests against a throw-away PostgreSQL 16 with
+  coverage (diff coverage on pull requests), a browser smoke test of the UI, the docs build,
+  and builds of the orchestrator, database, plugin, scanner and Wireshark images.
+- **Dependabot** opens one grouped pull request per week for Python packages, Docker base
+  images and GitHub Actions.
+
+### Fixed
+- **Crash report export**: shortened IPv6 addresses (`fe80::1`, `2001:db8::5`, `::1`) are now
+  masked too; before, only the full notation was.
+- **Crash report export**: the e-mail masking pattern could take over a second on long log
+  lines without an `@` (quadratic regex); it now has bounded lengths and stays linear.
+- **Crash report download** uses the shared, safe `Content-Disposition` header builder.
+- **Live update log** (*About & updates*): lines go through the same secret redaction as the
+  action log before any logged-in user can read them.
+- The **Traffic (Wireshark)** module is labelled *Experimental*, like the other infra modules.
+
 ## [0.10.0] - 2026-12-19
 
 New non-destructive scans in the deep web-pentest profile, a passive traffic module with a

@@ -23,7 +23,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 
-from . import auth, crashrapport, over
+from . import auth, crashrapport, over, webbeveiliging
 from .config import config
 
 router = APIRouter()
@@ -72,8 +72,9 @@ def crash_export(request: Request, maskeren: str = "1"):
     tekst = crashrapport.export(maskeren=maskeren != "0")
     versie = re.sub(r"[^0-9A-Za-z.-]", "", over.huidige_versie())[:30] or "onbekend"
     naam = f"crashrapport-{versie}-{datetime.now(timezone.utc):%Y%m%d-%H%M}.txt"
+    # Gedeelde header-bouwer (backlog M4): nooit handgemaakte Content-Disposition.
     return PlainTextResponse(tekst, headers={
-        "Content-Disposition": f'attachment; filename="{naam}"',
+        **webbeveiliging.bijlage(naam),
         "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
 

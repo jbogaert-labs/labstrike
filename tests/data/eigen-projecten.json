@@ -1,0 +1,208 @@
+{
+  "_commentaar": [
+    "Testmanifest (20-12, publieke repo): kopie van de vorm van config/eigen-projecten.json",
+    "met voorbeeld-repo's. conftest.py gebruikt dit enkel als er geen echt manifest is.",
+    "Echte manifesten staan nooit in git (config/eigen-projecten.json staat in .gitignore)."
+  ],
+  "projecten": [
+    {
+      "slug": "media-platform",
+      "naam": "Media/office/file-platform",
+      "repo": "https://github.com/example/alles-in-1-file-office-media-platform",
+      "stack": "FastAPI (Python 3.12) + React/TypeScript/Vite, Docker Compose, 3 nodes",
+      "beschrijving": "Self-hosted bestanden + office-bewerking + mediastreaming (rol van Nextcloud/OnlyOffice/Plex). Groot webaanvalsoppervlak: SPA, API, bestand-upload en mediastreaming.",
+      "poorten": [
+        80,
+        443,
+        8000
+      ],
+      "categorieen": [
+        "recon",
+        "web",
+        "tls"
+      ],
+      "ip": "",
+      "nooit_aanvallen": false,
+      "exploits": [
+        "EXP-recon-nmap-top100",
+        "EXP-recon-web",
+        "EXP-recon-tls",
+        "EXP-web-http-enum",
+        "EXP-web-git-config-leak",
+        "EXP-web-vuln-nse",
+        "EXP-web-nikto",
+        "EXP-web-sqlmap"
+      ],
+      "opmerking": "Bestand-upload + office-conversie = extra oppervlak; http-enum/nikto zoeken blootgestelde upload-/beheerpaden. sqlmap enkel op een wegwerp-kloon met snapshot.",
+      "web_url": "",
+      "web_paden": [
+        "/api/files",
+        "/api/shares",
+        "/api/users",
+        "/api/admin/settings"
+      ]
+    },
+    {
+      "slug": "homepage",
+      "naam": "Homelab-dashboard (homepage)",
+      "repo": "https://github.com/example/homepage",
+      "stack": "FastAPI (uvicorn :8000) + React-frontend + PostgreSQL + nginx (:8080/:8443)",
+      "beschrijving": "Homelab-dashboard (vervanger van homepage.dev/Uptime Kuma): monitoring, integraties, SSH-terminal, logs, back-ups, Wake-on-LAN. SSH-terminal en PostgreSQL maken auth-/SSH-/DB-tests extra relevant.",
+      "poorten": [
+        80,
+        443,
+        8080,
+        8443,
+        8000,
+        22,
+        5432
+      ],
+      "categorieen": [
+        "recon",
+        "web",
+        "tls",
+        "ssh",
+        "database"
+      ],
+      "ip": "",
+      "nooit_aanvallen": false,
+      "exploits": [
+        "EXP-recon-nmap-top100",
+        "EXP-recon-nmap-allports",
+        "EXP-recon-web",
+        "EXP-recon-tls",
+        "EXP-recon-ssh-hardening",
+        "EXP-web-http-enum",
+        "EXP-web-git-config-leak",
+        "EXP-web-vuln-nse",
+        "EXP-web-nikto",
+        "EXP-pg-exposed",
+        "EXP-ssh-weakcreds",
+        "EXP-web-sqlmap"
+      ],
+      "opmerking": "SSH-terminal: ssh-hardening leest aangeboden algoritmes + of wachtwoord-login aan staat. PostgreSQL: pg-exposed bevestigt of de DB LAN-breed antwoordt. ssh-weakcreds/sqlmap enkel op een wegwerp-kloon met snapshot.",
+      "web_url": "",
+      "web_paden": [
+        "/api/settings",
+        "/api/hosts",
+        "/api/backups",
+        "/api/terminal/sessions",
+        "/api/logs"
+      ]
+    },
+    {
+      "slug": "vaultx",
+      "naam": "VaultX (wachtwoord-/secretsplatform)",
+      "repo": "https://github.com/example/vaultx",
+      "stack": "Rust-backend + React/TypeScript/Vite SPA (strikte CSP), Authentik/OIDC/SSO, LDAP, Bitwarden-API, browser-extensie",
+      "beschrijving": "Self-hosted wachtwoord- en secretsplatform (E2E-versleuteld, Bitwarden-compatibel) met Authentik als identiteitsbron. ZEER gevoelig: enkel read-only scans op de echte kluis; alles destructiefs uitsluitend op een wegwerp-kloon.",
+      "poorten": [
+        80,
+        443,
+        8443
+      ],
+      "categorieen": [
+        "recon",
+        "web",
+        "tls"
+      ],
+      "ip": "",
+      "nooit_aanvallen": false,
+      "exploits": [
+        "EXP-recon-nmap-top100",
+        "EXP-recon-web",
+        "EXP-recon-tls",
+        "EXP-recon-tls-breed",
+        "EXP-web-http-enum",
+        "EXP-web-git-config-leak",
+        "EXP-web-vuln-nse"
+      ],
+      "opmerking": "Secretsplatform: TLS/CSP en header-/methodecontrole wegen zwaar (recon-tls-breed + recon-web). GEEN brute/sqlmap in het voorbereide plan — de echte kluis blijft scan-only; destructief testen hoort op een aparte wegwerp-kloon.",
+      "web_url": "",
+      "web_paden": [
+        "/api/sync",
+        "/api/ciphers",
+        "/api/accounts/profile",
+        "/admin"
+      ]
+    },
+    {
+      "slug": "cssthema",
+      "naam": "CSS-thema (website)",
+      "repo": "https://github.com/example/cssthema",
+      "stack": "Statische website/thema achter nginx, via Cloudflare online",
+      "beschrijving": "Website met eigen CSS-thema die deze week via Cloudflare online gaat. Vooral headers, TLS, gevoelige bestanden in de webroot en externe scripts (SRI) zijn relevant.",
+      "poorten": [
+        80,
+        443
+      ],
+      "categorieen": [
+        "recon",
+        "web",
+        "tls"
+      ],
+      "ip": "",
+      "nooit_aanvallen": false,
+      "exploits": [
+        "EXP-recon-nmap-top100",
+        "EXP-recon-web",
+        "EXP-recon-tls",
+        "EXP-web-http-enum",
+        "EXP-web-git-config-leak"
+      ],
+      "opmerking": "Toegevoegd 13-12 voor de web-pentestmodule. Repo-URL nakijken. Statische site: geen login verwacht, dus web_paden leeg.",
+      "web_url": "",
+      "web_paden": []
+    },
+    {
+      "slug": "clusterforge",
+      "naam": "ClusterForge (cluster-orchestrator)",
+      "repo": "https://github.com/example/ClusterForge",
+      "stack": "Go-backend + REST-API (cfi_/cfa_-tokens), levert de inventaris aan deze orchestrator",
+      "beschrijving": "Cluster-orchestrator die deze pentest-orchestrator van doelen voorziet (GET /api/v1/pentest/nodes). Pentesten = recon + web/API + TLS; voorzichtig, want het is de live inventarisbron.",
+      "poorten": [
+        80,
+        443,
+        8080
+      ],
+      "categorieen": [
+        "recon",
+        "web",
+        "tls"
+      ],
+      "ip": "",
+      "nooit_aanvallen": false,
+      "exploits": [
+        "EXP-recon-nmap-top100",
+        "EXP-recon-nmap-allports",
+        "EXP-recon-web",
+        "EXP-recon-tls",
+        "EXP-web-http-enum",
+        "EXP-web-git-config-leak",
+        "EXP-web-vuln-nse"
+      ],
+      "opmerking": "CF is de inventarisbron van deze orchestrator; enkel read-only/intrusive recon en nooit destructief op de live CF. Een wegwerp-kloon van CF mag wel vollediger getest worden.",
+      "web_url": "",
+      "web_paden": [
+        "/api/v1/nodes",
+        "/api/v1/pentest/nodes",
+        "/api/import/v1/nodes"
+      ]
+    },
+    {
+      "slug": "aiverslag",
+      "naam": "AI-verslag",
+      "repo": "https://github.com/example/aiverslag",
+      "stack": "Python (collect.py/app.py/llm.py) + nginx + systemd, Android-app",
+      "beschrijving": "AI-verslaggeving die op de AI-server draait. Die box staat op de nooit-aanraken-lijst.",
+      "poorten": [],
+      "categorieen": [],
+      "ip": "",
+      "nooit_aanvallen": true,
+      "exploits": [],
+      "opmerking": "DRAAIT OP DE AI-SERVER -> NOOIT aanvallen of als doel registreren. Enkel hier gedocumenteerd zodat duidelijk is dat dit project bewust buiten scope valt. Zet het IP van de AI-server in SCOPE_NEVER_TOUCH; de scope-poort blokkeert het dan sowieso.",
+      "web_url": "",
+      "web_paden": []
+    }
+  ]
+}

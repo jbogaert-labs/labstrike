@@ -384,6 +384,14 @@ _LOG_TEKENS = re.compile(r"[^\t\x20-\x7e]")
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
 
+def _redigeer(tekst: str) -> str:
+    try:
+        from .actielog import redigeer
+        return redigeer(tekst) or ""
+    except Exception:   # redactie onbeschikbaar: liever niets dan een geheim
+        return "*** (redactie mislukt)"
+
+
 def update_log(vanaf: int = 0) -> dict:
     """Live uitvoer van de host-updater (UPDATE_DIR/update.log, door self-update.sh
     bij elke update opnieuw begonnen). {regels, positie, ingekort}: 'positie' is de
@@ -409,7 +417,10 @@ def update_log(vanaf: int = 0) -> dict:
     if start > vanaf:
         # Midden in een regel begonnen: die halve regel weglaten.
         tekst = tekst.split("\n", 1)[1] if "\n" in tekst else ""
-    regels = [_LOG_TEKENS.sub("", _ANSI.sub("", r))[:500] for r in tekst.split("\n")]
+    # Zelfde redactie als het actielogboek (tokens, user:pass@, wachtwoord=...).
+    # WAAROM (20-12): elke ingelogde gebruiker mag dit log lezen, en de host-updater
+    # schrijft er de uitvoer van git/docker in; een geheim mag er nooit doorheen.
+    regels = [_redigeer(_LOG_TEKENS.sub("", _ANSI.sub("", r)))[:500] for r in tekst.split("\n")]
     if regels and regels[-1] == "":
         regels.pop()
     return {"regels": regels, "positie": grootte, "ingekort": start > vanaf}

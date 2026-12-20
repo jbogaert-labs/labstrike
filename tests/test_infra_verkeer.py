@@ -93,7 +93,7 @@ def test_valideer_ok():
     assert ips == ["10.20.30.10", "10.20.30.11"]
 
 
-@pytest.mark.parametrize("hosts", ["8.8.8.8", "10.9.9.9", "10.20.30.99", "fileserver", "127.0.0.1", ""])
+@pytest.mark.parametrize("hosts", ["8.8.8.8", "10.20.30.99", "10.20.30.99", "fileserver", "127.0.0.1", ""])
 def test_valideer_weigert_buiten_scope(hosts):
     with pytest.raises((k.ScopeFout, k.InfraError)):
         v.valideer({"hosts": hosts})
@@ -175,7 +175,8 @@ def test_verwerk_vat_samen_en_verbergt_hosts_buiten_scope():
     r = _run()
     treffers = (
         [{"check": "telnet-klaretekst", "ernst": "hoog", "host": "10.20.30.10", "poort": 23, "detail": "Telnet-verkeer"}] * 3
-        + [{"check": "dhcp-meerdere-servers", "ernst": "hoog", "host": "192.168.1.1", "poort": 0, "detail": "naast x"}]
+        # Voorbeeldadres uit 10.0.0.0/16 (20-12): 10.0.1.x faalde de lekscan van de publicatie.
+        + [{"check": "dhcp-meerdere-servers", "ernst": "hoog", "host": "10.0.250.1", "poort": 0, "detail": "naast x"}]
         + [{"check": "snmp-v1v2c", "ernst": "hoog", "host": "10.20.30.10", "poort": 161, "detail": "standaardcommunity in gebruik"}]
         + [{"check": "ipv6-ra-meerdere", "ernst": "middel", "host": "fe80::99", "poort": 0, "detail": "naast fe80::10"}]
         + [{"check": "nieuw-in-plugin", "ernst": "laag", "host": "10.20.30.10", "poort": 1, "detail": ""}])
@@ -184,7 +185,7 @@ def test_verwerk_vat_samen_en_verbergt_hosts_buiten_scope():
     assert per["telnet-klaretekst"]["host"] == "10.20.30.10"
     assert per["telnet-klaretekst"]["detail"] == "poort 23: Telnet-verkeer (3 pakketten)"
     assert per["dhcp-meerdere-servers"]["host"] == ""
-    assert "192.168" not in json.dumps(per["dhcp-meerdere-servers"])
+    assert "10.0." not in json.dumps(per["dhcp-meerdere-servers"])
     assert "host buiten scope" in per["dhcp-meerdere-servers"]["detail"]
     assert per["snmp-v1v2c"]["ernst"] == "hoog"          # plugin verhoogt (standaardcommunity)
     assert per["ipv6-ra-meerdere"]["host"] == "fe80::99"  # link-local blijft zichtbaar

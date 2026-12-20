@@ -305,7 +305,7 @@ Aantal sleutels: **180**.
 | Sleutel | Standaard | Uitleg |
 |---|---|---|
 | `ACTIELOG_STRENG` | `"true"` | Fail-closed aan/uit. WAAROM configureerbaar: standaard AAN (geen aanval zonder logregel). Enkel als noodklep bij een migratieprobleem uit te zetten via ACTIELOG_STRENG=false in config.env; dan wordt een logfout enkel een waarschuwing. _(in `backend/actielog.py`)_ |
-| `LOG_BESTAND` | `os.path.join(config.RESULTS_DIR, "logs", "orchestrator.log")` | — _(in `backend/crashrapport.py`)_ |
+| `LOG_BESTAND` | `os.path.join(config.RESULTS_DIR, "logs", "orchestrator.log")` | Pad van het blijvende logbestand (zelfde sleutel als logging_setup); leeg = geen logstaart. _(in `backend/crashrapport.py`)_ |
 | `LOG_BESTAND_MB` | `"20"` | Maximale grootte van één logbestand in MB vóór het roteert. _(in `backend/logging_setup.py`)_ |
 | `LOG_BESTAND_AANTAL` | `"10"` | Aantal oude logbestanden dat bewaard blijft (orchestrator.log.1 ... .N). _(in `backend/logging_setup.py`)_ |
 | `LOG_LEVEL` | `"INFO"` | Logniveau van de containerlog: DEBUG, INFO (standaard), WARNING of ERROR. _(in `backend/logging_setup.py`)_ |

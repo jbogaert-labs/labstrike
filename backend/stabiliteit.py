@@ -21,6 +21,8 @@ EXPERIMENTEEL: frozenset[str] = frozenset({
     "infra:proxmox",
     "infra:authentik",
     "infra:npm",
+    # Verkeer (Wireshark, v0.10.0): nieuw en passief, maar nog niet breed getest.
+    "infra:verkeer",
 })
 
 
