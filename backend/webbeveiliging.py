@@ -268,6 +268,16 @@ async def _te_groot(scope, receive, send, grens: int) -> None:
     await resp(scope, receive, send)
 
 
+def _is_invoerfout(e: BaseException) -> bool:
+    """Did PostgreSQL refuse a value as data (class 22: invalid text representation,
+    NUL character, numeric out of range, string too long, ...)?"""
+    try:
+        import psycopg
+    except ImportError:   # pragma: no cover - psycopg is a hard dependency
+        return False
+    return isinstance(e, psycopg.DataError)
+
+
 class WebBeveiligingMiddleware:
     """Zie bovenaan. Pure ASGI (geen BaseHTTPMiddleware) zodat streaming-antwoorden
     (archief.zip, logboek-export) ongemoeid blijven."""
@@ -357,9 +367,20 @@ class WebBeveiligingMiddleware:
             if gestart:
                 raise
             await _te_groot(scope, receive, send_met_headers, grens)
-        except Exception:
+        except Exception as e:
             if gestart:
                 raise
+            # Deep scan 20-12 (ZAP active scan): input the database refuses as data
+            # (text where an IP address belongs, a NUL character, a number out of
+            # range) is the visitor's mistake, not a crash: 400 and a one-line
+            # warning instead of a 500 with a full traceback. Routes still validate
+            # their own input; this is the safety net for the ones that miss a case.
+            if _is_invoerfout(e):
+                _log.warning("%s %s refused: invalid input (%s)", scope.get("method"),
+                             scope.get("path"), type(e).__name__)
+                resp = _foutpagina(scope, "ongeldig", 400)
+                await resp(scope, receive, send_met_headers)
+                return
             _log.exception("onverwachte fout op %s %s", scope.get("method"), scope.get("path"))
             resp = _foutpagina(scope, "intern", 500)
             await resp(scope, receive, send_met_headers)

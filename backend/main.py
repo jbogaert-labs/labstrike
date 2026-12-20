@@ -8,6 +8,7 @@
 #        destructieve aanvallen en de AI-analyse komen in de volgende fases.
 # =============================================================================
 import html
+import ipaddress
 import os
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
@@ -1079,6 +1080,7 @@ def _vreemde_finding_id(fid: str) -> bool:
 # -----------------------------------------------------------------------------
 @app.post("/targets")
 def add_target(
+    request: Request,
     ip: str = Form(...),
     hostname: str = Form(""),
     vlan: str = Form(""),
@@ -1089,9 +1091,19 @@ def add_target(
     vm_type: str = Form("qemu"),
     doeltype: str = Form("productie"),
 ):
+    # Deep scan 20-12 (ZAP active scan): anything that is not an IP address gave a
+    # 500 from PostgreSQL (column type inet), as did a NUL character, a "digit"
+    # such as "²" (isdigit, but int() fails) or a number beyond the integer range.
+    # Validate here and answer 400 with a readable message instead.
+    try:
+        ip = str(ipaddress.ip_address(ip.strip()))
+    except ValueError:
+        return _fout_html(request, "ongeldig IP {v0}", 400, terug=True, v0=ip.strip()[:60])
+    hostname, rol, proxmox_node = (stuurtekens.zonder_stuurtekens(v, een_regel=True).strip()[:grens]
+                                   for v, grens in ((hostname, 253), (rol, 200), (proxmox_node, 100)))
     # Derde octet = VLAN-nummer als je het leeg laat (jouw conventie).
     vlan_nr = None
-    if vlan.strip().isdigit():
+    if vlan.strip().isdecimal() and len(vlan.strip()) <= 4 and int(vlan) <= 4095:
         vlan_nr = int(vlan)
     elif ip.count(".") == 3:
         try:
@@ -1101,7 +1113,8 @@ def add_target(
 
     # vm_id koppelt dit target aan een Proxmox-VM/CT (nodig voor de snapshot-poort).
     # Leeg = geen snapshot mogelijk -> dan laat de orchestrator enkel read-only toe.
-    vm_id_nr = int(vm_id) if vm_id.strip().isdigit() else None
+    vm_id_nr = (int(vm_id) if vm_id.strip().isdecimal() and len(vm_id.strip()) <= 9
+                and int(vm_id) > 0 else None)
     vm_type_val = "lxc" if vm_type.strip().lower() == "lxc" else "qemu"
 
     # Doeltype: alleen een expliciete 'wegwerp' (gekloonde VM) laat destructieve
