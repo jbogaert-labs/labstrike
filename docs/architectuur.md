@@ -1,279 +1,286 @@
-# Architectuur en vertrouwensgrenzen
+# Architecture and trust boundaries
 
-Dit document beschrijft hoe de orchestrator in elkaar zit, langs welke weg data loopt,
-waar secrets staan en welke poort wat tegenhoudt. Het is bedoeld voor wie de code
-reviewt, een klant die vraagt "hoe weten jullie dat er niets misloopt", en voor jezelf
-over een half jaar.
+This document describes how the orchestrator is built, which path data takes, where
+secrets live and which gate stops what. It is meant for people reviewing the code, for a
+client asking "how do you know nothing goes wrong", and for yourself in six months.
 
-De verwijzingen naar bestanden (tussen backticks) worden in CI nagekeken
-(`tests/test_architectuur_doc.py`). Verdwijnt of verhuist een bestand, dan faalt die test
-en weet je dat dit document bijgewerkt moet worden.
+The file references (between backticks) are checked in CI
+(`tests/test_architectuur_doc.py`). If a file disappears or moves, that test fails and you
+know this document needs an update.
 
-## 1. Componenten
+Dutch terms in backticks (`wegwerp`, `productie`, `bezig`, ...) are literal values from the
+code and the database.
 
-Alles draait op de AI-box (CT 100) als drie containers uit `docker-compose.yml`.
+## 1. Components
 
-| Component | Wat | Netwerk | Vertrouwen |
+Everything runs on the AI host as three containers from `docker-compose.yml`.
+
+| Component | What | Network | Trust |
 |---|---|---|---|
-| `db` (PostgreSQL 16) | Doelen, catalogus, runs, bevindingen, opdrachten, actielogboek | Enkel het compose-netwerk, geen poort naar buiten | Bevat de laatste verdedigingslijn (triggers) |
-| `orchestrator` (FastAPI) | Web-UI, API, alle poorten, achtergrond-threads | Poort 8090 op het LAN (`WEB_PORT` in compose) | Beslist of iets mag. Heeft de docker-socket |
-| `attacker` (Kali) | Voert enkel de commando's uit die de orchestrator hem geeft | `network_mode: host`, `NET_RAW`/`NET_ADMIN` | Niet vertrouwd met beslissingen. Kent geen secrets |
+| `db` (PostgreSQL 16) | Targets, catalogue, runs, findings, engagements, action log | Only the compose network, no port exposed | Holds the last line of defence (triggers) |
+| `orchestrator` (FastAPI) | Web UI, API, all gates, background threads | Port 8090 on the LAN (`WEB_PORT` in compose) | Decides whether something is allowed. Has the docker socket |
+| `attacker` (Kali) | Only executes the commands the orchestrator gives it | `network_mode: host`, `NET_RAW`/`NET_ADMIN` | Not trusted with decisions. Knows no secrets |
 
-Buiten de box:
+Outside the box:
 
-| Systeem | Richting | Waarvoor | Code |
+| System | Direction | Purpose | Code |
 |---|---|---|---|
-| Proxmox (node pve1) | uit | Snapshot maken, terugrollen, opruimen | `backend/proxmox.py` |
-| ClusterForge | uit | Inventaris lezen, bevindingen en runs terugmelden | `backend/clusterforge.py` |
-| Ollama (zelfde box) | uit | Advies per bevinding (oordeel + score) | `backend/ai.py` |
-| Authentik | uit + browser | OIDC-login of forward-auth | `backend/auth.py` |
-| NVD / FIRST (EPSS) | uit (HTTPS) | CVE-gegevens verrijken | `backend/cve.py` |
-| ntfy | uit | Meldingen naar Jonas | `backend/ntfy.py` |
-| Prometheus (optioneel) | in | `/metrics` met bearer-token | `backend/metrics.py` |
+| Proxmox | out | Create, roll back and clean up snapshots | `backend/proxmox.py` |
+| ClusterForge | out | Read the inventory, report findings and runs back | `backend/clusterforge.py` |
+| Ollama (same box) | out | Advice per finding (verdict + score) | `backend/ai.py` |
+| Authentik | out + browser | OIDC login or forward auth | `backend/auth.py` |
+| NVD / FIRST (EPSS) | out (HTTPS) | Enrich CVE data | `backend/cve.py` |
+| ntfy | out | Notifications to the operator | `backend/ntfy.py` |
+| Prometheus (optional) | in | `/metrics` with a bearer token | `backend/metrics.py` |
 
-### Achtergrond-threads in de orchestrator
+### Background threads in the orchestrator
 
-Elke thread staat in `/health` (levend, dood, of niet gestart), zodat een stilgevallen
-thread opvalt. Ook de rapport-PDF-thread (`backend/rapportjob.py`), die pas bij de eerste
-PDF start.
+Every thread is listed in `/health` (alive, dead or not started), so a stalled thread
+stands out. That includes the report PDF thread (`backend/rapportjob.py`), which only
+starts with the first PDF.
 
-- Scheduler (`backend/scheduler.py`): autonome cyclus, enkel in het venster :45 tot :00.
-- Watchdog (`backend/watchdog.py`): breekt runs af die te lang stil zijn.
-- AI-sweep (`backend/ai.py`): beoordeelt open bevindingen, met backoff en pauze.
-- CF-sync (`backend/clusterforge.py`): haalt de inventaris op.
-- CVE-verrijking (`backend/cve.py`), risico-heropening (`backend/risico.py`, die in
-  hetzelfde uurritme ook meldt als de actieve opdracht afloopt: `backend/opdrachtwacht.py`),
-  opruimen van ruwe output (`backend/opruimen.py`), weekoverzicht (`backend/weekoverzicht.py`).
+- Scheduler (`backend/scheduler.py`): autonomous cycle, only in the window :45 to :00.
+- Watchdog (`backend/watchdog.py`): aborts runs that have been silent for too long.
+- AI sweep (`backend/ai.py`): assesses open findings, with backoff and pause.
+- ClusterForge sync (`backend/clusterforge.py`): fetches the inventory.
+- CVE enrichment (`backend/cve.py`), risk reopening (`backend/risico.py`, which on the same
+  hourly rhythm also warns when the active engagement is about to expire:
+  `backend/opdrachtwacht.py`), cleanup of raw output (`backend/opruimen.py`), weekly
+  overview (`backend/weekoverzicht.py`).
 
-## 2. Dataflow van één run
+## 2. Data flow of one run
 
 ```
-UI-knop / scheduler / hertest
+UI button / scheduler / retest
         |
         v
 backend/runner.py  execute_run()
-   1  scope-poort ........ backend/scope.py + targets.in_scope
-   1b opdracht-poort ..... backend/engagements.py  check_run()
-   1c doeltype-poort ..... enkel 'wegwerp' mag destructief
-   1d toestemming-poort .. pentest_allowed moet aan staan
-   1e rollback-poort ..... geen open mislukte rollback op het doel (#263)
-   2  snapshot-poort ..... backend/proxmox.py  create_snapshot()
+   1  scope gate ......... backend/scope.py + targets.in_scope
+   1b engagement gate .... backend/engagements.py  check_run()
+   1c target type gate ... only 'wegwerp' (disposable) may be attacked destructively
+   1d permission gate .... pentest_allowed must be on
+   1e rollback gate ...... no open failed rollback on the target (#263)
+   2  snapshot gate ...... backend/proxmox.py  create_snapshot()
         |
-        v  INSERT attack_runs (status 'bezig')  -> DB-triggers kijken opnieuw na
+        v  INSERT attack_runs (status 'bezig')  -> DB triggers check again
         |
         v
-backend/engine.py  docker exec in de attacker-container
+backend/engine.py  docker exec in the attacker container
         |
-        v  ruwe output -> results/ (bewaard RESULTS_BEWAAR_DAGEN)
+        v  raw output -> results/ (kept RESULTS_BEWAAR_DAGEN)
         |
-backend/findings.py  parsen + redigeren (type + pad, nooit body of dump)
+backend/findings.py  parse + redact (type + path, never body or dump)
         |
-        +--> findings-tabel --> AI-advies (backend/ai.py), CVE-verrijking
-        +--> ClusterForge terugmelding (backend/clusterforge.py)
-        +--> rollback indien ROLLBACK_POLICY en rollback_allowed
+        +--> findings table --> AI advice (backend/ai.py), CVE enrichment
+        +--> report back to ClusterForge (backend/clusterforge.py)
+        +--> rollback if ROLLBACK_POLICY and rollback_allowed
 ```
 
-Read-only scans (nmap-recon, http-enum) slaan poorten 1c, 1d en 2 over. Ze moeten wel
-door de scope-poort en de opdracht-poort.
+Read-only scans (nmap recon, http-enum) skip gates 1c, 1d and 2. They still have to pass
+the scope gate and the engagement gate.
 
-## 3. Wie mag wat: de poorten
+## 3. Who may do what: the gates
 
-Elke poort is fail-safe: bij twijfel, ontbrekende data of een fout wordt de run
-**geblokkeerd** en komt de reden in de run zelf en in het actielogboek.
+Every gate is fail-safe: on doubt, missing data or an error the run is **blocked** and the
+reason is recorded in the run itself and in the action log.
 
-| # | Poort | Houdt tegen | Waar in code | Vangnet in DB |
+| # | Gate | Stops | Where in the code | Safety net in the DB |
 |---|---|---|---|---|
-| 1 | Scope | IP buiten `SCOPE_ALLOWED_SUBNETS`, op `SCOPE_NEVER_TOUCH`, publiek IP, doel niet `in_scope` | `backend/scope.py` | nee |
-| 1b | Opdracht | Geen actieve opdracht, buiten tijd- of dagvenster, doel hoort niet bij de opdracht of valt buiten haar scope, destructiever dan toegestaan | `backend/engagements.py` | `trg_runs_engagement` |
-| 1c | Doeltype | Destructieve run op alles wat niet expliciet `wegwerp` is. Na de snapshot worden doeltype, scope en toestemming opnieuw uit de DB gelezen; is er intussen iets veranderd, dan geen aanval en de snapshot weer weg (`runner._poorten_na_snapshot`, #221) | `backend/runner.py` | `trg_snapshot_required` |
-| 1d | Toestemming | Destructieve run zonder `pentest_allowed` | `backend/runner.py` | `trg_snapshot_required` |
-| 1e | Rollback | Destructieve run op een doel waarvan de vorige rollback mislukte (`targets.rollback_fout`), tot iemand op de doelpagina "Nagekeken" klikt. Ook na de snapshot opnieuw gelezen. De snapshot-cleanup laat het terugrolpunt (`rollback_fout_snap`) tot dan staan (#263) | `backend/runner.py` | nee (de scheduler slaat zo'n doel ook over) |
-| 2 | Snapshot | Destructieve run zonder geslaagde Proxmox-snapshot | `backend/runner.py` | `trg_snapshot_required` |
-| A | Autonoom | De scheduler draait destructief enkel als `SCHEDULER_INCLUDE_DESTRUCTIVE` aan staat **en** het doel wegwerp + `pentest_allowed` + in het wegwerp-VLAN (10.0.250.0/24) is. Anders hooguit read-only. Het venster wordt in UTC gerekend; een onzinnige vensterinstelling houdt het venster dicht (`scheduler._venster`, #225) | `backend/scheduler.py` | via 1c tot 2 |
-| S | Slot | Een tweede cyclus terwijl er al één loopt (dubbele klik, of een klik tijdens de autonome cyclus), en een tweede destructieve run op hetzelfde doel (hertestknop tijdens een cyclus). Weigeren, niet wachten (#266) | `backend/scheduler.py`, `backend/runner.py` | nee (één uvicorn-worker) |
-| K | Kill-switch | Elke nieuwe cyclus zolang `config/SCHEDULER_STOP` bestaat of STOP in de UI gedrukt is | `backend/scheduler.py` | nee |
-| W | Web-pentest | Web-pentestmodule (eigen webapps op URL, 13-12): host niet op `WEBPENTEST_ALLOWLIST` of geen eigen VIP uit `WEBPENTEST_LAN_VIPS`, een (opgelost) adres op de AI-box of `SCOPE_NEVER_TOUCH`, een DNS-antwoord naar een vreemd LAN-adres, een redirect buiten scope (niet gevolgd), geen doelbevestiging per run (vinkje + host overtypen), zwaar profiel zonder extra bevestiging, een tweede web-pentest tegelijk. STOP/kill-switch stopt een lopende run bij het volgende verzoek. Elke HTTP-hop gaat opnieuw door de poort | `backend/webscope.py`, `backend/webpentest.py` | CHECK op `webpentest_runs` (zwaar vergt `zwaar_bevestigd`) |
-| D | DB-pentest | Database-pentestmodule (eigen PostgreSQL-/MariaDB-clusters, 13-12): host geen IP, geen privé-adres, niet in `DBPENTEST_ALLOWLIST`, op de AI-box of `SCOPE_NEVER_TOUCH`; geen doelbevestiging per run (vinkje + clusternaam overtypen), zwaar profiel zonder extra bevestiging, een tweede DB-pentest tegelijk, meer dan `DBPENTEST_MAX_VERBINDINGEN` verbindingen. Elke verbinding (TCP, TLS, HTTP, SQL) gaat opnieuw door de poort; STOP/kill-switch stopt bij de volgende verbinding. Nooit schrijvende verzoeken of SQL (READ ONLY-sessie) | `backend/dbscope.py`, `backend/dbpentest.py` | CHECK op `dbpentest_runs` (zwaar vergt `zwaar_bevestigd`) |
-| I | Infra-pentest | Infra-modules (segmentatie, Docker, SSH, Proxmox, Authentik, NPM, 13-12): adres geen privé-IP of niet in de allowlist van de module (standaard leeg), op de AI-box of `SCOPE_NEVER_TOUCH`; geen doelbevestiging per run, zwaar zonder extra bevestiging, een tweede infra-run tegelijk, meer dan `INFRA_MAX_VERBINDINGEN` verbindingen. Elke verbinding gaat opnieuw door de poort; STOP/kill-switch stopt bij de volgende verbinding. Enkel lezende verzoeken | `backend/infrakern.py` | CHECK op `infra_runs` (zwaar vergt `zwaar_bevestigd`) |
+| 1 | Scope | IP outside `SCOPE_ALLOWED_SUBNETS`, on `SCOPE_NEVER_TOUCH`, public IP, target not `in_scope` | `backend/scope.py` | no |
+| 1b | Engagement | No active engagement, outside the time or daily window, target does not belong to the engagement or falls outside its scope, more destructive than allowed | `backend/engagements.py` | `trg_runs_engagement` |
+| 1c | Target type | A destructive run on anything that is not explicitly `wegwerp`. After the snapshot the target type, scope and permission are read from the DB again; if anything changed in the meantime, there is no attack and the snapshot is removed (`runner._poorten_na_snapshot`, #221) | `backend/runner.py` | `trg_snapshot_required` |
+| 1d | Permission | A destructive run without `pentest_allowed` | `backend/runner.py` | `trg_snapshot_required` |
+| 1e | Rollback | A destructive run on a target whose previous rollback failed (`targets.rollback_fout`), until someone clicks "Reviewed" on the target page. Also re-read after the snapshot. The snapshot cleanup keeps the rollback point (`rollback_fout_snap`) until then (#263) | `backend/runner.py` | no (the scheduler skips such a target as well) |
+| 2 | Snapshot | A destructive run without a successful Proxmox snapshot | `backend/runner.py` | `trg_snapshot_required` |
+| A | Autonomous | The scheduler only runs destructive attacks when `SCHEDULER_INCLUDE_DESTRUCTIVE` is on **and** the target is disposable + `pentest_allowed` + in the disposable VLAN (10.0.250.0/24). Otherwise read-only at most. The window is computed in UTC; a nonsensical window setting keeps the window closed (`scheduler._venster`, #225) | `backend/scheduler.py` | through 1c to 2 |
+| S | Lock | A second cycle while one is already running (double click, or a click during the autonomous cycle), and a second destructive run on the same target (retest button during a cycle). Refuse, do not wait (#266) | `backend/scheduler.py`, `backend/runner.py` | no (one uvicorn worker) |
+| K | Kill switch | Every new cycle as long as `config/SCHEDULER_STOP` exists or STOP has been pressed in the UI | `backend/scheduler.py` | no |
+| W | Web pentest | Web pentest module (your own web apps by URL): host not on `WEBPENTEST_ALLOWLIST` and not one of your own VIPs from `WEBPENTEST_LAN_VIPS`, a (resolved) address on the AI host or on `SCOPE_NEVER_TOUCH`, a DNS answer pointing to a foreign LAN address, a redirect outside the scope (not followed), no target confirmation per run (checkbox + retyping the host), heavy profile without extra confirmation, a second web pentest at the same time. STOP/kill switch stops a running run at the next request. Every HTTP hop goes through the gate again | `backend/webscope.py`, `backend/webpentest.py` | CHECK on `webpentest_runs` (heavy requires `zwaar_bevestigd`) |
+| D | DB pentest | Database pentest module (your own PostgreSQL/MariaDB clusters): host not an IP, not a private address, not in `DBPENTEST_ALLOWLIST`, on the AI host or on `SCOPE_NEVER_TOUCH`; no target confirmation per run (checkbox + retyping the cluster name), heavy profile without extra confirmation, a second DB pentest at the same time, more than `DBPENTEST_MAX_VERBINDINGEN` connections. Every connection (TCP, TLS, HTTP, SQL) goes through the gate again; STOP/kill switch stops at the next connection. Never write requests or writing SQL (READ ONLY session) | `backend/dbscope.py`, `backend/dbpentest.py` | CHECK on `dbpentest_runs` (heavy requires `zwaar_bevestigd`) |
+| I | Infra pentest | Infra modules (segmentation, Docker, SSH, Proxmox, Authentik, NPM): address not a private IP or not on the module's allowlist (empty by default), on the AI host or on `SCOPE_NEVER_TOUCH`; no target confirmation per run, heavy without extra confirmation, a second infra run at the same time, more than `INFRA_MAX_VERBINDINGEN` connections. Every connection goes through the gate again; STOP/kill switch stops at the next connection. Read-only requests only | `backend/infrakern.py` | CHECK on `infra_runs` (heavy requires `zwaar_bevestigd`) |
 
-Waarom de triggers in `db/schema.sql` dubbel op de code zitten: een fout in de Python-code
-of een rechtstreekse insert (bv. door het pentesting-project) mag nooit volstaan om een
-destructieve run op productie te starten. De DB weigert zelf.
+Why the triggers in `db/schema.sql` duplicate the code: a bug in the Python code or a
+direct insert (for example by another tool writing to the same database) must never be
+enough to start a destructive run on production. The database refuses by itself.
 
-### Wat de AI níet kan
+### What the AI can not do
 
-De AI (Ollama) krijgt enkel geredigeerde bevindingen en schrijft enkel advies terug
-(`ai_oordeel`, `ai_score`, `ai_toelichting`). Ze kiest geen doelen, start geen runs en
-raakt geen enkele poort. Valt Ollama weg, dan blijft alles werken zonder advies.
+The AI (Ollama) only receives redacted findings and only writes advice back
+(`ai_oordeel`, `ai_score`, `ai_toelichting`). It does not choose targets, does not start
+runs and does not touch any gate. If Ollama goes away, everything keeps working without
+advice.
 
-### Wat ClusterForge kan
+### What ClusterForge can do
 
-De CF-sync mag doelen toevoegen en `doeltype`, `pentest_allowed` en `rollback_allowed`
-bijwerken, maar fail-safe: enkel een node met `node_type = template-clone` wordt
-`wegwerp`, al de rest `productie` met toestemming uit. Een nieuw doel komt nooit
-automatisch `in_scope`. CF kan de scope-poort en de opdracht-poort dus niet openzetten.
+The ClusterForge sync may add targets and update `doeltype`, `pentest_allowed` and
+`rollback_allowed`, but fail-safe: only a node with `node_type = template-clone` becomes
+`wegwerp`, everything else becomes `productie` with permission off. A new target never
+becomes `in_scope` automatically. ClusterForge therefore cannot open the scope gate or the
+engagement gate.
 
-## 4. Wie mag wat: de web-UI
+## 4. Who may do what: the web UI
 
-De lagen, van buiten naar binnen (zie de `add_middleware`-volgorde in `backend/main.py`):
+The layers, from outside to inside (see the `add_middleware` order in `backend/main.py`):
 
-1. `backend/webbeveiliging.py`: cross-site POST weigeren (Origin/Referer), CSP
+1. `backend/webbeveiliging.py`: refuse cross-site POSTs (Origin/Referer), CSP
    `script-src 'self'`, `X-Frame-Options`, `nosniff`.
-2. Sessie-cookie (`HttpOnly`, `SameSite=Lax`, ondertekend met `config/session_secret`).
-   `Secure` volgt `AUTH_COOKIE_SECURE`; leeg = automatisch aan als `AUTH_REDIRECT_URL`
-   met `https://` begint. Een verlopen, ingetrokken, vervalste of vreemd gevulde
-   sessie betekent opnieuw inloggen, nooit een 500 (#245).
-3. `backend/auth.py`: login via Authentik. `AUTH_ENABLED=auto` (standaard) betekent:
-   zonder volledige Authentik-config is het dashboard vergrendeld (kijken mag, wijzigen
-   niet, STOP werkt wel). Beheer-acties vragen een groep uit `AUTH_BEHEER_GROUPS`.
-   Sessies kunnen in één keer ingetrokken worden (tabel `auth_status`).
-   Naast Authentik bestaan **lokale accounts** (tabel `lokale_gebruikers`, beheer met
-   `backend/lokale_accounts.py` in de container): wachtwoord enkel als scrypt-hash, elk
-   account een verplicht TOTP-geheim, geen standaardaccount. Principe van Jonas (1-12):
-   SSO is een toevoeging, lokale login met MFA blijft altijd werken; een koppeling met
-   Authentik gebeurt nooit automatisch op naam of e-mail (#272).
-   Aanmelden kan op `/auth/lokaal` (open pad): wachtwoord én zescijferige code samen,
-   elke code werkt maar één keer, na `LOKAAL_SLOT_POGINGEN` fouten gaat het account
-   `LOKAAL_SLOT_MIN` minuten op slot; een fout geeft altijd dezelfde melding. De rol van
-   het account (`beheer`/`lezen`) bepaalt of wijzigen mag, en uitschakelen beëindigt
-   een lopende sessie binnen 15 s (#273).
-   Met minstens één actief lokaal account is er altijd een login: dan is het dashboard
-   nooit vergrendeld of dicht (503) door een ontbrekende Authentik-config, en een
-   niet-ingelogde browser komt op de keuzepagina `/auth/aanmelden` (Authentik-knop als
-   die ingesteld is, plus het lokale formulier). Authentik plat geeft een 502 met de
-   lokale login als uitweg. Zonder lokaal account blijft alles zoals voorheen (#274).
-   Een SSO-login maakt of koppelt nooit vanzelf een lokaal account: lokaal en SSO
-   zijn aparte identiteiten (actor `ui:lokaal:<naam>` tegenover `ui:<naam>`). Koppelen
-   kan enkel op "Wie ben ik" vanuit een Authentik-sessie, met het wachtwoord en een
-   verse MFA-code van het lokale account; de koppeling staat op de Authentik-`sub`
-   (nooit op naam of e-mail) en geeft geen extra rechten (#275).
-   Extensies en API-clients gebruiken een **API-token per lokaal account**
-   (`Authorization: Bearer orl_...`, tabel `lokale_api_tokens`): enkel de sha256 wordt
-   bewaard, het token krijgt de rol van het account, stopt bij uitschakelen of
-   intrekken, en geldt enkel voor die request (geen cookie). Een vals token is altijd
-   401. Aanmaken in "Wie ben ik" vraagt opnieuw wachtwoord + MFA; een token kan zelf
-   geen token maken (#276).
-   Uitloggen met een lokaal account gaat terug naar `/auth/aanmelden`, zonder
-   Authentik's end-session of zelfs maar Authentik te vragen (#277).
-   Beheer en noodtoegang: `docs/runbook.md` §4a (#278).
-4. `backend/actielog.py`: elke wijzigende request komt in `action_log`.
-   De logboekpagina controleert de hash-keten volledig om de 10 minuten en daartussen
-   enkel de nieuwe rijen (#242). Vindt eender welke controle een breuk (ook
-   `/logboek/verifieer`, het rapport of het archief), dan vergeet de pagina haar
-   onthouden stand meteen en toont ze de breuk bij de volgende lading (#257).
+2. Session cookie (`HttpOnly`, `SameSite=Lax`, signed with `config/session_secret`).
+   `Secure` follows `AUTH_COOKIE_SECURE`; empty = automatically on when `AUTH_REDIRECT_URL`
+   starts with `https://`. An expired, revoked, forged or oddly filled session means
+   logging in again, never a 500 (#245).
+3. `backend/auth.py`: login through Authentik. `AUTH_ENABLED=auto` (default) means: without
+   a complete Authentik configuration the dashboard is locked (viewing is allowed, changing
+   is not, STOP still works). Admin actions require a group from `AUTH_BEHEER_GROUPS`.
+   Sessions can be revoked all at once (table `auth_status`).
+   Besides Authentik there are **local accounts** (table `lokale_gebruikers`, managed with
+   `backend/lokale_accounts.py` inside the container): password only as a scrypt hash, a
+   mandatory TOTP secret per account, no default account. Design principle: SSO is an
+   addition, local login with MFA always keeps working; linking to Authentik never
+   happens automatically by name or email (#272).
+   Signing in is possible at `/auth/lokaal` (open path): password and six-digit code
+   together, every code works only once, after `LOKAAL_SLOT_POGINGEN` failures the account
+   is locked for `LOKAAL_SLOT_MIN` minutes; a failure always gives the same message. The
+   account's role (`beheer`/`lezen`, admin/read) determines whether changes are allowed,
+   and disabling the account ends a running session within 15 s (#273).
+   With at least one active local account there is always a way to log in: the dashboard
+   is then never locked or closed (503) because of a missing Authentik configuration, and
+   a browser that is not logged in lands on the choice page `/auth/aanmelden` (Authentik
+   button if configured, plus the local form). Authentik being down gives a 502 with the
+   local login as a way out. Without a local account everything stays as before (#274).
+   An SSO login never creates or links a local account by itself: local and SSO are
+   separate identities (actor `ui:lokaal:<naam>` versus `ui:<naam>`). Linking is only
+   possible on "Who am I" from an Authentik session, with the password and a fresh MFA
+   code of the local account; the link is stored on the Authentik `sub` (never on name or
+   email) and grants no extra rights (#275).
+   Extensions and API clients use an **API token per local account**
+   (`Authorization: Bearer orl_...`, table `lokale_api_tokens`): only the sha256 is
+   stored, the token gets the account's role, stops working when the account is disabled
+   or the token is revoked, and only applies to that request (no cookie). A false token is
+   always 401. Creating one in "Who am I" asks for password + MFA again; a token cannot
+   create a token itself (#276).
+   Logging out with a local account goes back to `/auth/aanmelden`, without Authentik's
+   end-session or even contacting Authentik (#277).
+   Administration and emergency access: `docs/runbook.md` §4a (#278).
+4. `backend/actielog.py`: every request that changes something is recorded in
+   `action_log`. The log page verifies the full hash chain every 10 minutes and only the
+   new rows in between (#242). If any check finds a break (including
+   `/logboek/verifieer`, the report or the archive), the page immediately forgets its
+   cached state and shows the break on the next load (#257).
 
-Open paden zonder login: `/auth/login`, `/auth/callback`, `/auth/logout`, `/health` en
-`/metrics` (die laatste vraagt zelf een bearer-token en geeft 404 zonder tokenbestand).
-`/health` en `/metrics` geven enkel vaste sleutels, vaste woorden, getallen en de versie als
-één woord van `[A-Za-z0-9._-]`; een fout verschijnt hooguit als fouttype, nooit met tekst,
-pad of IP (#253).
+Open paths without login: `/auth/login`, `/auth/callback`, `/auth/logout`, `/health` and
+`/metrics` (the latter asks for a bearer token itself and returns 404 without a token
+file). `/health` and `/metrics` only return fixed keys, fixed words, numbers and the
+version as one word of `[A-Za-z0-9._-]`; an error appears as an error type at most, never
+with text, path or IP (#253).
 
-## 5. Waar secrets staan
+## 5. Where secrets live
 
-Secrets staan **nooit** in git, in `config.env`, in de DB of in logs. Ze staan elk in een
-eigen bestand met rechten 600 in `config/` op de box, dat read-only in de orchestrator
-gemount wordt. De code leest ze pas bij gebruik.
+Secrets are **never** in git, in `config.env`, in the database or in logs. Each one lives in
+its own mode 600 file in `config/` on the box, which is mounted read-only into the
+orchestrator. The code only reads them when they are used.
 
-| Secret | Bestand (config-sleutel) |
+| Secret | File (config key) |
 |---|---|
-| Proxmox API-token | `PROXMOX_TOKEN_SECRET_FILE` |
-| ClusterForge importsleutel (`cfi_`) | `CLUSTERFORGE_TOKEN_FILE` |
-| ClusterForge leestoken (`cfa_`) | `CLUSTERFORGE_INVENTORY_TOKEN_FILE` |
+| Proxmox API token | `PROXMOX_TOKEN_SECRET_FILE` |
+| ClusterForge import key (`cfi_`) | `CLUSTERFORGE_TOKEN_FILE` |
+| ClusterForge read token (`cfa_`) | `CLUSTERFORGE_INVENTORY_TOKEN_FILE` |
 | Authentik client secret | `AUTH_OIDC_CLIENT_SECRET_FILE` |
-| Sessie-sleutel | `AUTH_SESSION_SECRET_FILE` |
-| ntfy-token | `NTFY_TOKEN_FILE` (600-bestand) of env `NTFY_TOKEN` (door ClusterForge gezet) |
-| NVD API-sleutel | `NVD_API_KEY_FILE` |
-| Metrics-token | `METRICS_TOKEN_FILE` |
-| Sleutel voor de versleutelde auditgeheimen (infra/db-modules) | `GEHEIM_SLEUTEL_FILE` (32 bytes hex/base64; zonder bestand: automatische sleutel in `RESULTS_DIR/sleutel/` + waarschuwing) |
+| Session key | `AUTH_SESSION_SECRET_FILE` |
+| ntfy token | `NTFY_TOKEN_FILE` (mode 600 file) or env `NTFY_TOKEN` (set by ClusterForge) |
+| NVD API key | `NVD_API_KEY_FILE` |
+| Metrics token | `METRICS_TOKEN_FILE` |
+| Key for the encrypted audit secrets (infra/db modules) | `GEHEIM_SLEUTEL_FILE` (32 bytes hex/base64; without a file: automatic key in `RESULTS_DIR/sleutel/` + a warning) |
 
-Uitzondering: het DB-wachtwoord (`POSTGRES_PASSWORD`) staat in `config.env`, omdat de
-officiële postgres-image het enkel zo inleest. `config.env` staat niet in git.
+Exception: the database password (`POSTGRES_PASSWORD`) lives in `config.env`, because the
+official postgres image only reads it that way. `config.env` is not in git.
 
-Extra slot: `backend/actielog.py` haalt alles wat op een token of wachtwoord lijkt uit een
-logregel vóór die in de append-only tabel belandt, en `backend/findings.py` bewaart van
-web-bevindingen enkel type en pad.
+Extra lock: `backend/actielog.py` strips anything that looks like a token or password from
+a log line before it lands in the append-only table, and `backend/findings.py` only keeps
+type and path of web findings.
 
-## 6. Vertrouwensgrenzen samengevat
+## 6. Trust boundaries in short
 
-| Grens | Wat erover mag | Wat de grens bewaakt |
+| Boundary | What may cross it | What guards it |
 |---|---|---|
-| LAN -> dashboard | HTTP-requests | Login, rollen, CSRF-check, actielogboek |
-| Orchestrator -> attacker | Een ingevuld commando uit de catalogus | De poorten vooraf; de attacker kent geen secrets |
-| Attacker -> doelnetwerk | Scans en aanvallen | Scope + opdracht + doeltype + toestemming + snapshot |
-| Orchestrator -> Proxmox | Snapshot, rollback, snapshot wissen | Enkel na poorten 1 tot 1d, dus enkel voor wegwerp-doelen met toestemming |
-| ClusterForge -> orchestrator | Inventaris en toestemmingen | Fail-safe vertaling, nooit `in_scope` |
-| Orchestrator -> Ollama | Geredigeerde bevindingen | AI is enkel advies |
-| Orchestrator -> internet | NVD/FIRST-opvragingen (CVE-id's) | Geen doelgegevens, enkel CVE-nummers |
+| LAN -> dashboard | HTTP requests | Login, roles, CSRF check, action log |
+| Orchestrator -> attacker | A filled-in command from the catalogue | The gates beforehand; the attacker knows no secrets |
+| Attacker -> target network | Scans and attacks | Scope + engagement + target type + permission + snapshot |
+| Orchestrator -> Proxmox | Snapshot, rollback, snapshot delete | Only after gates 1 to 1d, so only for disposable targets with permission |
+| ClusterForge -> orchestrator | Inventory and permissions | Fail-safe translation, never `in_scope` |
+| Orchestrator -> Ollama | Redacted findings | The AI is advice only |
+| Orchestrator -> internet | NVD/FIRST queries (CVE ids) | No target data, only CVE numbers |
 
-### Invoer die van buiten komt en waar ze gecontroleerd wordt
+### Input from outside and where it is checked
 
-Wat uit de URL, een formulier, een upload, de DB of een ander systeem komt, wordt
-gecontroleerd vóór het in een pad, een SQL-query of een commando belandt. De
-waarden uit de DB staan er ook in: ze kwamen er ooit van buiten in (CF-sync, een
-formulier, een vorig antwoord van CF).
+Whatever comes from the URL, a form, an upload, the database or another system is checked
+before it ends up in a path, an SQL query or a command. Values from the database are
+listed too: they once came in from outside (ClusterForge sync, a form, an earlier
+ClusterForge answer).
 
-| Invoer | Van waar | Gaat naar | Controle (bestand) |
+| Input | From where | Goes to | Check (file) |
 |---|---|---|---|
-| DB-pentestdoel + auditaccount | formulier op `/dbpentest` | TCP/TLS/HTTP-verbindingen en SQL-auditsessie van de database-pentestmodule | `dbscope.controleer_hosts`: enkel IP's (geen DNS), privé, allowlist, nooit AI-box; naam/gebruiker/database met een strikte regex (`dbpentest.bewaar_doel`). Het wachtwoord gaat rechtstreeks naar een 600-bestand onder `RESULTS_DIR/dbpentest/geheimen/`, nooit in DB, logs of pagina (enkel de laatste 4 tekens). Queries zijn vaste teksten zonder invoer; hashes, `wsrep_sst_auth` en `archive_command`-tekst worden nooit bewaard |
-| Infra-doel + geheim | formulier op `/infra/{module}` | verbindingen van de infra-modules | `infrakern.controleer_ip` (enkel IP's, privé, allowlist per module, nooit AI-box) via de `valideer` van de module; bij elke start opnieuw. Geheim rechtstreeks naar een 600-bestand onder `RESULTS_DIR/infra/geheimen/`. Een extern segmentatieresultaat wordt enkel aanvaard voor hosts en poorten uit het plan (`infra_segmentatie.verwerk_extern`) |
-| Web-pentest-URL | formulier op `/webpentest` | HTTP-verzoeken van de web-pentestmodule | `webscope.controleer_url`: enkel http/https, geen gebruikersnaam in de URL, strikte hostnaam, allowlist/LAN-VIP en elk opgelost adres gecontroleerd. Antwoorden worden enkel in het geheugen bekeken (max 64 KB); opgeslagen wordt enkel type + pad, nooit inhoud of cookie-waarden (`backend/webpentest.py`) |
-| Doel-IP | formulier, CF-inventaris, CSV-import | aanvalscommando | IP-vorm + scope-netwerken (`backend/scope.py`), sjabloon kent enkel `{ip}` (`tests/test_catalogus.py`). IPv4-in-IPv6 (`::ffff:…`) telt als het IPv4-adres; een foute nooit-aanraken-regel blokkeert alles (#187) |
-| Proxmox-node, vm_id, snapshotnaam | DB (CF-sync, doelpagina), URL bij `/proxmox/test` | Proxmox-API-pad | `_controleer_pad` in `backend/proxmox.py` (#125) |
-| CF-run-id | eerder CF-antwoord, bewaard in de DB | CF-run-status-URL | vaste vorm in `backend/clusterforge.py` (#128) |
-| Pad van ruwe output | DB (`attack_runs.raw_output_path`) | bestand lezen voor de runpagina | enkel `.log`/`.xml` rechtstreeks in `RESULTS_DIR` (`backend/main.py`, #119) |
-| Toestemmingsdocument | upload | schijf onder `RESULTS_DIR/opdrachten/` | extensie + inhoud (magic bytes), vaste bestandsnaam, rechten 600 (`backend/engagements.py`) |
-| `terug`-parameter | formulier | redirect | enkel `/targets/<getal>`, nooit een andere site (`backend/main.py`) |
-| Filters (status, doel, pagina, limiet) | URL | SQL | vaste lijst of getal, altijd als parameter, nooit in de SQL-tekst |
-| Tooluitvoer (nmap, nikto, sqlmap) | attacker | bevinding, rapport | redactie: enkel type + pad, nooit body of wachtwoord (`backend/findings.py`, `tests/test_redactie.py`) |
-| Host-IP in de tooluitvoer | het doel (XML, `Target IP:`, redirect, link) | bevinding onder een doel | nooit gebruikt voor nikto/sqlmap: het IP van het doel gaat mee (#152); een bevinding voor een ander IP wordt niet onder het doel bewaard (`runner._enkel_doel`, #154) |
-| Tekst die een tool "bevestigd" noemt | het doel (antwoorden op sqlmap/nikto) | ernst van een bevinding | enkel de eigen samenvatting van sqlmap, geen vermoeden dat sqlmap afwees; nikto-referenties zijn geen pad (#155). Elke regel getest tegen echte uitvoer (`docs/detectieregels.md`) |
-| Titel, hostname, dienst, bewijs | het doel (banners, paden), CF, CSV-import | HTML (dashboard, rapport), CSV, ntfy | Jinja-autoescape zonder `\|safe` (`tests/test_xss_scaninhoud.py`, #157); CSV-cellen nooit als formule (`export._cel`, #158); ntfy enkel ernst/titel/poort en het opdrachtnummer (#159) |
-| Bevinding (titel, bewijs) | het doel, via de tooluitvoer | prompt voor Ollama | afgebakend blok, de markers in de tekst onschadelijk gemaakt (`ai._onvertrouwd`, #163); het antwoord moet een JSON-object zijn, rare getallen worden leeg (`ai._normaliseer`, #164). De AI blijft enkel advies |
-| nmap-XML | het doel, via de attacker | parser | geen DOCTYPE of ENTITY: geen entity-bom of extern bestand (`findings.veilig_xml`, #174) |
-| Tekst in de containerlog | elke logregel, ook uit bibliotheken | `docker logs` | redactiefilter op de stdout-handler (`logging_setup.RedactieFilter`, #165) |
-| Proxmox-foutmelding | Proxmox of een proxy ervoor (kan de `Authorization`-header echoën) | `/proxmox/test`, Proxmox-status op het dashboard, reden van een geblokkeerde run | de `ProxmoxError` redigeert zijn tekst al bij het maken; de lijst met eigen geheimen leest een token-bestand opnieuw zodra het verandert, dus ook na een rotatie zonder herstart (#264) |
-| Request-body (upload, formulier) | LAN | geheugen, schijf | maximaal `WEB_MAX_BODY_BYTES`, anders 413 vóór de route (`backend/webbeveiliging.py`, #181) |
-| Bestandsnaam van een download | opdrachtnaam (formulier) | `Content-Disposition`-header | ASCII-naam plus ge-escapete Unicode-naam, geen `"`, regeleinde of `/` (`webbeveiliging.bijlage`, #177) |
-| Proxmox-antwoord (taak-id, JSON) | Proxmox of een proxy ervoor | volgend API-pad, rollback-stap | taak-id moet `UPID:` + veilige tekens zijn (#185); geen JSON-object = Proxmox-fout, geen crash (`proxmox._data`, #186) |
-| Snapshot-lijst bij de opruiming | Proxmox | snapshot wissen | enkel een naam met onze prefix (een lege of te algemene `SNAPSHOT_PREFIX` = niets opruimen); een snaptime die geen eindig, positief getal is = beschermd; minstens 1 uur oud (`cleanup._snaptime`, #232) |
-| CF-run-status | ClusterForge | doelpagina, hertest | moet een object zijn (#191); een status met een ontkenning (`unfixed`, `not_patched`) telt nooit als gefixt (`clusterforge._status_gefixt`, #191) |
-| Tekst in het klantrapport en in ntfy | het doel, formulieren | HTML/PDF voor de klant, meldingen | autoescape plus geen stuurtekens, ANSI-kleurcodes of bidi-overrides (`stuurtekens.zonder_stuurtekens`, #192, #199). ntfy-titel en -tekst worden op bytes afgekapt, niet midden in een teken (`ntfy._knip_bytes`, #220) |
-| Doel-id in de URL | URL (`/targets/<id>/…`) | DB, actielogboek | onbekend, 0, negatief of te groot = 404 of melding, geen spook-logregel (`main._doel_bestaat`, #196) |
-| CSV-import van doelen | upload | DB | BOM, `;` of `,`, dubbele IP's, lege regels en NUL-tekens; maximum aantal regels (#198) |
-| Login-callback | Authentik via de browser (`state`, `code`, `error`) | sessie | ontbrekend, dubbel of te lang = weigeren zonder ruwe fout (`backend/auth.py`, #203) |
-| Logboekfilter | URL | SQL | onbekende actie, datum, pagina en limiet worden begrensd (#204) |
-| Namen in de archief-zip | opdrachtnaam (formulier) | bestandsnamen in de zip | vaste namen, geen `../` of serverpad (#201) |
-| Huisstijl (kleur, label, opsteller, logo) | formulier, upload | rapport-CSS, HTML/PDF, schijf | kleur enkel `#rrggbb`; label en opdrachtnaam veilig in een CSS-string (`huisstijl.css_tekst`, #207); logo enkel PNG/JPEG op magische bytes, rechten 600; een vervangen logo wordt verwijderd (`huisstijl.ruim_oude_logos`, #226) |
-| CVSS en EPSS | NVD en FIRST (internet) | score, rapport, export | enkel een eindig getal binnen het bereik, anders leeg (`cve._getal_in`, #211); JSON-export nooit met `NaN` (`jsonveilig.dumps`, #218) |
-| Details in het actielogboek | elke handeling (ook rare types, NUL, recursie) | `action_log` | altijd een schrijfbare tekst, nooit een uitzondering die een strenge handeling tegenhoudt (`actielog._details_tekst`, #219) |
-| Labels op `/metrics` | DB, versie, threadnamen | Prometheus-scrape | één regel, `\` en `"` ge-escaped (`metrics._esc`, #223); een kapot DB-deel breekt de scrape niet |
-| Reguliere expressies op onvertrouwde tekst | tooluitvoer, formulieren | redactie, parsers | lineair in de lengte van de invoer, getest met 40.000 tekens (`tests/test_regex_lineair.py`, #219) |
+| DB pentest target + audit account | form on `/dbpentest` | TCP/TLS/HTTP connections and SQL audit session of the database pentest module | `dbscope.controleer_hosts`: IPs only (no DNS), private, allowlist, never the AI host; name/user/database with a strict regex (`dbpentest.bewaar_doel`). The password goes straight to a mode 600 file under `RESULTS_DIR/dbpentest/geheimen/`, never into the DB, logs or page (only the last 4 characters). Queries are fixed texts without input; hashes, `wsrep_sst_auth` and `archive_command` text are never stored |
+| Infra target + secret | form on `/infra/{module}` | connections of the infra modules | `infrakern.controleer_ip` (IPs only, private, allowlist per module, never the AI host) through the module's `valideer`; again at every start. Secret straight to a mode 600 file under `RESULTS_DIR/infra/geheimen/`. An external segmentation result is only accepted for hosts and ports from the plan (`infra_segmentatie.verwerk_extern`) |
+| Web pentest URL | form on `/webpentest` | HTTP requests of the web pentest module | `webscope.controleer_url`: http/https only, no user name in the URL, strict host name, allowlist/LAN VIP and every resolved address checked. Responses are only inspected in memory (max 64 KB); only type + path are stored, never content or cookie values (`backend/webpentest.py`) |
+| Target IP | form, ClusterForge inventory, CSV import | attack command | IP format + scope networks (`backend/scope.py`), the template only knows `{ip}` (`tests/test_catalogus.py`). IPv4-in-IPv6 (`::ffff:…`) counts as the IPv4 address; a broken never-touch rule blocks everything (#187) |
+| Proxmox node, vm_id, snapshot name | DB (ClusterForge sync, target page), URL at `/proxmox/test` | Proxmox API path | `_controleer_pad` in `backend/proxmox.py` (#125) |
+| ClusterForge run id | earlier ClusterForge answer, stored in the DB | ClusterForge run status URL | fixed format in `backend/clusterforge.py` (#128) |
+| Path of raw output | DB (`attack_runs.raw_output_path`) | file read for the run page | only `.log`/`.xml` directly in `RESULTS_DIR` (`backend/main.py`, #119) |
+| Authorisation document | upload | disk under `RESULTS_DIR/opdrachten/` | extension + content (magic bytes), fixed file name, mode 600 (`backend/engagements.py`) |
+| `terug` parameter | form | redirect | only `/targets/<number>`, never another site (`backend/main.py`) |
+| Filters (status, target, page, limit) | URL | SQL | fixed list or number, always as a parameter, never in the SQL text |
+| Tool output (nmap, nikto, sqlmap) | attacker | finding, report | redaction: only type + path, never body or password (`backend/findings.py`, `tests/test_redactie.py`) |
+| Host IP in the tool output | the target (XML, `Target IP:`, redirect, link) | finding under a target | never used for nikto/sqlmap: the target's IP is used (#152); a finding for another IP is not stored under the target (`runner._enkel_doel`, #154) |
+| Text that a tool calls "confirmed" | the target (answers to sqlmap/nikto) | severity of a finding | only sqlmap's own summary, no suspicion that sqlmap rejected; nikto references are not a path (#155). Every rule is tested against real output (`docs/detectieregels.md`) |
+| Title, host name, service, evidence | the target (banners, paths), ClusterForge, CSV import | HTML (dashboard, report), CSV, ntfy | Jinja autoescape without `\|safe` (`tests/test_xss_scaninhoud.py`, #157); CSV cells never as a formula (`export._cel`, #158); ntfy only severity/title/port and the engagement number (#159) |
+| Finding (title, evidence) | the target, through the tool output | prompt for Ollama | fenced block, markers in the text neutralised (`ai._onvertrouwd`, #163); the answer must be a JSON object, odd numbers become empty (`ai._normaliseer`, #164). The AI stays advice only |
+| nmap XML | the target, through the attacker | parser | no DOCTYPE or ENTITY: no entity bomb or external file (`findings.veilig_xml`, #174) |
+| Text in the container log | every log line, also from libraries | `docker logs` | redaction filter on the stdout handler (`logging_setup.RedactieFilter`, #165) |
+| Proxmox error message | Proxmox or a proxy in front of it (can echo the `Authorization` header) | `/proxmox/test`, Proxmox status on the dashboard, reason of a blocked run | the `ProxmoxError` already redacts its text when it is created; the list of own secrets re-reads a token file as soon as it changes, so also after a rotation without a restart (#264) |
+| Request body (upload, form) | LAN | memory, disk | at most `WEB_MAX_BODY_BYTES`, otherwise 413 before the route (`backend/webbeveiliging.py`, #181) |
+| File name of a download | engagement name (form) | `Content-Disposition` header | ASCII name plus escaped Unicode name, no `"`, line break or `/` (`webbeveiliging.bijlage`, #177) |
+| Proxmox answer (task id, JSON) | Proxmox or a proxy in front of it | next API path, rollback step | task id must be `UPID:` + safe characters (#185); not a JSON object = Proxmox error, no crash (`proxmox._data`, #186) |
+| Snapshot list during cleanup | Proxmox | snapshot delete | only a name with our prefix (an empty or too generic `SNAPSHOT_PREFIX` = clean up nothing); a snaptime that is not a finite, positive number = protected; at least 1 hour old (`cleanup._snaptime`, #232) |
+| ClusterForge run status | ClusterForge | target page, retest | must be an object (#191); a status with a negation (`unfixed`, `not_patched`) never counts as fixed (`clusterforge._status_gefixt`, #191) |
+| Text in the client report and in ntfy | the target, forms | HTML/PDF for the client, notifications | autoescape plus no control characters, ANSI colour codes or bidi overrides (`stuurtekens.zonder_stuurtekens`, #192, #199). ntfy title and text are truncated on bytes, never in the middle of a character (`ntfy._knip_bytes`, #220) |
+| Target id in the URL | URL (`/targets/<id>/…`) | DB, action log | unknown, 0, negative or too large = 404 or a message, no phantom log line (`main._doel_bestaat`, #196) |
+| CSV import of targets | upload | DB | BOM, `;` or `,`, duplicate IPs, empty lines and NUL characters; maximum number of lines (#198) |
+| Login callback | Authentik through the browser (`state`, `code`, `error`) | session | missing, duplicated or too long = refuse without a raw error (`backend/auth.py`, #203) |
+| Log filter | URL | SQL | unknown action, date, page and limit are bounded (#204) |
+| Names in the archive zip | engagement name (form) | file names in the zip | fixed names, no `../` or server path (#201) |
+| Branding (colour, label, author, logo) | form, upload | report CSS, HTML/PDF, disk | colour only `#rrggbb`; label and engagement name safely inside a CSS string (`huisstijl.css_tekst`, #207); logo only PNG/JPEG by magic bytes, mode 600; a replaced logo is deleted (`huisstijl.ruim_oude_logos`, #226) |
+| CVSS and EPSS | NVD and FIRST (internet) | score, report, export | only a finite number within range, otherwise empty (`cve._getal_in`, #211); JSON export never with `NaN` (`jsonveilig.dumps`, #218) |
+| Details in the action log | every action (also odd types, NUL, recursion) | `action_log` | always a writable text, never an exception that blocks a strict action (`actielog._details_tekst`, #219) |
+| Labels on `/metrics` | DB, version, thread names | Prometheus scrape | one line, `\` and `"` escaped (`metrics._esc`, #223); a broken DB part does not break the scrape |
+| Regular expressions on untrusted text | tool output, forms | redaction, parsers | linear in the length of the input, tested with 40,000 characters (`tests/test_regex_lineair.py`, #219) |
 
-Elk antwoord van het dashboard draagt de beveiligingsheaders, ook een onverwachte 500
-(#178). `/health` geeft bij een weggevallen DB binnen `DB_CONNECT_TIMEOUT` seconden een
-503 met enkel het soort fout, nooit een DSN of wachtwoord (#214).
+Every dashboard response carries the security headers, even an unexpected 500 (#178).
+When the database is gone, `/health` returns a 503 within `DB_CONNECT_TIMEOUT` seconds
+with only the kind of error, never a DSN or password (#214).
 
-Gelijktijdigheid: twee runs die dezelfde bevinding wegschrijven, maken er één (slot per
-bevinding); een oudere run overschrijft de ernst of het bewijs van een nieuwere niet, en
-een hertest zet niets op opgelost als een nieuwere run of een mens intussen anders zag
-(#222). Ontdubbelen verbergt nooit een open bevinding onder een gesloten hoofdbevinding
-(#209). De watchdog negeert tijdstempels in de toekomst in plaats van nooit af te gaan
-(#210). Een verlopen risico-acceptatie gaat enkel terug open samen met haar audit-regel
-(één transactie), en nooit als een mens de status intussen wijzigde (#237). Een fout in de melding naar ntfy laat een hertest of cyclus nooit vallen (#189).
+Concurrency: two runs that write the same finding produce one (lock per finding); an older
+run does not overwrite the severity or evidence of a newer one, and a retest does not mark
+anything as resolved if a newer run or a person saw something different in the meantime
+(#222). Deduplication never hides an open finding under a closed main finding (#209). The
+watchdog ignores timestamps in the future instead of never firing (#210). An expired risk
+acceptance only reopens together with its audit line (one transaction), and never if a
+person changed the status in the meantime (#237). A failure in the ntfy notification never
+breaks a retest or cycle (#189).
 
-Klantgegevens die naar buiten gaan, komen in het actielogboek, ook bij een GET (die de
-middleware niet logt): rapport bekijken of downloaden, bevindingen-export, archief,
-toestemmingsdocument en de export van het logboek zelf.
+Client data that leaves the box is recorded in the action log, even for a GET (which the
+middleware does not log): viewing or downloading the report, the findings export, the
+archive, the authorisation document and the export of the log itself.
 
-Tooluitvoer is **onvertrouwde invoer**: het doel bepaalt wat erin staat. Een fout bij
-het verwerken ervan (parsen, opslaan, hertest-vergelijken) laat de run nooit vallen vóór
-de rollback van het wegwerp-doel, en leidt nooit tot "opgelost" op basis van een
-onvolledige lijst (`runner.execute_run`, #153).
+Tool output is **untrusted input**: the target decides what it contains. An error while
+processing it (parsing, storing, retest comparison) never breaks the run before the
+rollback of the disposable target, and never leads to "resolved" based on an incomplete
+list (`runner.execute_run`, #153).
 
-### Bekende restrisico's
+### Known residual risks
 
-- De orchestrator heeft de docker-socket en is dus feitelijk root op de AI-box. Dat is
-  aanvaard omdat de box hiervoor toegewijd is; wie de orchestrator overneemt, heeft de box.
-- De attacker draait met `network_mode: host` en kan dus alles bereiken wat de box kan.
-  Enkel de poorten in de orchestrator houden hem binnen scope.
-- `AUTH_ENABLED=false` zet de login volledig uit. Gebruik dat enkel als noodklep.
+- The orchestrator has the docker socket and is therefore effectively root on the AI host.
+  That is accepted because the box is dedicated to this; whoever takes over the
+  orchestrator has the box.
+- The attacker runs with `network_mode: host` and can therefore reach everything the box
+  can reach. Only the gates in the orchestrator keep it within scope.
+- `AUTH_ENABLED=false` disables the login completely. Only use it as an emergency valve.

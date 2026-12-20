@@ -1,40 +1,40 @@
-# Lichte scans door de box zelf
+# Light scans run by the host itself
 
-*Sinds 13-12. Code: `backend/lichtescans.py` (lus + logica), `backend/scan.py` (CLI),
-tabel `lichte_scans` in `db/schema.sql`.*
+*Code: `backend/lichtescans.py` (loop and logic), `backend/scan.py` (command line), table
+`lichte_scans` in `db/schema.sql`.*
 
-De orchestrator draait het **lichte** (read-only) profiel van de web- en
-infra-modules zelf, zonder dashboardlogin, Kali-pc of Remote-Control-sessie. Zwaar en
-destructief draaien **nooit** autonoom.
+The orchestrator runs the **light** (read-only) profile of the web and infra modules by
+itself, without anyone signing in to the dashboard. Heavy and destructive profiles **never**
+run autonomously.
 
-## Wat er gescand wordt
+## What is scanned
 
-| Module | Doelen | Licht profiel |
+| Module | Targets | Light profile |
 |---|---|---|
-| `web` | elke app met een `web_url` in `config/eigen-projecten.json` (niet `nooit_aanvallen`) | enkel GET/HEAD/OPTIONS/TRACE |
-| `segmentatie` | opgeslagen doelen op `/infra/segmentatie` | TCP-connect naar de proefhosts |
-| `docker`, `ssh`, `proxmox`, `authentik`, `npm` | opgeslagen doelen op `/infra/<module>` | zie [`infra-pentest.md`](infra-pentest.md) |
+| `web` | every app with a `web_url` in `config/eigen-projecten.json` (not `nooit_aanvallen`) | GET/HEAD/OPTIONS/TRACE only |
+| `segmentatie` | saved targets on `/infra/segmentatie` | TCP connect to the probe hosts |
+| `docker`, `ssh`, `proxmox`, `authentik`, `npm` | saved targets on `/infra/<module>` | see [`infra-pentest.md`](infra-pentest.md) |
 
-Elk doel gaat bij elke scan opnieuw door de scope-poort van de module: allowlist,
-enkel privé-adressen, `SCOPE_NEVER_TOUCH` en de AI-server (uit `OLLAMA_URL`) winnen
-altijd. Een doel dat intussen buiten scope valt, krijgt status `geweigerd`.
+On every scan each target goes through the module's scope gate again: allowlist, private
+addresses only, and `SCOPE_NEVER_TOUCH` and the AI server (from `OLLAMA_URL`) always win. A
+target that has fallen out of scope in the meantime gets the status `geweigerd` (refused).
 
-## Wanneer
+## When
 
-- Lus in de orchestrator, aan met `LICHTE_SCANS_ENABLED=true` (standaard), los van
-  `SCHEDULER_ENABLED` (dat is de aanvalscyclus).
-- Enkel binnen `LICHTE_SCANS_VENSTERS` (standaard `45-60` = het pentestvenster
-  :45-:00 uit het uurschema). Sluit het venster, dan stopt de lopende scan netjes
-  (`gestopt`) en volgt dat doel het volgende venster.
-- Ritme: elk doel hooguit één geslaagde scan per `LICHTE_SCANS_INTERVAL_UUR`
-  (standaard 168 = wekelijks); na `mislukt`/`geweigerd` een nieuwe poging na
-  `LICHTE_SCANS_HERPROBEER_UUR` (24).
-- Eén scan tegelijk, en nooit tegelijk met een autonome aanvalscyclus of een run van
-  dezelfde module die in de UI loopt (dan `overgeslagen`, volgende keer opnieuw).
-- Kill-switch (STOP-knop of `touch config/SCHEDULER_STOP`) = niets starten en de
-  lopende scan stopt.
+- A loop in the orchestrator, switched on with `LICHTE_SCANS_ENABLED=true` (default),
+  independent of `SCHEDULER_ENABLED` (that is the attack cycle).
+- Only inside `LICHTE_SCANS_VENSTERS` (default `45-60` = minutes :45 to :00 of every hour).
+  When the window closes, the running scan stops cleanly (`gestopt`, stopped) and that
+  target follows in the next window.
+- Rhythm: every target gets at most one successful scan per `LICHTE_SCANS_INTERVAL_UUR`
+  (default 168 = weekly); after `mislukt` (failed) or `geweigerd` (refused) a new attempt
+  follows after `LICHTE_SCANS_HERPROBEER_UUR` (24).
+- One scan at a time, and never at the same time as an autonomous attack cycle or a run of
+  the same module started in the UI (then `overgeslagen`, skipped; it is retried next time).
+- Kill switch (STOP button or `touch config/SCHEDULER_STOP`) = nothing starts and the
+  running scan stops.
 
-## Zelf starten (CLI, zonder login)
+## Starting it yourself (command line, no sign-in)
 
 ```sh
 docker compose exec orchestrator python -m backend.scan --status
@@ -43,31 +43,34 @@ docker compose exec orchestrator python -m backend.scan --licht --module web --d
 docker compose exec orchestrator python -m backend.scan --licht --module segment --alleen-achterstallig
 ```
 
-`--licht` is verplicht; een zwaar profiel bestaat in de CLI bewust niet. De CLI
-negeert het venster (het is je eigen commando) maar respecteert de kill-switch.
-Exit-code 0 = alles klaar, 1 = minstens één scan niet klaar, 2 = niet gestart.
+`--licht` (light) is mandatory; the command line deliberately has no heavy profile. It
+ignores the time window (it is your own command) but respects the kill switch. Exit code 0 =
+everything done, 1 = at least one scan not done, 2 = not started.
 
-## Resultaten en meldingen
+## Results and notifications
 
-De runs staan gewoon in `/webpentest` en `/infra` (gestart door `scheduler:licht` of
-`cli:licht`); het overzicht `/infra` toont per module de laatste lichte scans.
-Meldingen gaan via het centrale meldsysteem (ntfy), zonder IP's:
+The runs appear in `/webpentest` and `/infra` like any other run (started by
+`scheduler:licht` or `cli:licht`); the `/infra` overview shows the latest light scans per
+module. Notifications go through the central notification system (ntfy), without IP
+addresses:
 
-- `pentest-licht-<module>`: nieuwe bevindingen (prioriteit volgens ernst), en
-  "Opgelost" zodra ze bij een volgende scan verdwenen zijn;
-- `pentest-licht-mislukt`: mislukte of geweigerde scans, "Opgelost" zodra ze weer slagen.
+- `pentest-licht-<module>`: new findings (priority according to severity), and
+  "Resolved" as soon as they are gone on a later scan;
+- `pentest-licht-mislukt`: failed or refused scans, "Resolved" as soon as they succeed
+  again.
 
-## Netwerksegmentatie: de eigen zone
+## Network segmentation: the orchestrator's own zone
 
-De orchestrator meet vanuit zijn eigen zone. Die zone moet zelf ook een regel in de
-zonelijst zijn, met CIDR en minstens één proefhost (bv. de gateway van dat VLAN),
-en bij *Zone van de orchestrator* staat exact die naam. De proefhost van de eigen
-zone wordt vanaf de orchestrator niet gemeten; hij dient voor externe meetpunten.
+The orchestrator measures from its own zone. That zone must itself be a line in the zone
+list, with a CIDR and at least one probe host (for example the gateway of that VLAN), and
+*Zone of the orchestrator* must contain exactly that name. The probe host of the
+orchestrator's own zone is not measured from the orchestrator; it is there for external
+measuring points.
 
-## Doelen buiten het manifest (13-12)
+## Targets outside the manifest
 
-`LICHTE_SCANS_EXTRA_WEB` = komma-gescheiden URL's die naast de `web_url`'s uit
-`config/eigen-projecten.json` ook een lichte web-scan krijgen, bv. de centrale ntfy-server.
-Dezelfde scope-poort geldt (`WEBPENTEST_ALLOWLIST` voor namen, `WEBPENTEST_LAN_VIPS` voor
-IP's); wat erbuiten valt, wordt *geweigerd*. In de tabel `lichte_scans` staat enkel een
-gehashte sleutel (`web:extra:<hash>`), nooit de URL zelf.
+`LICHTE_SCANS_EXTRA_WEB` = comma-separated URLs that get a light web scan in addition to the
+`web_url`s from `config/eigen-projecten.json`, for example a central ntfy server. The same
+scope gate applies (`WEBPENTEST_ALLOWLIST` for names, `WEBPENTEST_LAN_VIPS` for IP
+addresses); anything outside it is refused. The `lichte_scans` table only stores a hashed
+key (`web:extra:<hash>`), never the URL itself.
