@@ -1,190 +1,197 @@
-# Een klantopdracht van begin tot einde
+# A client engagement from start to finish
 
-Dit is de volledige handleiding voor één opdracht, van het toestemmingsdocument tot het
-archief. Runbook §9 is de korte versie. Het waarom van elke poort staat in
+This is the complete guide for one engagement, from the authorisation document to the
+archive. Runbook §9 is the short version. The reasoning behind every gate is in
 `docs/architectuur.md`.
 
-De routes en bestanden tussen backticks worden in CI nagekeken
-(`tests/test_klantopdracht_doc.py`). Verdwijnt een route of bestand, dan faalt die test.
+The routes and files between backticks are checked in CI
+(`tests/test_klantopdracht_doc.py`). If a route or file disappears, that test fails.
 
-> **Vuistregel:** zonder actieve opdracht draait er niets, ook geen scan. Een opdracht
-> beperkt enkel. De globale poorten (scope, doeltype, toestemming, snapshot) blijven
-> altijd gelden, wat de opdracht ook toelaat.
+> **Rule of thumb:** without an active engagement nothing runs, not even a scan. An
+> engagement only restricts. The global gates (scope, target type, permission, snapshot)
+> always apply, whatever the engagement allows.
 
-## 0. Vooraf: wat je nodig hebt
+In the UI an engagement is called *opdracht* in Dutch; the routes keep that name
+(`/opdrachten`).
 
-| Wat | Waarom |
+## 0. Before you start: what you need
+
+| What | Why |
 |---|---|
-| Ondertekend toestemmingsdocument (PDF) | Zonder kan een klantopdracht niet actief worden |
-| Scope als CIDR-lijst + eventuele uitsluitingen | Moet binnen `SCOPE_ALLOWED_SUBNETS` van de box vallen |
-| Tijdvenster (start/einde) en eventueel dagvenster | Buiten het venster weigert de opdracht-poort elke run |
-| Contactpersoon bij de klant (naam, e-mail, telefoon) | Verplicht voor een klantopdracht; wie bel je bij een incident |
-| Maximale destructiviteit | `read-only`, `intrusive` of `exploit`; standaard read-only |
+| Signed authorisation document (PDF) | Without it a client engagement cannot be activated |
+| Scope as a CIDR list + any exclusions | Must fall inside the box's `SCOPE_ALLOWED_SUBNETS` |
+| Time window (start/end) and optionally a daily window | Outside the window the engagement gate refuses every run |
+| Contact person at the client (name, email, phone) | Required for a client engagement; the person you call during an incident |
+| Maximum destructiveness | `read-only`, `intrusive` or `exploit`; read-only by default |
 
-Een "eigen omgeving" (je eigen lab) mag zonder contactpersoon, maar ook dan liever met
-een toestemmingsnotitie.
+An "own environment" (your own lab) may do without a contact person, but even then an
+authorisation note is recommended.
 
-## 1. Opdracht aanmaken
+## 1. Creating the engagement
 
-Ga naar `/opdrachten` en vul het formulier in (bewaren gaat via `POST /opdrachten`):
+Go to `/opdrachten` and fill in the form (saving goes through `POST /opdrachten`):
 
-- **Klant en naam**: komen op het rapport en in de naam van het archief.
-- **Scope**: één CIDR per regel. Elke range moet binnen `SCOPE_ALLOWED_SUBNETS` vallen,
-  anders wordt de opdracht niet activeerbaar. **Uitsluiten** gaat altijd voor op scope.
-- **Tijdvenster**: start en einde (UTC opgeslagen, Brusselse tijd getoond). Na het
-  einde weigert de poort alles, ook als de opdracht nog "actief" staat.
-  Je krijgt een ntfy-melding `OPDRACHT_WAARSCHUW_UUR` uur vóór het einde (standaard
-  24) en nog één als ze verlopen is maar actief blijft staan (`backend/opdrachtwacht.py`).
-- **Dagvenster** (optioneel): bv. 19:00-07:00 Brusselse tijd. Een venster over
-  middernacht werkt.
-- **Max. destructiviteit**: de zwaarste soort aanval die deze opdracht toelaat.
-- **Autonoom toegestaan**: of de scheduler binnen deze opdracht zelf mag draaien.
-  Destructief autonoom blijft daarnaast gebonden aan `SCHEDULER_INCLUDE_DESTRUCTIVE`
-  (standaard uit) en aan het wegwerp-VLAN.
-- **Regels**: vrije tekst met de afspraken (komt in rapport en archief).
+- **Client and name**: they appear on the report and in the name of the archive.
+- **Scope**: one CIDR per line. Every range must fall inside `SCOPE_ALLOWED_SUBNETS`,
+  otherwise the engagement cannot be activated. **Exclude** always takes precedence over
+  scope.
+- **Time window**: start and end (stored in UTC, shown in Brussels time). After the end
+  the gate refuses everything, even if the engagement is still marked "active". You get an
+  ntfy notification `OPDRACHT_WAARSCHUW_UUR` hours before the end (default 24) and one more
+  if it has expired but is still active (`backend/opdrachtwacht.py`).
+- **Daily window** (optional): e.g. 19:00-07:00 Brussels time. A window across midnight
+  works.
+- **Max. destructiveness**: the heaviest kind of attack this engagement allows.
+- **Autonomous allowed**: whether the scheduler may run on its own inside this engagement.
+  Autonomous destructive runs are additionally bound to `SCHEDULER_INCLUDE_DESTRUCTIVE`
+  (off by default) and to the disposable VLAN.
+- **Rules**: free text with the agreements (included in the report and the archive).
 
-Upload daarna het toestemmingsdocument via de knop op de opdracht
-(`POST /opdrachten/{eid}/toestemming`). Het bestand is later terug op te vragen via
-`GET /opdrachten/{eid}/toestemming` en zit ook in het archief.
-Toegelaten zijn PDF, PNG, JPG, TXT, DOCX, EML en MSG tot 20 MB. De inhoud moet bij
-het type passen: een hernoemd bestand (bv. HTML of een programma als `.pdf`) wordt
-geweigerd. Op de box staat het document met rechten 600, in een map met rechten 700.
-Elke download van het document komt in het actielogboek (wie, wanneer, welke hash).
+Then upload the authorisation document through the button on the engagement
+(`POST /opdrachten/{eid}/toestemming`). The file can be retrieved later through
+`GET /opdrachten/{eid}/toestemming` and is also part of the archive. Allowed are PDF, PNG,
+JPG, TXT, DOCX, EML and MSG up to 20 MB. The content must match the type: a renamed file
+(e.g. HTML or a program saved as `.pdf`) is refused. On the box the document is stored with
+mode 600, in a directory with mode 700. Every download of the document is recorded in the
+action log (who, when, which hash).
 
-Optioneel: huisstijl van de klant (logo, kleur) voor het rapport via
+Optional: the client's branding (logo, colour) for the report through
 `POST /opdrachten/{eid}/huisstijl`.
 
-Elke wijziging komt in de opdracht-audit en in het actielogboek
+Every change is recorded in the engagement audit and in the action log
 (`backend/actielog.py`).
 
-## 2. Doelen koppelen
+## 2. Linking targets
 
-Twee manieren:
+Two ways:
 
-1. **Eén doel**: op `/opdrachten` een bestaand doel aan de opdracht hangen
+1. **One target**: on `/opdrachten`, attach an existing target to the engagement
    (`POST /opdrachten/doel`).
-2. **CSV-import** (`POST /opdrachten/{eid}/doelen-import`, code in
-   `backend/doelimport.py`). Plak of upload een CSV met per regel
-   `ip[,hostname[,rol[,vm_id[,proxmox_node[,vm_type]]]]]`; een kopregel mag.
-   - Eerst krijg je een **voorbeeld**: per regel *nieuw*, *koppelen* of *geweigerd*
-     met de reden (buiten de globale scope, buiten de scope van deze opdracht,
-     uitgesloten, ongeldig IP of hostnaam, dubbel). Er wordt dan nog niets bewaard.
-   - Bij **Importeren** wordt alles opnieuw beoordeeld en worden enkel de goedgekeurde
-     regels bewaard. Maximaal 500 regels.
-   - Nieuwe doelen komen **altijd als productie** binnen (enkel read-only scans), en
-     enkel *in scope* als je dat vakje aanvinkt.
+2. **CSV import** (`POST /opdrachten/{eid}/doelen-import`, code in
+   `backend/doelimport.py`). Paste or upload a CSV with one line per target:
+   `ip[,hostname[,rol[,vm_id[,proxmox_node[,vm_type]]]]]`; a header line is allowed.
+   - First you get a **preview**: per line *new*, *link* or *refused* with the reason
+     (outside the global scope, outside the scope of this engagement, excluded, invalid IP
+     or host name, duplicate). Nothing is stored yet.
+   - On **Import** everything is evaluated again and only the approved lines are stored.
+     At most 500 lines.
+   - New targets **always** come in as production (read-only scans only), and only *in
+     scope* if you tick that box.
 
-Wat er daarna op een doel mag, hangt af van het doeltype:
+What is allowed on a target after that depends on the target type:
 
-| Doeltype | Wat mag | Wie zet het |
+| Target type | What is allowed | Who sets it |
 |---|---|---|
-| `productie` (standaard) | Enkel read-only scans | Iedereen, standaard |
-| `wegwerp` | Ook intrusive/exploit, mét snapshot | Enkel de CF-sync, voor een `template-clone` |
+| `productie` (production, default) | Read-only scans only | Everyone, default |
+| `wegwerp` (disposable) | Also intrusive/exploit, with a snapshot | Only the ClusterForge sync, for a `template-clone` |
 
-Een destructieve run vraagt bovendien `pentest_allowed` (uit ClusterForge) en een
-geslaagde Proxmox-snapshot. De DB-triggers weigeren hem anders zelf.
+A destructive run additionally needs `pentest_allowed` (from ClusterForge) and a successful
+Proxmox snapshot. Otherwise the database triggers refuse it themselves.
 
-## 3. Activeren
+## 3. Activating
 
-Knop **Activeren** (`POST /opdrachten/{eid}/activeer`). Er kan maar één opdracht
-tegelijk actief zijn: de vorige gaat in dezelfde transactie uit.
+Button **Activate** (`POST /opdrachten/{eid}/activeer`). Only one engagement can be active
+at a time: the previous one is deactivated in the same transaction.
 
-Activeren lukt enkel als:
+Activation only succeeds when:
 
-1. de scope ingevuld is;
-2. er een toestemmingsdocument is (verplicht voor een klantopdracht);
-3. er een contactpersoon is (behalve bij een eigen omgeving);
-4. het tijdvenster nog niet voorbij is;
-5. elke scope-range binnen `SCOPE_ALLOWED_SUBNETS` valt.
+1. the scope is filled in;
+2. there is an authorisation document (required for a client engagement);
+3. there is a contact person (except for an own environment);
+4. the time window has not ended yet;
+5. every scope range falls inside `SCOPE_ALLOWED_SUBNETS`.
 
-Lukt het niet, dan staat de reden bovenaan de pagina. Staat ze actief, dan zegt een balk eronder of er
-**nu** iets mag draaien (tijdvenster, dagvenster, toestemming) en zo nee, wanneer het
-weer opengaat. Per doel gelden daarna nog de gewone poorten. Scripts kunnen de actieve
-opdracht opvragen via `GET /api/opdrachten/actief`.
+If it fails, the reason is shown at the top of the page. Once it is active, a bar below it
+says whether anything may run **now** (time window, daily window, permission) and, if not,
+when it opens again. The usual per-target gates still apply after that. Scripts can fetch
+the active engagement through `GET /api/opdrachten/actief`.
 
-## 4. Draaien
+## 4. Running
 
-Elke run (knop, hertest of scheduler) gaat door deze opdracht-poort
-(`backend/engagements.py`, `check_run`). Ze weigert, in deze volgorde, als:
+Every run (button, retest or scheduler) goes through this engagement gate
+(`backend/engagements.py`, `check_run`). In this order, it refuses when:
 
-- er geen actieve opdracht is, of geen toestemmingsdocument;
-- het tijdvenster nog niet begonnen of al voorbij is;
-- het nu buiten het dagvenster is;
-- het doel niet bij **deze** opdracht hoort (privé-ranges overlappen tussen klanten);
-- het IP uitgesloten is of buiten de scope van de opdracht valt;
-- de aanval destructiever is dan de opdracht toelaat.
+- there is no active engagement, or no authorisation document;
+- the time window has not started yet or has already ended;
+- it is currently outside the daily window;
+- the target does not belong to **this** engagement (private ranges overlap between
+  clients);
+- the IP is excluded or falls outside the engagement's scope;
+- the attack is more destructive than the engagement allows.
 
-Een geweigerde run staat als *geblokkeerd* in de runlijst, met de reden. De trigger
-`trg_runs_engagement` in `db/schema.sql` vangt een rechtstreekse insert op.
+A refused run appears as *blocked* in the run list, with the reason. The trigger
+`trg_runs_engagement` in `db/schema.sql` catches a direct insert.
 
-Read-only recon (nmap, http-enum) is genoeg voor een eerste beeld. Aanvallen op een
-wegwerp-kloon kunnen per doel vanaf de doelpagina.
+Read-only recon (nmap, http-enum) is enough for a first picture. Attacks on a disposable
+clone can be started per target from the target page.
 
-## 5. Opvolgen tijdens de opdracht
+## 5. Follow-up during the engagement
 
-Alles op de doelpagina (`/targets/{target_id}`) en het dashboard:
+Everything is on the target page (`/targets/{target_id}`) and the dashboard:
 
-- **Eigenaar en deadline** per bevinding (`POST /findings/{finding_id}/opvolging`). De
-  deadline volgt standaard uit `SLA_DAGEN` per ernst; te laat staat rood.
-- **Mijn bevindingen**: op het dashboard `?mijn=1` toont enkel wat aan jou toegewezen
-  is (op basis van je Authentik-naam of e-mail).
-- **Status zetten** (`POST /findings/{finding_id}/status`): bv. Bevestigd, In
-  behandeling, Gefixt, Vals positief of **Geaccepteerd risico**. Een aanvaard risico
-  vraagt een reden en een einddatum (hooguit `RISICO_MAX_DAGEN` dagen); daarna gaat
-  het vanzelf weer open.
-- **Bulk-triage** (`POST /targets/{target_id}/bevindingen-bulk`): vink meerdere
-  bevindingen aan en zet ze in één keer op een status, met één notitie. Verborgen
-  rijen (door de filter) gaan nooit stil mee. Maximaal 200 per keer.
-- **Dubbels** met de hand samenvoegen (`POST /findings/{finding_id}/dubbel`), of alle
-  identieke dubbels van een doel in één keer (`POST /targets/{target_id}/ontdubbel`,
-  de oudste blijft).
-- **Hertest** van één bevinding (`POST /findings/{finding_id}/hertest`): draait enkel
-  de exploit die de bevinding vond, door dezelfde poorten.
-- **CF-patchstatus** (`POST /targets/{target_id}/cf-patchstatus`): haalt op wat ClusterForge
-  zegt dat gepatcht is. Dat is een *claim* (blauwe badge "CF: …"); pas een hertest bewijst het.
+- **Owner and deadline** per finding (`POST /findings/{finding_id}/opvolging`). The
+  deadline follows from `SLA_DAGEN` per severity by default; overdue is shown in red.
+- **My findings**: `?mijn=1` on the dashboard only shows what is assigned to you (based on
+  your Authentik name or email).
+- **Setting a status** (`POST /findings/{finding_id}/status`): e.g. Confirmed, In progress,
+  Fixed, False positive or **Accepted risk**. An accepted risk needs a reason and an end
+  date (at most `RISICO_MAX_DAGEN` days); after that it reopens automatically.
+- **Bulk triage** (`POST /targets/{target_id}/bevindingen-bulk`): tick several findings and
+  give them a status in one go, with one note. Rows hidden by the filter are never included
+  silently. At most 200 at a time.
+- **Duplicates**: merge them by hand (`POST /findings/{finding_id}/dubbel`), or all
+  identical duplicates of a target at once (`POST /targets/{target_id}/ontdubbel`, the
+  oldest one stays).
+- **Retest** of one finding (`POST /findings/{finding_id}/hertest`): runs only the exploit
+  that found the finding, through the same gates.
+- **ClusterForge patch status** (`POST /targets/{target_id}/cf-patchstatus`): fetches what
+  ClusterForge says has been patched. That is a *claim* (blue badge "CF: …"); only a retest
+  proves it.
 
-Bevindingen gaan, geredigeerd, naar de AI voor advies (`backend/ai.py`). Dat advies
-beslist niets.
+Findings are sent to the AI, redacted, for advice (`backend/ai.py`). That advice decides
+nothing.
 
-## 6. Afsluiten
+## 6. Closing
 
-1. **Stoppen**: `POST /opdrachten/{eid}/stop`. Vanaf nu draait er niets meer binnen
-   deze opdracht. Stop vóór je het rapport maakt, zodat het niet meer verandert.
-2. **Rapport** (`GET /opdrachten/{opdracht_id}/rapport`, NL of EN, HTML of PDF):
-   - De PDF wordt in de achtergrond gemaakt (`backend/rapportjob.py`): je krijgt een
-     wachtpagina (`/rapporten/{job_id}`) die zichzelf ververst, met een downloadlink
-     zodra hij klaar is. Het bestand blijft 24 uur op de box (rechten 600) en wordt
-     daarna gewist. Voor een script geeft `?formaat=pdf&direct=1` de PDF meteen.
-   - Het rapport bevat per bevinding de termijn, een tabel met **aanvaarde risico's**
-     (tot wanneer, waarom) en een **trend** tegenover het vorige rapport van dezelfde
-     opdracht (open per ernst, met het verschil).
-   - Elke download komt in het actielogboek.
-3. **Archief** (`GET /opdrachten/{eid}/archief.zip`, code in `backend/archief.py`):
-   rapport NL + EN, bevindingen met volledige historiek, runs, opdracht-audit, het
-   actielogboek van deze opdracht met hashes, het toestemmingsdocument en een
-   `MANIFEST.sha256`. Nakijken na uitpakken: `sha256sum -c MANIFEST.sha256`. Geen ruwe
-   aanval-output, geen serverpaden.
-4. **Bewaren**: archief + toestemmingsdocument samen buiten de box (klantdossier).
+1. **Stop**: `POST /opdrachten/{eid}/stop`. From now on nothing runs inside this
+   engagement any more. Stop before you generate the report, so it no longer changes.
+2. **Report** (`GET /opdrachten/{opdracht_id}/rapport`, Dutch or English, HTML or PDF):
+   - The PDF is generated in the background (`backend/rapportjob.py`): you get a waiting
+     page (`/rapporten/{job_id}`) that refreshes itself and shows a download link as soon as
+     the PDF is ready. The file stays on the box for 24 hours (mode 600) and is deleted
+     afterwards. For a script, `?formaat=pdf&direct=1` returns the PDF immediately.
+   - Per finding the report contains the deadline, a table of **accepted risks** (until
+     when, why) and a **trend** compared to the previous report of the same engagement
+     (open per severity, with the difference).
+   - Every download is recorded in the action log.
+3. **Archive** (`GET /opdrachten/{eid}/archief.zip`, code in `backend/archief.py`): the
+   report in Dutch + English, findings with full history, runs, engagement audit, this
+   engagement's action log with hashes, the authorisation document and a
+   `MANIFEST.sha256`. Verify after unpacking: `sha256sum -c MANIFEST.sha256`. No raw attack
+   output, no server paths.
+4. **Keep**: archive + authorisation document together, outside the box (client file).
 
-## 7. Opruimen
+## 7. Cleaning up
 
-- Ruwe output in `results/` wordt automatisch gewist na `RESULTS_BEWAAR_DAGEN`
+- Raw output in `results/` is deleted automatically after `RESULTS_BEWAAR_DAGEN`
   (`backend/opruimen.py`).
-- Oude snapshots ruimt `backend/cleanup.py` op. Het laat snapshots zonder geldige tijd
-  en snapshots van een run die nog bezig is altijd staan.
-- Doelen blijven bestaan na de opdracht. Zet ze uit scope als de klant afgesloten is,
-  zodat een volgende opdracht er niet per ongeluk bij kan.
-- Een hangende run of een snapshot die blijft staan: zie runbook §3. Niet met de hand
-  in de DB of op Proxmox opruimen zonder die stappen.
+- Old snapshots are cleaned up by `backend/cleanup.py`. It always leaves snapshots without
+  a valid timestamp and snapshots of a run that is still busy.
+- Targets remain after the engagement. Take them out of scope once the client is closed,
+  so that a next engagement cannot reach them by accident.
+- A hanging run or a snapshot that stays behind: see runbook §3. Do not clean up by hand in
+  the database or on Proxmox without those steps.
 
-## 8. Snel nakijken: waarom draait mijn run niet?
+## 8. Quick check: why does my run not start?
 
-| Melding begint met | Kijk naar |
+The messages below are shown in the language of the UI; the English versions are listed.
+
+| Message starts with | Look at |
 |---|---|
-| "geen actieve opdracht" | §3, activeren |
-| "is nog niet begonnen" / "is verlopen" | Tijdvenster van de opdracht |
-| "buiten het dagvenster" | Dagvenster (Brusselse tijd) |
-| "doel hoort niet bij de actieve opdracht" | §2, doel koppelen |
-| "valt buiten de scope" / "is uitgesloten" | Scope en uitsluitingen van de opdracht |
-| "staat maximaal … toe" | Max. destructiviteit van de opdracht |
-| Iets over doeltype, toestemming of snapshot | Globale poorten, zie `docs/architectuur.md` §3 |
+| "no active engagement" | §3, activating |
+| "has not started yet" / "has expired" | Time window of the engagement |
+| "outside the daily window" | Daily window (Brussels time) |
+| "target does not belong to the active engagement" | §2, linking targets |
+| "is outside the scope" / "is excluded" | Scope and exclusions of the engagement |
+| "allows at most …" | Max. destructiveness of the engagement |
+| Something about target type, permission or snapshot | Global gates, see `docs/architectuur.md` §3 |

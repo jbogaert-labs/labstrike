@@ -1,79 +1,85 @@
-# Een nieuwe detectieregel toevoegen
+# Adding a new detection rule
 
-Een detectieregel beslist wanneer de uitvoer van een nmap-script een bevinding wordt. Deze
-pagina is het stappenplan. Een nieuwe **aanvalsmodule** (een rij in de catalogus) heeft
-een eigen stappenplan in `docs/runbook.md` (§11, "Nieuwe exploit toevoegen"). Heeft die module
-een nieuw NSE-script, dan volg je daarna deze pagina.
+A detection rule decides when the output of an nmap script becomes a finding. This page is
+the step-by-step guide. A new **attack module** (a row in the catalogue) has its own guide
+in `docs/runbook.md` (§11, "Adding a new exploit"). If that module uses a new NSE script,
+follow this page afterwards.
 
-De bestanden en tests tussen backticks worden in CI nagekeken
-(`tests/test_detectieregel_doc.py`). Verdwijnt er een, dan faalt die test.
+The files and tests between backticks are checked in CI (`tests/test_detectieregel_doc.py`).
+If one disappears, that test fails.
 
-> **Vuistregel:** een regel zonder echte uitvoer als test komt er niet in. Twee regels
-> zochten ooit tekst die nmap nooit schrijft en gingen daardoor nooit af (SMB-signing,
-> RDP-NLA). Dat zie je enkel met echte uitvoer.
+> **Rule of thumb:** a rule without real output as a test does not go in. Two rules once
+> searched for text that nmap never writes and therefore never fired (SMB signing, RDP NLA).
+> You only see that with real output.
 
-## 1. Verzamel echte uitvoer
+## 1. Collect real output
 
-Draai het script zelf op een wegwerp-kloon (VLAN 250) met `-oX` en kopieer het
-`output`-attribuut van het `<script>`-element. Je hebt er minstens twee nodig:
+Run the script yourself against a disposable clone with `-oX` and copy the `output`
+attribute of the `<script>` element. You need at least two:
 
-- **een geval dat moet afgaan:** de kwetsbare of slechte configuratie;
-- **een geval dat stil moet blijven:** de veilige configuratie, "niets gevonden" of een
-  scriptfout (`ERROR: Script execution failed`).
+- **a case that must fire:** the vulnerable or bad configuration;
+- **a case that must stay silent:** the safe configuration, "nothing found" or a script
+  error (`ERROR: Script execution failed`).
 
-Gebruik de uitvoer zoals ze is, met de witruimte en regeleindes. Verzin geen tekst.
+Use the output exactly as it is, with its whitespace and line endings. Do not make up text.
 
-## 2. Schrijf eerst de test
+## 2. Write the test first
 
-Voeg in `tests/test_nmap_echte_uitvoer.py` een regel toe aan `GEVALLEN`:
+Add an entry to `GEVALLEN` in `tests/test_nmap_echte_uitvoer.py`:
 
 ```python
-"mijn-script": (UITVOER_DIE_AFGAAT, "Titel van de bevinding", UITVOER_DIE_STIL_BLIJFT),
+"my-script": (OUTPUT_THAT_FIRES, "Title of the finding", OUTPUT_THAT_STAYS_SILENT),
 ```
 
-Draai `pytest tests/test_nmap_echte_uitvoer.py`. De test
-`test_elke_regel_heeft_een_voorbeeld` faalt nu, want de regel bestaat nog niet. Zo hoort het.
+Run `pytest tests/test_nmap_echte_uitvoer.py`. The test
+`test_elke_regel_heeft_een_voorbeeld` (every rule has an example) now fails, because the
+rule does not exist yet. That is expected.
 
-## 3. Schrijf de regel
+## 3. Write the rule
 
-Voeg in `backend/findings.py` een sleutel toe aan `RULES` (de sleutel is de script-id):
+Add a key to `RULES` in `backend/findings.py` (the key is the script id):
 
-| Veld | Wat | Let op |
+| Field | What | Watch out |
 |---|---|---|
-| `match` | Reguliere expressie (hoofdletterongevoelig) die op de uitvoer moet passen | Zo smal mogelijk. Zoek tekst die nmap écht schrijft. |
-| `negeer` | Expressie die de bevinding tegenhoudt, of `None` | Mag niet ook in de slechte uitvoer staan. `required` ving ooit `not required` mee af. |
-| `titel` | Vaste titel, `Groep: probleem` | Nooit iets uit de uitvoer: de titel bepaalt het id van de bevinding. |
-| `severity` | `KRITIEK`, `HOOG`, `MIDDEL`, `LAAG`, `INFO`, of `None` | `None` = afgeleid uit de score van de aanvalsmodule. |
-| `why` | Waarom dit een probleem is, plus de fix | Komt letterlijk in het rapport voor de klant. |
-| `web_redact` | `True` voor een webscript | Dan wordt enkel "type + pad" bewaard, nooit de inhoud. |
+| `match` | Regular expression (case-insensitive) that must match the output | As narrow as possible. Search for text that nmap really writes. |
+| `negeer` | Expression that suppresses the finding, or `None` | Must not also appear in the bad output. `required` once also matched `not required`. |
+| `titel` | Fixed title, `Group: problem` | Never anything from the output: the title determines the finding's id. |
+| `severity` | `KRITIEK`, `HOOG`, `MIDDEL`, `LAAG`, `INFO` (critical, high, medium, low, info), or `None` | `None` = derived from the attack module's score. |
+| `why` | Why this is a problem, plus the fix | Appears literally in the customer report. |
+| `web_redact` | `True` for a web script | Then only "type + path" is stored, never the content. |
 
-Het bewijs gaat altijd door de redactie (wachtwoorden, tokens, community-strings worden
-`***`). Schrijft het script gevonden wachtwoorden weg, voeg dan in
-`tests/test_nmap_echte_uitvoer.py` ook een geval toe aan de wachtwoord-test.
+The evidence always goes through redaction (passwords, tokens and community strings become
+`***`). If the script writes out passwords it found, also add a case to the password test in
+`tests/test_nmap_echte_uitvoer.py`.
 
-## 4. Controleer dat de test echt iets bewijst
+The rule's title and `why` text are Dutch source text: add their English translation to
+`web/locales/en.json` (key `w.<Dutch text>`), see [translating](vertalen.md).
+`tests/test_tweetaligheid.py` fails when it is missing.
 
-- `pytest tests/test_nmap_echte_uitvoer.py` is nu groen.
-- Maak de `match` tijdelijk kapot (bv. een tikfout). De test moet rood worden. Blijft hij
-  groen, dan test hij de regel niet.
-- Haal de `negeer` tijdelijk weg. Wordt de test met de veilige uitvoer rood, dan doet de
-  `negeer` zijn werk.
+## 4. Check that the test really proves something
 
-## 5. Genereer de documentatie
+- `pytest tests/test_nmap_echte_uitvoer.py` is green now.
+- Break the `match` temporarily (for example a typo). The test must turn red. If it stays
+  green, it does not test the rule.
+- Remove the `negeer` temporarily. If the test with the safe output turns red, the
+  `negeer` does its job.
+
+## 5. Generate the documentation
 
 ```bash
 python scripts/detectieregels.py
 ```
 
-Dat herschrijft `docs/detectieregels.md` uit de code. Commit die mee. CI draait
-`python scripts/detectieregels.py --controle` en wordt rood als je dit vergeet.
+This rewrites `docs/detectieregels.md` from the code. Commit it along with the change. CI
+runs `python scripts/detectieregels.py --controle` and fails if you forget.
 
-## 6. Na de uitrol
+## 6. After deploying
 
-De uitrol doet de orchestrator-sessie. Daarna, op een wegwerp-kloon:
+On a disposable clone:
 
-1. Draai de aanvalsmodule met het script handmatig vanaf de doelpagina.
-2. Open de run (`/runs/{run_id}`) en vergelijk de ruwe output met je voorbeeld.
-3. Kijk of de bevinding binnenkomt met de juiste titel en ernst, en met geredigeerd bewijs.
+1. Run the attack module with the script by hand from the target page.
+2. Open the run (`/runs/{run_id}`) and compare the raw output with your example.
+3. Check that the finding arrives with the right title and severity, and with redacted
+   evidence.
 
-Gaat er toch iets mis bij een klant, volg dan `docs/bevinding-betwisten.md`.
+If something still goes wrong at a customer, follow `docs/bevinding-betwisten.md`.

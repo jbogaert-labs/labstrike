@@ -21,6 +21,10 @@ as release notes; the app shows them on *About & updates*.
 - **Documentation in English**: the operations runbook (`docs/runbook.md`), the testing
   guide (`docs/testen.md`) and the server deploy guide (`deploy/README.md`) are translated.
   Planned work is tracked in GitHub Issues instead of `BACKLOG.md`.
+- **Developer documentation in English**: the architecture and trust-boundary document, the
+  client engagement guide, the module guides (web, database and infra pentest, light scans),
+  the update guide and the contributor guides (translations, disputing a finding, adding a
+  detection rule) are translated. The app itself stays fully bilingual (Dutch/English).
 
 ### Fixed
 - **Crash report export**: shortened IPv6 addresses (`fe80::1`, `2001:db8::5`, `::1`) are now
