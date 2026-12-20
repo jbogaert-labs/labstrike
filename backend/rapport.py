@@ -166,18 +166,21 @@ def laad_gegevens(opdracht: dict) -> dict:
     if t_kol:
         doelen = db.query(
             """SELECT id, host(ip) AS ip, hostname, rol, doeltype::text AS doeltype,
-                      gearchiveerd
+                      gearchiveerd, in_scope
                FROM targets WHERE engagement_id = %s ORDER BY ip""", (oid,))
     else:
         doelen = db.query(
             """SELECT id, host(ip) AS ip, hostname, rol, doeltype::text AS doeltype,
-                      gearchiveerd
+                      gearchiveerd, in_scope
                FROM targets WHERE in_scope = TRUE ORDER BY ip""")
     # Webcheck 13-12 punt 1: gearchiveerde doelen en doelen op de nooit-aanraken-lijst
     # (bv. een oud wegwerp-lab) horen niet in het rapport; zelfde regel als dashboard
     # en /metrics (scope.finding_telt_mee). Er wordt niets in de DB gewijzigd.
-    doelen = [d for d in doelen if scope.finding_telt_mee(
-        {"tgt_gearchiveerd": d.get("gearchiveerd"), "tgt_ip": d.get("ip")})]
+    # Webcheck 20-12 point 2: and only targets in scope, like the dashboard and
+    # /metrics (scope.telt_in_kerncijfers).
+    doelen = [d for d in doelen if scope.telt_in_kerncijfers(
+        {"target_id": d["id"], "tgt_in_scope": d.get("in_scope"),
+         "tgt_gearchiveerd": d.get("gearchiveerd"), "tgt_ip": d.get("ip")})]
     doel_ids = [d["id"] for d in doelen]
 
     # Filter voor de bevindingen (zie docstring). Parameters apart, nooit f-string
@@ -195,6 +198,7 @@ def laad_gegevens(opdracht: dict) -> dict:
                    f.severity::text AS severity_txt,
                    t.hostname, t.rol,
                    host(t.ip) AS tgt_ip, t.gearchiveerd AS tgt_gearchiveerd,
+                   t.in_scope AS tgt_in_scope,
                    e.naam AS exploit_naam, e.categorie, e.default_score,
                    r1.started_at AS eerst_op, r1.command AS eerst_commando,
                    COALESCE(rl.finished_at, rl.started_at) AS laatst_op
@@ -208,7 +212,7 @@ def laad_gegevens(opdracht: dict) -> dict:
     )
     # Zelfde filter op de bevindingen zelf (punt 1): via engagement_id kan een
     # bevinding van een intussen uitgesloten doel anders toch binnenkomen.
-    bevindingen = [b for b in bevindingen if scope.finding_telt_mee(b)]
+    bevindingen = [b for b in bevindingen if scope.telt_in_kerncijfers(b)]
     fids = [b["id"] for b in bevindingen]
 
     # Laatste fix per bevinding + de run die hem verifieerde (voor het hertestresultaat).

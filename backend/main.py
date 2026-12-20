@@ -738,8 +738,7 @@ def dashboard(request: Request):
     # zichtbaar (en handmatig te archiveren via triage), maar in hun eigen sectie.
     # Webcheck 13-12 punt 1: ook doelen op de nooit-aanraken-lijst of gearchiveerd
     # tellen niet mee (scope.finding_telt_mee), zelfde regel als rapport en /metrics.
-    open_findings = [f for f in alle_open if f.get("target_id") and f.get("tgt_in_scope")
-                     and scope.finding_telt_mee(f)]
+    open_findings = [f for f in alle_open if scope.telt_in_kerncijfers(f)]
     # Backlog D1: termijn per open bevinding (handmatige deadline, anders SLA per
     # ernst) + de lijst "over termijn", langst over eerst. Enkel berekend.
     over_termijn = sla.verrijk(open_findings, datetime.now(_BE_TZ).date())

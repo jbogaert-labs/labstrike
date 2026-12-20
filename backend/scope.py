@@ -107,6 +107,17 @@ def in_nooit_aanraken(ip_str) -> bool:
     return False
 
 
+def telt_in_kerncijfers(f: dict) -> bool:
+    """Webcheck 20-12 point 2: the one rule for "does this open finding count in the
+    dashboard, the report and /metrics?". The dashboard and /metrics only counted
+    findings on a target that is in scope, the report also counted findings without
+    a target or on a target taken out of scope (dashboard "0", report "5 open").
+    Now all three use this rule: a linked target that is in scope (tgt_in_scope)
+    and not excluded by finding_telt_mee. Findings outside it stay visible on the
+    dashboard under "orphaned / out of scope" and on the target page."""
+    return bool(f.get("target_id")) and bool(f.get("tgt_in_scope")) and finding_telt_mee(f)
+
+
 def finding_telt_mee(f: dict) -> bool:
     """Eén regel voor 'telt deze open bevinding mee in de kerncijfers?' (webcheck 13-12
     punt 1). Gedeeld door dashboard, rapport en metrics zodat ze dezelfde telling
