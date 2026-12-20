@@ -35,6 +35,10 @@ as release notes; the app shows them on *About & updates*.
   detection rule) are translated. The app itself stays fully bilingual (Dutch/English).
 
 ### Fixed
+- **Dashboard and report count the same findings.** The engagement report also counted open
+  findings without a target and on targets taken out of scope, so the dashboard could say
+  "0" while the report said "5 open". All views now use one rule (linked target, in scope,
+  not archived, not on the never-touch list).
 - **Crash report export**: shortened IPv6 addresses (`fe80::1`, `2001:db8::5`, `::1`) are now
   masked too; before, only the full notation was.
 - **Crash report export**: the e-mail masking pattern could take over a second on long log
