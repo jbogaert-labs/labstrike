@@ -61,6 +61,7 @@ from .opdrachten_web import router as opdrachten_router
 from .eigenprojecten_web import router as eigenprojecten_router
 from .webpentest_web import router as webpentest_router  # web-pentestmodule eigen servers
 from .dbpentest_web import router as dbpentest_router  # database-pentestmodule eigen clusters
+from .codescan_web import router as codescan_router  # code-scan module: own repositories and images
 from .infra_web import router as infra_router  # infra-pentestmodules (segmentatie, Docker, SSH, ...)
 from .over_web import router as over_router
 from .crashrapport_web import router as crashrapport_router
@@ -132,6 +133,10 @@ app.include_router(webpentest_router)
 # Database-pentestmodule eigen clusters (13-12): /dbpentest + /api/dbpentest. Zie
 # backend/dbpentest_web.py (UI) en backend/dbpentest.py (checks + scope via dbscope.py).
 app.include_router(dbpentest_router)
+# Code-scan module (20-12): /codescan + /api/codescan. Semgrep, gitleaks, Trivy, Grype,
+# pip-audit, npm audit, govulncheck and Scorecard on our own repositories and images.
+# See backend/codescan_web.py (UI) and backend/codescan.py (scope, commands, parsers).
+app.include_router(codescan_router)
 # Infra-pentestmodules (13-12): /infra + /api/infra, gedeelde kern in backend/infrakern.py,
 # één bestand per module (backend/infra_*.py). Zie docs/infra-pentest.md.
 app.include_router(infra_router)
