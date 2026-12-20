@@ -1,0 +1,70 @@
+<!doctype html>
+<!--
+  web/templates/codescan_run.html  -  Findings of one code scan (one project)
+  WHAT:  status per scanner, counts per severity, OpenSSF Scorecard, and every finding
+         (de-duplicated across tools) with package, fixed version, location and reference.
+         Download as Markdown.
+  REDACTION: no secret values (gitleaks --redact) and no source-code snippets are stored.
+-->
+<html lang="{{ ui_taal() }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% if run.status in ('wachtrij', 'bezig') %}<meta http-equiv="refresh" content="10">{% endif %}
+  <title>{{ _t('cs.run_kop', n=run.id) }} · orchestrator</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
+    main { max-width: 1200px; margin: 0 auto; padding: 16px; }
+    a { color: #9ecbff; word-break: break-all; }
+    .muted { color: #9aa4b2; font-size: 13px; }
+    .ok { color: #3fb950; } .bad { color: #ff7b72; } .warn { color: #e3b341; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 6px 0 14px; }
+    th, td { text-align: left; padding: 5px; border-bottom: 1px solid #2a2f3a; vertical-align: top; }
+    code { background: #161a22; padding: 1px 4px; border-radius: 4px; }
+    .e { font-weight: 700; padding: 1px 6px; border-radius: 4px; font-size: 12px; text-transform: uppercase; }
+    .e-kritiek { background: #5c0f0f; color: #ffb4b4; } .e-hoog { background: #3a1414; color: #ff7b72; }
+    .e-middel { background: #3a2e10; color: #e3b341; } .e-laag { background: #10263a; color: #9ecbff; }
+    .e-info { background: #1d2027; color: #9aa4b2; }
+  </style>
+</head>
+<body>
+<main>
+  {% include "_gebruiker.html" %}
+  <p><a href="/codescan">{{ _t('cs.terug') }}</a> · <a href="/codescan/runs/{{ run.id }}.md">{{ _t('cs.markdown') }}</a></p>
+  <h1>{{ _t('cs.run_kop', n=run.id) }} · {{ run.project_naam }}</h1>
+  <p class="muted">{% if run.repo %}<code>{{ run.repo }}</code> {% endif %}{% for i in run.images or [] %}<code>{{ i }}</code> {% endfor %}
+    · {{ run.status|_w }}{% if run.fout %} <span class="bad">({{ run.fout|_w }})</span>{% endif %}
+    · {{ run.aangemaakt_op|bt }} · {{ run.gestart_door }}</p>
+  {% set t = run.telling or {} %}
+  <p>{% for e in ernsten %}<span class="e e-{{ e }}">{{ e|_w }} {{ t[e] or 0 }}</span> {% endfor %}
+    {% if run.scorecard is not none %} · OpenSSF Scorecard <b>{{ run.scorecard }}/10</b>{% endif %}</p>
+
+  <h2>{{ _t('cs.scanners_kop') }}</h2>
+  <table id="tools">
+    <tr><th>Tool</th><th>Status</th><th>{{ _t('cs.doelen') }}</th><th>{{ _t('wp.bevindingen') }}</th><th>{{ _t('cs.opmerking') }}</th></tr>
+    {% for naam, i in (run.tools or {}).items() %}
+    <tr><td><code>{{ naam }}</code></td>
+      <td class="{{ 'ok' if i.status == 'ok' else ('bad' if i.status == 'fout' else 'warn' if i.status == 'deels' else 'muted') }}">{{ i.status|_w }}</td>
+      <td>{{ i.doelen }}</td><td>{{ i.aantal }}</td><td class="muted">{{ i.reden|_w }}</td></tr>
+    {% endfor %}
+  </table>
+
+  <h2>{{ _t('wp.bevindingen') }}</h2>
+  {% if run.bevindingen %}
+  <table id="bevindingen">
+    <tr><th>{{ _t('cs.ernst') }}</th><th>Tool</th><th>{{ _t('cs.bevinding') }}</th><th>{{ _t('cs.pakket') }}</th><th>{{ _t('cs.fix') }}</th><th>{{ _t('cs.plaats') }}</th></tr>
+    {% for b in run.bevindingen %}
+    <tr><td><span class="e e-{{ b.ernst }}">{{ b.ernst|_w }}</span></td>
+      <td class="muted">{{ b.tools|join(', ') }}</td>
+      <td>{{ b.titel }}{% if b.ref %}<br>{% if b.ref.startswith('https://') %}<a href="{{ b.ref }}" rel="noopener noreferrer">{{ b.ref }}</a>{% else %}<span class="muted">{{ b.ref }}</span>{% endif %}{% endif %}</td>
+      <td>{% if b.pakket %}<code>{{ b.pakket }}</code> {{ b.versie }}{% endif %}</td>
+      <td>{{ b.fix }}</td>
+      <td class="muted">{{ b.pad }}</td></tr>
+    {% endfor %}
+  </table>
+  {% elif run.status in ('wachtrij', 'bezig') %}<p class="warn">{{ _t('cs.bezig') }}</p>
+  {% else %}<p class="ok">{{ _t('cs.geen_bevindingen') }}</p>{% endif %}
+</main>
+</body>
+</html>
