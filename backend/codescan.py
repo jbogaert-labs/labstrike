@@ -669,7 +669,8 @@ def start(slug: str, *, door: str, uitvoerder=None, synchroon: bool = False) -> 
         _lock.release()
         raise
     _stop_run.clear()
-    _log.info("code scan #%s started: project=%s by=%s", run_id, slug, door)
+    # Log the slug of the matched manifest entry, never the raw form value (log injection).
+    _log.info("code scan #%s started: project=%s by=%s", run_id, project["slug"], door)
     if synchroon:
         _draai(run_id, project, uitvoerder)
     else:
