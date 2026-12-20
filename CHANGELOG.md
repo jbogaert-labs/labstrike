@@ -18,6 +18,9 @@ as release notes; the app shows them on *About & updates*.
   and builds of the orchestrator, database, plugin, scanner and Wireshark images.
 - **Dependabot** opens one grouped pull request per week for Python packages, Docker base
   images and GitHub Actions.
+- **Documentation in English**: the operations runbook (`docs/runbook.md`), the testing
+  guide (`docs/testen.md`) and the server deploy guide (`deploy/README.md`) are translated.
+  Planned work is tracked in GitHub Issues instead of `BACKLOG.md`.
 
 ### Fixed
 - **Crash report export**: shortened IPv6 addresses (`fe80::1`, `2001:db8::5`, `::1`) are now

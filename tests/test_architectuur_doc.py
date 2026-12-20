@@ -66,12 +66,20 @@ def test_genoemde_functies_bestaan():
     assert not weg, f"architectuur.md noemt functies die niet bestaan: {weg}"
 
 
-def test_security_items_vanaf_ronde_o_staan_erin():
-    # Backlog Q10: elk Security-item uit ronde O en later (met PR-nummer) wordt in de
-    # vertrouwensgrenzen genoemd. WAAROM: bij elke ronde moest iemand eraan denken
-    # het document bij te werken; nu faalt de test als een Security-PR ontbreekt.
-    backlog = (ROOT / "BACKLOG.md").read_text(encoding="utf-8")
-    nummers = re.findall(r"^\| [O-Z]\d+ \| Security \|.*\| ✅ #(\d+) \|$", backlog, re.M)
-    assert len(nummers) >= 6
-    ontbreekt = [n for n in nummers if f"#{n}" not in DOC]
-    assert not ontbreekt, f"Security-PR's ontbreken in architectuur.md: {ontbreekt}"
+def test_invoertabel_noemt_waar_elke_controle_zit():
+    # Vroeger kruiste deze test de Security-punten uit BACKLOG.md met dit document. Sinds
+    # 20-12 staat het werk in GitHub Issues en is die lijst weg. Wat blijft: de tabel met
+    # invoer van buiten moet voor elke rij zeggen in welk bestand/welke functie de controle
+    # zit, en elk genoemd backend-bestand moet bestaan.
+    kop = re.search(r"^### (Invoer die van buiten komt|Input from outside)[^\n]*\n", DOC, re.M)
+    assert kop, "tabel met invoer van buiten ontbreekt"
+    blok = DOC[kop.end():].split("\n### ", 1)[0]
+    rijen = [r for r in blok.splitlines() if r.startswith("| ") and not r.startswith("| Invoer")
+             and not r.startswith("| Input") and not r.startswith("|---")]
+    assert len(rijen) >= 15
+    # Bijna elke rij wijst de plaats van de controle aan (een regel als "altijd als
+    # SQL-parameter" heeft geen eigen functie); minstens 90 %.
+    met_plaats = [r for r in rijen if "`" in r.rsplit("|", 2)[-2]]
+    assert len(met_plaats) >= 0.9 * len(rijen), [r[:60] for r in rijen if r not in met_plaats]
+    for pad in re.findall(r"`(backend/[\w/]+\.py)`", blok):
+        assert (ROOT / pad).exists(), pad

@@ -21,38 +21,47 @@ from backend import clusterforge
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# i18n: de templates bevatten _t()/_th()-sleutels; vul de Nederlandse tekst in zodat
-# de runbook-labels (in het Nederlands) nog letterlijk te vergelijken zijn.
+# i18n: de templates bevatten _t()/_th()-sleutels. 20-12: het draaiboek is Engels en citeert
+# de Engelse UI; vul daarom de Engelse tekst in. Servermeldingen schrijft de code in het
+# Nederlands (brontekst); hun vertaling staat in en.json onder 'w.<brontekst>'.
 _NL = json.loads((ROOT / "web" / "locales" / "nl.json").read_text(encoding="utf-8"))
+_EN = json.loads((ROOT / "web" / "locales" / "en.json").read_text(encoding="utf-8"))
 
 
-def _nl_tekst(html):
-    return re.sub(r"\{\{ _th?\('([^']+)'[^}]*\) \}\}", lambda m: _NL[m.group(1)], html)
+def _en_tekst(html):
+    return re.sub(r"\{\{ _th?\('([^']+)'[^}]*\) \}\}", lambda m: _EN[m.group(1)], html)
+
+
+def _en(nl: str) -> str:
+    """Engelse vertaling van een servermelding (sleutel 'w.<Nederlandse tekst>')."""
+    return _EN["w." + nl]
 
 
 DOC = (ROOT / "docs" / "runbook.md").read_text(encoding="utf-8")
-KOP = "## 16. ClusterForge onbereikbaar of rare inventaris"
+KOP = "## 16. ClusterForge unreachable or odd inventory"
 SECTIE = DOC.split(KOP, 1)[-1].split("\n## ", 1)[0]
 CF = inspect.getsource(clusterforge)
 CONFIG = (ROOT / "backend" / "config.py").read_text(encoding="utf-8")
 
 
 def test_sectie_en_inhoudstafel():
-    assert KOP in DOC and "(#16-clusterforge-onbereikbaar-of-rare-inventaris)" in DOC
+    assert KOP in DOC and "(#16-clusterforge-unreachable-or-odd-inventory)" in DOC
 
 
 def test_meldingen_staan_in_de_code():
-    for melding in ("geen sleutelbestand gevonden (token-file)", "CF-leestoken niet leesbaar: ",
-                    "CF-inventaris gaf HTTP ", "CF-inventaris ophalen mislukt: ",
+    for melding in ("geen sleutelbestand gevonden (token-file)", "CF-leestoken niet leesbaar: {v0}",
+                    "CF-inventaris gaf HTTP {v0}", "CF-inventaris ophalen mislukt: {v0}",
                     "geweigerd: CF levert nog geen node_type"):
-        assert melding.strip() in SECTIE, melding
-        assert melding in CF, melding
+        bron = melding.replace("{v0}", "")
+        assert bron in CF, melding                      # de code schrijft deze brontekst
+        vertaald = _en(melding).split("{v0}")[0].strip()
+        assert vertaald in SECTIE, vertaald             # het draaiboek citeert de vertaling
 
 
 def test_standaardwaarden():
     assert re.search(r'CF_SYNC_INTERVAL_MIN = _int\("CF_SYNC_INTERVAL_MIN", "60"\)', CONFIG)
     assert re.search(r'CLUSTERFORGE_TIMEOUT = _int\("CLUSTERFORGE_TIMEOUT", "30"\)', CONFIG)
-    assert "(standaard 60)" in SECTIE and "standaard 30 s" in SECTIE
+    assert "(default 60)" in SECTIE and "default 30 s" in SECTIE
 
 
 def test_fail_safe_beweringen():
@@ -79,5 +88,5 @@ def test_doeltype_en_rechten_gedrag():
 
 
 def test_knop_bestaat():
-    html = _nl_tekst((ROOT / "web" / "templates" / "index.html").read_text(encoding="utf-8"))
-    assert "⟳ Sync uit ClusterForge" in html and "**⟳ Sync uit ClusterForge**" in SECTIE
+    html = _en_tekst((ROOT / "web" / "templates" / "index.html").read_text(encoding="utf-8"))
+    assert "⟳ Sync from ClusterForge" in html and "**⟳ Sync from ClusterForge**" in SECTIE
