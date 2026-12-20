@@ -289,6 +289,53 @@ jobs:
             whatweb --version
             test "$(id -u)" = 10001'
 
+  # Code-scan image (20-12): builds Dockerfile.codescan and checks that every scanner
+  # starts as the non-root user, read-only and without capabilities (as in production).
+  codescan-image:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read   # paths-filter reads the changed files of the PR
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dorny/paths-filter@v3
+        id: wijz
+        with:
+          filters: |
+            codescan:
+              - Dockerfile.codescan
+              - deploy/codescan-requirements.txt
+              - .github/workflows/ci.yml
+              - .github/workflows/release.yml
+      - if: steps.wijz.outputs.codescan == 'true'
+        uses: docker/setup-buildx-action@v3
+      - if: steps.wijz.outputs.codescan == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.codescan
+          platforms: linux/amd64
+          load: true
+          tags: rooktest/pentest-codescan:ci
+          cache-from: type=gha,scope=pentest-codescan
+      - name: Smoke test
+        if: steps.wijz.outputs.codescan == 'true'
+        run: |
+          docker run --rm --read-only --tmpfs /tmp --cap-drop ALL -v cs-data:/data rooktest/pentest-codescan:ci sh -c '
+            set -e
+            git --version
+            gitleaks version
+            semgrep --version
+            trivy --version
+            grype version
+            pip-audit --version
+            npm --version
+            govulncheck -version
+            scorecard --help >/dev/null
+            go version
+            test "$(id -u)" = 10001
+            touch /data/schrijfbaar'
+
   wireshark-image:
     runs-on: ubuntu-24.04
     permissions:

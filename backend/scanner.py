@@ -149,14 +149,19 @@ def container_status(naam: str) -> str:
 
 
 def voer_uit(container: str, argv: list[str], *, doel: str, stop=lambda: False,
-             run_id: int | None = None) -> tuple[int, str]:
+             run_id: int | None = None, omgeving: dict | None = None,
+             actie: str = "diep") -> tuple[int, str]:
     """Draait argv in de container en geeft (exit-code, stdout) terug.
     STOP: elke seconde kijken we naar stop(); dan doden we het proces IN de container
     (_dood), want de docker-exec-client stoppen doodt het niet. 'timeout' vooraan in
-    argv begrenst elke tool sowieso."""
+    argv begrenst elke tool sowieso.
+    omgeving (20-12, code-scanmodule): extra omgevingsvariabelen voor dit ene commando,
+    bv. een GitHub-token. WAAROM niet in argv: argv komt in het actielogboek, de
+    omgeving bewust NIET (geheimen blijven uit de log).
+    actie: voorvoegsel in het actielogboek ('diep' of 'codescan')."""
     commando = " ".join(shlex.quote(a) for a in argv)
     try:
-        start_id = actielog.log_actie("diep.start", doel=doel, run_id=run_id, commando=commando,
+        start_id = actielog.log_actie(f"{actie}.start", doel=doel, run_id=run_id, commando=commando,
                                       details={"container": container, "tool": argv[2] if len(argv) > 2 else ""},
                                       streng=True)
     except actielog.ActielogFout as e:
@@ -166,7 +171,7 @@ def voer_uit(container: str, argv: list[str], *, doel: str, stop=lambda: False,
     except ScannerFout:
         raise
     except Exception as e:
-        actielog.log_actie("diep.einde", doel=doel, run_id=run_id, commando=commando,
+        actielog.log_actie(f"{actie}.einde", doel=doel, run_id=run_id, commando=commando,
                            resultaat=f"FOUT: container {container} niet bruikbaar",
                            details={"start_id": start_id})
         raise ScannerFout(f"container {container} niet bruikbaar: {type(e).__name__}")
@@ -174,7 +179,8 @@ def voer_uit(container: str, argv: list[str], *, doel: str, stop=lambda: False,
 
     def _draai():
         try:
-            res = c.exec_run(cmd=argv, demux=True)
+            res = (c.exec_run(cmd=argv, demux=True, environment=omgeving) if omgeving
+                   else c.exec_run(cmd=argv, demux=True))
             out = (res.output[0] if res.output else b"") or b""
             uitkomst["res"] = (res.exit_code, out.decode(errors="replace"))
         except Exception as e:   # socket weg midden in de run
@@ -192,17 +198,17 @@ def voer_uit(container: str, argv: list[str], *, doel: str, stop=lambda: False,
             break
     duur = round(time.monotonic() - t0, 1)
     if gestopt:
-        actielog.log_actie("diep.einde", doel=doel, run_id=run_id, commando=commando,
+        actielog.log_actie(f"{actie}.einde", doel=doel, run_id=run_id, commando=commando,
                            resultaat="gestopt", details={"start_id": start_id, "duur_s": duur})
         raise ScannerGestopt("gestopt via STOP-knop/kill-switch")
     if "fout" in uitkomst or "res" not in uitkomst:
-        actielog.log_actie("diep.einde", doel=doel, run_id=run_id, commando=commando,
+        actielog.log_actie(f"{actie}.einde", doel=doel, run_id=run_id, commando=commando,
                            resultaat="FOUT: exec mislukt", details={"start_id": start_id})
         raise ScannerFout(f"uitvoeren in {container} mislukt: {type(uitkomst.get('fout')).__name__}")
     code, out = uitkomst["res"]
-    actielog.log_actie("diep.einde", doel=doel, run_id=run_id, commando=commando,
+    actielog.log_actie(f"{actie}.einde", doel=doel, run_id=run_id, commando=commando,
                        resultaat=f"exit {code}", details={"start_id": start_id, "duur_s": duur})
-    _log.info("diep %s in %s: exit %s, %.1f s", argv[2] if len(argv) > 2 else "?", container, code, duur)
+    _log.info(actie + " %s in %s: exit %s, %.1f s", argv[2] if len(argv) > 2 else "?", container, code, duur)
     return code, out
 
 

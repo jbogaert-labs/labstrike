@@ -8,6 +8,7 @@
 #          - scanner     : lichte nmap/testssl/nuclei-container (profiel 'diep', 13-12)
 #          - zap         : OWASP ZAP voor de passieve baseline (profiel 'diep', 13-12)
 #          - wireshark   : dumpcap/tshark + Wireshark-plugin, infra-module Verkeer (18-12)
+#          - codescan    : Semgrep/gitleaks/Trivy/Grype/... on own repos and images (20-12)
 # WAAROM: Eén 'docker compose up -d' zet alles op. De host-Debian (met je
 #         GPU/CUDA/Ollama) blijft schoon: de Kali-tools zitten geïsoleerd IN de
 #         attacker-container, niet op de host (dat was juist de reden om GEEN
@@ -120,6 +121,30 @@ services:
     command: ["sleep", "infinity"]
 
   # ---------------------------------------------------------------------------
+  # Code scan (20-12): Semgrep, gitleaks, Trivy, Grype, pip-audit, npm audit,
+  # govulncheck and OpenSSF Scorecard for our OWN repositories and images
+  # (backend/codescan.py). Does nothing until the orchestrator execs a scanner.
+  # NOT on the host network: it only needs GitHub, container registries and public
+  # advisory databases, never a server on the LAN. Non-root, no capabilities,
+  # read-only; /data (volume) holds vulnerability databases, module caches and the
+  # temporary clone (deleted after every run).
+  # ---------------------------------------------------------------------------
+  codescan:
+    build:
+      context: .
+      dockerfile: Dockerfile.codescan
+    container_name: pentest-codescan
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    volumes:
+      - codescan-data:/data
+    command: ["sleep", "infinity"]
+
+  # ---------------------------------------------------------------------------
   # ZAP (logreview 13-12): officiële OWASP ZAP-image, enkel voor de PASSIEVE baseline-
   # scan van het diepe profiel. Vaste versie (geen 'latest'). Doet niets tot de
   # orchestrator 'zap-baseline.py' exec't; Java draait dus enkel tijdens een scan.
@@ -161,3 +186,4 @@ services:
 
 volumes:
   pgdata:
+  codescan-data:

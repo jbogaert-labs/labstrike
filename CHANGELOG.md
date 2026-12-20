@@ -7,6 +7,17 @@ as release notes; the app shows them on *About & updates*.
 
 ## [Unreleased]
 
+### Added
+- **Code scan of own repositories and images** (`/codescan`, `python -m backend.codescan`):
+  runs Semgrep, gitleaks, Trivy, Grype, pip-audit, npm audit, govulncheck and OpenSSF Scorecard
+  against the repository and published images of this platform and of every own project, and
+  bundles the results per project (status per scanner, findings per severity, merged across
+  tools, Markdown and JSON export). Only repositories of `CODESCAN_EIGENAARS` and images under
+  `CODESCAN_IMAGE_PREFIXEN` are allowed; no server is contacted. See `docs/codescan.md`.
+- **Code-scan image** (`Dockerfile.codescan`, service `codescan`, release image
+  `pentest-codescan`): every scanner pinned (base images by digest, Python tools by hash),
+  non-root, read-only, without capabilities and outside the host network.
+
 ### Changed
 - **Development moved to this repository** (`jbogaert-labs/pentest` is now the source; there is
   no separate private export any more). The full test suite (about 2,700 tests, including the

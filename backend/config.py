@@ -502,6 +502,46 @@ class Config:
     DBPENTEST_PAUZE_MS = max(0, _int("DBPENTEST_PAUZE_MS", "200"))
     # Maximaal aantal verbindingen per run (vangnet; MariaDB blokkeert een host na max_connect_errors).
     DBPENTEST_MAX_VERBINDINGEN = max(20, _int("DBPENTEST_MAX_VERBINDINGEN", "250"))
+    # --- Code-scan module (backend/codescan.py, 20-12) ---
+    # WHY: run the public security scanners (Semgrep, gitleaks, Trivy, Grype, pip-audit,
+    # npm audit, govulncheck, OpenSSF Scorecard) against our OWN repositories and
+    # container images and bundle the results per project. These scans read a git clone
+    # and query registries/advisory databases; they never connect to a server of ours.
+    # Name of the container with the code scanners (Dockerfile.codescan).
+    CODESCAN_CONTAINER = os.environ.get("CODESCAN_CONTAINER", "pentest-codescan")
+    # Which scanners a code-scan run uses (comma-separated): gitleaks, semgrep, trivy, grype, pip-audit, npm-audit, govulncheck, scorecard.
+    CODESCAN_TOOLS = [
+        s.strip().lower() for s in os.environ.get(
+            "CODESCAN_TOOLS", "gitleaks,semgrep,trivy,grype,pip-audit,npm-audit,govulncheck,scorecard").split(",")
+        if s.strip()
+    ]
+    # GitHub owners (users/organisations, comma-separated) whose repositories may be scanned. Any other repository is refused.
+    CODESCAN_EIGENAARS = [
+        s.strip().lower() for s in os.environ.get("CODESCAN_EIGENAARS", "jbogaert-labs").split(",") if s.strip()
+    ]
+    # Image prefixes (comma-separated) that may be scanned, e.g. ghcr.io/<owner>/. Any other image is refused.
+    CODESCAN_IMAGE_PREFIXEN = [
+        s.strip().lower() for s in os.environ.get("CODESCAN_IMAGE_PREFIXEN", "ghcr.io/jbogaert-labs/").split(",")
+        if s.strip()
+    ]
+    # Repository of this platform itself, scanned as project 'pentest' (empty = leave the platform out).
+    CODESCAN_PLATFORM_REPO = os.environ.get("CODESCAN_PLATFORM_REPO", "https://github.com/jbogaert-labs/pentest").strip()
+    # Published images of this platform (comma-separated), scanned with project 'pentest'.
+    CODESCAN_PLATFORM_IMAGES = [
+        s.strip() for s in os.environ.get(
+            "CODESCAN_PLATFORM_IMAGES",
+            "ghcr.io/jbogaert-labs/pentest-orchestrator:latest,ghcr.io/jbogaert-labs/pentest-db:latest,"
+            "ghcr.io/jbogaert-labs/pentest-scanner:latest").split(",")
+        if s.strip()
+    ]
+    # Maximum duration per scanner in minutes (then 'timeout' stops it).
+    CODESCAN_TIMEOUT_MIN = max(1, _int("CODESCAN_TIMEOUT_MIN", "20"))
+    # Semgrep rule set (registry name such as p/default, or a path inside the container). Fetched from semgrep.dev at scan time.
+    CODESCAN_SEMGREP_CONFIG = os.environ.get("CODESCAN_SEMGREP_CONFIG", "p/default").strip() or "p/default"
+    # Git history depth of the clone; 0 = full history (gitleaks then checks every commit).
+    CODESCAN_GIT_DIEPTE = max(0, _int("CODESCAN_GIT_DIEPTE", "0"))
+    # File (mode 600) with a read-only GitHub token: needed for OpenSSF Scorecard and for cloning private repositories. Empty = Scorecard is skipped.
+    CODESCAN_GITHUB_TOKEN_FILE = os.environ.get("CODESCAN_GITHUB_TOKEN_FILE", "").strip()
     # --- Infra-pentestmodules (backend/infrakern.py + backend/infra_*.py, 13-12) ---
     # WAAROM: Jonas' eigen infrastructuur (segmentatie, Docker, SSH, Proxmox, Authentik,
     # NPM) controleren met dezelfde regels als de web- en databasemodule. Elke module

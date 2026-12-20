@@ -12,6 +12,9 @@
 #                ghcr.io/<eigenaar>/pentest-scanner       (Dockerfile.scanner, v0.10.0: de
 #                  niet-destructieve tools van het diepe profiel; nmap, testssl.sh,
 #                  nuclei, dig, whatweb; niet-root, geen exploit-tools)
+#                ghcr.io/<eigenaar>/pentest-codescan      (Dockerfile.codescan, 20-12: Semgrep,
+#                  gitleaks, Trivy, Grype, pip-audit, npm audit, govulncheck, Scorecard;
+#                  non-root, only reads repositories and images)
 #                ghcr.io/<eigenaar>/pentest-wireshark     (Dockerfile.wireshark, 19-12: dumpcap,
 #                  tshark en de plugin wireshark/pentest.lua voor de infra-module Verkeer;
 #                  niet-root, enkel dumpcap mag vangen, verstuurt niets)
@@ -89,6 +92,13 @@ jobs:
               nmap --version && testssl.sh --version && nuclei -version
               && test -d /opt/nuclei-templates && dig -v && whatweb --version
               && test "$(id -u)" = 10001
+          - naam: pentest-codescan
+            dockerfile: Dockerfile.codescan
+            # Smoke test before the push: every code scanner starts as the non-root user.
+            rook: >-
+              git --version && gitleaks version && semgrep --version && trivy --version
+              && grype version && pip-audit --version && npm --version && govulncheck -version
+              && scorecard --help >/dev/null && go version && test "$(id -u)" = 10001
           - naam: pentest-wireshark
             dockerfile: Dockerfile.wireshark
             # Rooktest vóór de push: tshark laadt de plugin met al haar regels, als niet-root.
