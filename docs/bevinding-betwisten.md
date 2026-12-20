@@ -1,92 +1,95 @@
-# Een bevinding betwisten
+# Disputing a finding
 
-Deze pagina is voor het moment dat iemand zegt: "dit klopt niet". Dat kan de klant zijn,
-een collega of jijzelf bij de triage. Volg de vier stappen in volgorde. Sla er geen over:
-elke stap kan het antwoord al geven.
+This page is for the moment someone says: "this is not right". That can be the customer, a
+colleague or yourself during triage. Follow the four steps in order and do not skip any:
+each step can already give the answer.
 
-De routes, bestanden en statussen tussen backticks worden in CI nagekeken
-(`tests/test_betwisten_doc.py`). Verdwijnt er een, dan faalt die test.
+The routes, files and statuses between backticks are checked in CI
+(`tests/test_betwisten_doc.py`). If one disappears, that test fails.
 
-> **Vuistregel:** een bevinding verdwijnt nooit stil. Elke statuswijziging komt met
-> naam, tijd en notitie in de audit van de bevinding en in het actielogboek (`/logboek`).
-> "Opgelost" kan enkel een hertest zetten, nooit een mens.
+Statuses are shown as the English interface labels them, followed by the value stored in
+the database and used by the API (for example *False positive*, `Vals positief`).
 
-## 1. Welke regel gaf deze bevinding?
+> **Rule of thumb:** a finding never disappears silently. Every status change is recorded
+> with name, time and note in the finding's audit trail and in the action log (`/logboek`).
+> *Resolved* can only be set by a retest, never by a person.
 
-Elke bevinding komt uit één detectieregel. Zoek de titel op in
-`docs/detectieregels.md`. Daar staat per regel:
+## 1. Which rule produced this finding?
 
-- uit welk nmap-script of welke tool ze komt;
-- wanneer ze afgaat;
-- wanneer ze bewust stil blijft (bv. `NOT VULNERABLE` of `LIKELY VULNERABLE`).
+Every finding comes from one detection rule. Look up the title in
+`docs/detectieregels.md`. For every rule it lists:
 
-De regels zelf staan in `backend/findings.py`. Twijfel je of de regel te ruim is, kijk
-dan eerst naar de voorbeelden in `tests/test_nmap_echte_uitvoer.py`. Daar staat per
-regel echte uitvoer die moet afgaan en uitvoer die stil moet blijven.
+- which nmap script or tool it comes from;
+- when it fires;
+- when it deliberately stays silent (for example `NOT VULNERABLE` or `LIKELY VULNERABLE`).
 
-## 2. Wat zei de tool echt?
+The rules themselves are in `backend/findings.py`. If you suspect a rule is too broad, first
+look at the examples in `tests/test_nmap_echte_uitvoer.py`. For every rule it contains real
+output that must fire and output that must stay silent.
 
-Open het doel via `/targets/{target_id}`. In de bevindingentabel staat bij "Laatst
-gezien" een link naar de run (`/runs/{run_id}`). Die runpagina toont:
+## 2. What did the tool really say?
 
-- het exacte commando dat draaide;
-- de ruwe output (`.log` of `.xml`), bij een grote output enkel het laatste stuk.
+Open the target at `/targets/{target_id}`. In the findings table, "Last seen" links to the
+run (`/runs/{run_id}`). The run page shows:
 
-Vergelijk de ruwe output met de regel uit stap 1. Let op twee dingen:
+- the exact command that ran;
+- the raw output (`.log` or `.xml`); for large output only the last part.
 
-- **Het bewijs in de bevinding is geredigeerd.** Wachtwoorden, tokens en community-strings
-  staan er als `***`. Bij web-tools (nikto, sqlmap) staan er enkel het type en het pad,
-  nooit de response-body. Dat is geen fout: de ruwe output op de runpagina is de bron.
-- **Het IP moet kloppen.** Een bevinding voor een ander IP dan het doel wordt bij het
-  verwerken genegeerd en gelogd. Zie je toch een ander IP, meld dat dan als bug.
+Compare the raw output with the rule from step 1. Watch out for two things:
 
-## 3. Hertest: is het er nog?
+- **The evidence in the finding is redacted.** Passwords, tokens and community strings
+  appear as `***`. For web tools (nikto, sqlmap) only the type and the path are stored,
+  never the response body. That is not a bug: the raw output on the run page is the source.
+- **The IP must match.** A finding for an IP other than the target is ignored and logged
+  during processing. If you still see another IP, report it as a bug.
 
-Klik in de bevindingentabel op "↻ hertest" (`POST /findings/{finding_id}/hertest`). Dat
-draait enkel de check van deze bevinding opnieuw, langs alle poorten. Op productie mag
-dat enkel read-only. De uitslag komt in de kolom "Opvolgen":
+## 3. Retest: is it still there?
 
-| Uitslag | Betekenis |
+Click "↻ retest" in the findings table (`POST /findings/{finding_id}/hertest`). This runs
+only the check of this finding again, through all gates. On production that is only allowed
+read-only. The result appears in the "Follow-up" column:
+
+| Result | Meaning |
 |---|---|
-| `nog aanwezig` | De check toont de bevinding opnieuw aan. |
-| `opgelost` | Doel bereikbaar en de check vindt ze niet meer. |
-| `onbeslist` | Niet gezien, maar ook niet bevestigd weg. Het doel was niet bevestigd bereikbaar, het was een web-tool zonder XML, of de uitvoer kon niet verwerkt worden. Een hertest sluit dan nooit iets. |
-| `geblokkeerd` | Een poort weigerde (scope, doeltype, toestemming, venster). Er draaide niets. |
-| `mislukt` | De run zelf faalde. Zie de runpagina. |
+| still present (`nog aanwezig`) | The check shows the finding again. |
+| resolved (`opgelost`) | The target is reachable and the check no longer finds it. |
+| undecided (`onbeslist`) | Not seen, but not confirmed gone either. The target was not confirmed reachable, it was a web tool without XML, or the output could not be processed. A retest then never closes anything. |
+| blocked (`geblokkeerd`) | A gate refused (scope, target type, permission, time window). Nothing ran. |
+| failed (`mislukt`) | The run itself failed. See the run page. |
 
-Is de uitslag `nog aanwezig` en is de klant het daar niet mee eens? Dan is het geen
-"vals positief" maar een discussie over de ernst of het risico. Ga dan naar stap 4 met
-`Geaccepteerd risico`, niet met `Vals positief`.
+Is the result *still present* and does the customer disagree? Then it is not a false
+positive but a discussion about severity or risk. Go to step 4 with *Accepted risk*, not
+with *False positive*.
 
-## 4. Vastleggen
+## 4. Record the decision
 
-Pas de status aan in de kolom "Triage" (`POST /findings/{finding_id}/status`). Schrijf
-altijd een notitie: wie zei wat, en waarom.
+Change the status in the "Triage" column (`POST /findings/{finding_id}/status`). Always
+write a note: who said what, and why.
 
-| Status | Wanneer | Notitie verplicht? |
+| Status | When | Note required? |
 |---|---|---|
-| `Vals positief` | De regel ging af, maar het probleem bestaat niet (stap 1 en 2 tonen waarom). | Niet verplicht, wel sterk aangeraden |
-| `Geaccepteerd risico` | Het probleem is echt, maar de klant aanvaardt het bewust. Geef een einddatum. | Ja |
-| `Buiten scope` | Het doel of de dienst hoort niet bij de opdracht. | Ja |
-| `Te verifiëren` | Heropenen: terug op de stapel. | Nee |
+| False positive (`Vals positief`) | The rule fired, but the problem does not exist (steps 1 and 2 show why). | Not required, but strongly recommended |
+| Accepted risk (`Geaccepteerd risico`) | The problem is real, but the customer deliberately accepts it. Give an end date. | Yes |
+| Out of scope (`Buiten scope`) | The target or service is not part of the engagement. | Yes |
+| To verify (`Te verifiëren`) | Reopen: back on the pile. | No |
 
-Wat er daarna gebeurt:
+What happens next:
 
-- **Werklijst en score.** `Vals positief`, `Geaccepteerd risico` en `Buiten scope` sluiten
-  de bevinding. Ze verdwijnt uit de werklijst en telt niet meer mee in de score.
-- **Rapport.** `Vals positief` en `Buiten scope` worden in het rapport enkel geteld, niet
-  beschreven.
-- **Opnieuw gevonden.** Een volgende scan die dezelfde bevinding opnieuw vindt, heropent
-  een `Vals positief` **niet**. Enkel `Gefixt` en `Opgelost` gaan terug naar
-  `Te verifiëren` als het probleem terugkomt.
-- **Dubbel.** Is het een kopie van een andere bevinding, gebruik dan
-  `POST /findings/{finding_id}/dubbel` in plaats van `Vals positief`. Het werk loopt dan
-  verder op de hoofdbevinding.
+- **Work list and score.** *False positive*, *Accepted risk* and *Out of scope* close the
+  finding. It disappears from the work list and no longer counts in the score.
+- **Report.** *False positive* and *Out of scope* are only counted in the report, not
+  described.
+- **Found again.** A later scan that finds the same finding again does **not** reopen a
+  *False positive*. Only *Fixed* (`Gefixt`) and *Resolved* (`Opgelost`) go back to
+  *To verify* when the problem comes back.
+- **Duplicate.** If it is a copy of another finding, use
+  `POST /findings/{finding_id}/dubbel` instead of *False positive*. Work then continues on
+  the main finding.
 
-## 5. Was de regel fout?
+## 5. Was the rule wrong?
 
-Is de bevinding vals positief omdat de regel te ruim is, dan wil je dat niet bij elke klant
-opnieuw doen. Maak er een backlogpunt van. Voeg de echte uitvoer toe aan
-`tests/test_nmap_echte_uitvoer.py` als voorbeeld dat stil moet blijven, en pas de regel aan
-in `backend/findings.py`. Draai daarna `python scripts/detectieregels.py` zodat
-`docs/detectieregels.md` mee verandert.
+If the finding is a false positive because the rule is too broad, you do not want to repeat
+this for every customer. Open an issue. Add the real output to
+`tests/test_nmap_echte_uitvoer.py` as an example that must stay silent, and adjust the rule
+in `backend/findings.py`. Then run `python scripts/detectieregels.py` so that
+`docs/detectieregels.md` is updated as well.

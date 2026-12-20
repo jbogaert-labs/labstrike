@@ -6,6 +6,7 @@
 # WAAROM: dit slot houdt een vreemde webpagina tegen die een aanval of de
 #        kill-switch zou posten; een regressie hier merk je anders niet.
 # =============================================================================
+import pytest
 from starlette.applications import Starlette
 from starlette.responses import PlainTextResponse
 from starlette.routing import Route
@@ -78,7 +79,7 @@ def test_middleware_uit_te_zetten(monkeypatch):
 
 def test_csp_scripts_enkel_van_onszelf():
     # Backlog B6: geen 'unsafe-inline' meer voor scripts (alles in /static/app.js).
-    csp = dict(wb._HEADERS)[b"content-security-policy"].decode()
+    csp = dict(wb._headers_nu())[b"content-security-policy"].decode()
     script_src = next(d for d in csp.split(";") if d.strip().startswith("script-src"))
     assert script_src.strip() == "script-src 'self'"
 
@@ -97,3 +98,35 @@ def test_hsts_enkel_achter_https(monkeypatch):
     monkeypatch.setattr(config, "AUTH_COOKIE_SECURE", True)
     h = _client().get("/").headers["strict-transport-security"]
     assert h == "max-age=31536000"
+
+
+# --- CSP form-action (security scan 20-12) ------------------------------------
+
+def test_csp_form_action_alleen_eigen_origin(monkeypatch):
+    # Without OIDC: forms may only post to this app (an injected form cannot
+    # send data to another site).
+    monkeypatch.setattr(config, "AUTH_OIDC_ISSUER", "")
+    csp = _client().get("/").headers["content-security-policy"]
+    assert "form-action 'self'" in csp
+    assert csp.rstrip().endswith("form-action 'self'")
+    assert "frame-ancestors 'none'" in csp and "default-src 'self'" in csp
+
+
+def test_csp_form_action_met_oidc_issuer(monkeypatch):
+    # Logout redirects to Authentik's end-session endpoint: its origin is allowed,
+    # never its path (CSP source lists match on origin here).
+    uitgever = "https://Login.Example.org:9443/application/o/pentest/"
+    monkeypatch.setattr(config, "AUTH_OIDC_ISSUER", uitgever)
+    csp = _client().get("/").headers["content-security-policy"]
+    assert "form-action 'self' https://login.example.org:9443;" in csp + ";"
+
+
+@pytest.mark.parametrize("issuer", [
+    "javascript:alert(1)", "ftp://auth.example.org/", "https://", "niet een url",
+    "https://a.example.org; script-src *", "https://x@auth.example.org/",
+    "https://[::1/",
+])
+def test_csp_form_action_negeert_rare_issuer(monkeypatch, issuer):
+    # A malformed issuer must never widen the policy or inject another directive.
+    monkeypatch.setattr(config, "AUTH_OIDC_ISSUER", issuer)
+    assert wb._form_action() == b"; form-action 'self'"

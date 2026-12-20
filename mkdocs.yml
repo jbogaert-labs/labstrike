@@ -46,7 +46,7 @@ nav:
   - Updating: updating.md
   - Security: security.md
   - FAQ: faq.md
-# Interne ontwikkeldocs (enkel Nederlands, verwijzen naar code) horen niet op de site.
+# Internal developer docs (they point into the code) are not part of the published site.
 exclude_docs: |
   /*.md
   !/index*.md

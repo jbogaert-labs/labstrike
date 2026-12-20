@@ -46,16 +46,19 @@ _WIJZIGEND = {"POST", "PUT", "PATCH", "DELETE"}
 # script-src 'self' ZONDER 'unsafe-inline': een geïnjecteerd <script> of onclick
 # wordt door de browser geweigerd. Inline <style> en style-attributen blijven
 # toegestaan (enkel opmaak). Verder frame-ancestors 'none' (niet in een iframe) en
-# object-src 'none'. form-action laten we bewust weg: de login stuurt door naar
-# Authentik en sommige browsers passen form-action ook op redirects toe.
+# object-src 'none'.
+# form-action (security scan 20-12, ZAP 10055): default-src does not cover it, so
+# without it an injected <form> could post data to any site. We allow our own
+# origin, plus the origin of the OIDC issuer when login via Authentik is set up:
+# logout is a POST that redirects to Authentik's end-session endpoint, and browsers
+# apply form-action to that redirect too (see _form_action).
+_CSP_BASIS = (b"default-src 'self'; script-src 'self'; "
+              b"style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+              b"object-src 'none'; base-uri 'self'; frame-ancestors 'none'")
 _HEADERS = [
     (b"x-frame-options", b"DENY"),
     (b"x-content-type-options", b"nosniff"),
     (b"referrer-policy", b"same-origin"),
-    (b"content-security-policy",
-     b"default-src 'self'; script-src 'self'; "
-     b"style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
-     b"object-src 'none'; base-uri 'self'; frame-ancestors 'none'"),
     (b"permissions-policy", b"camera=(), microphone=(), geolocation=()"),
 ]
 
@@ -68,10 +71,30 @@ _HEADERS = [
 _HSTS = (b"strict-transport-security", b"max-age=31536000")
 
 
+def _form_action() -> bytes:
+    """form-action source list: 'self', plus scheme://host[:port] of the OIDC issuer.
+    WHY only the origin: the end-session endpoint lives on the same Authentik host
+    as the issuer, but under another path. A malformed or non-http(s) issuer adds
+    nothing (fail-closed): the browser then blocks the redirect to Authentik after
+    logout, but the local session is already cleared and no other site is allowed."""
+    bronnen = "'self'"
+    issuer = (config.AUTH_OIDC_ISSUER or "").strip()
+    if issuer:
+        try:
+            u = urlsplit(issuer)
+            if u.scheme in ("http", "https") and u.hostname and not any(
+                    t in u.netloc for t in (" ", ";", ",", "'", '"', "@")):
+                bronnen += f" {u.scheme}://{u.netloc.lower()}"
+        except ValueError:
+            pass
+    return ("; form-action " + bronnen).encode("ascii", "ignore")
+
+
 def _headers_nu() -> list[tuple[bytes, bytes]]:
-    """De vaste headers, plus HSTS als de config zegt dat we achter HTTPS staan.
-    Per antwoord bepaald, zodat een configwijziging (of test) meteen telt."""
-    return _HEADERS + [_HSTS] if config.AUTH_COOKIE_SECURE else _HEADERS
+    """De vaste headers met de CSP, plus HSTS als de config zegt dat we achter HTTPS
+    staan. Per antwoord bepaald, zodat een configwijziging (of test) meteen telt."""
+    headers = _HEADERS + [(b"content-security-policy", _CSP_BASIS + _form_action())]
+    return headers + [_HSTS] if config.AUTH_COOKIE_SECURE else headers
 
 
 def _netloc(url: str | None) -> str | None:
