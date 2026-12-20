@@ -120,7 +120,8 @@ def test_geldige_sessie_werkt(omgeving):  # noqa: F811
     c, _ = omgeving
     auth._sv_cache = (0.0, None)
     c.cookies.set("pentest_sessie", _cookie({"gebruiker": GEBRUIKER, "login_ts": time.time(),
-                                             "sv": auth.sessie_versie(vers=True)}))
+                                             "sv": auth.sessie_versie(vers=True),
+                                             "sid": auth.nieuwe_sid()}))
     assert c.get("/ik").status_code == 200
 
 
