@@ -41,6 +41,11 @@ as release notes; the app shows them on *About & updates*.
   (plus the Authentik host when OIDC login is configured, for the logout redirect). Before,
   `default-src` did not cover form targets, so injected markup could post data to any site.
   Found by an OWASP ZAP baseline scan of a local test instance.
+- **The orchestrator image no longer runs as root.** It switches to a dedicated user
+  (uid/gid 10001). The one-line install and the Lokale AI plugin also set this user in their
+  compose file, and the migrate step hands the results volume to it, so existing installs
+  keep their data. The home-lab stack (`docker-compose.yml`) keeps running the orchestrator
+  as root on purpose, because it drives the attacker container through the Docker socket.
 
 ## [0.10.0] - 2026-12-19
 

@@ -60,6 +60,10 @@ services:
         APP_VERSIE: ${APP_VERSIE:-}
         BUILD_DATUM: ${BUILD_DATUM:-}
     container_name: pentest-orchestrator
+    # Root on purpose here (the image itself runs as uid 10001): this stack drives the
+    # attacker container through the Docker socket and writes to host bind mounts
+    # (./results, ./update) that are owned by root on existing installs.
+    user: "0:0"
     restart: unless-stopped
     env_file: ./config/config.env
     depends_on:

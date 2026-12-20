@@ -9,9 +9,19 @@
 # =============================================================================
 FROM python:3.12-slim
 
-# Niet als root draaien binnen de container (least privilege).
-# (De docker-socket is wel gemount; zie README over dat risico.)
 WORKDIR /app
+
+# Non-root user (least privilege). The image runs as uid/gid 10001 by default, so a
+# bug in the web app cannot write to the code in /app or to system files.
+# WHY a fixed numeric id: compose files set the same 'user: "10001:10001"' and the
+# migrate service chowns the results volume to it, also when an older image without
+# this account is pulled. The home-lab stack (docker-compose.yml) overrides this
+# with root, because it drives the attacker container through the Docker socket.
+RUN groupadd --system --gid 10001 pentest \
+ && useradd --system --uid 10001 --gid 10001 --home-dir /home/pentest --create-home \
+      --shell /usr/sbin/nologin pentest
+# Font and cache files (WeasyPrint/fontconfig) go to a writable place for any uid.
+ENV XDG_CACHE_HOME=/tmp/.cache
 
 # Systeembibliotheken voor WeasyPrint (PDF-rapport): Pango voor tekstopmaak en
 # DejaVu-fonts zodat é/ë/€ en de monospace-bewijsblokken overal hetzelfde renderen.
@@ -51,8 +61,10 @@ ARG APP_VERSIE=
 ARG BUILD_DATUM=
 ENV ORCH_APP_VERSIE=$APP_VERSIE ORCH_BUILD_DATUM=$BUILD_DATUM
 
-# Resultatenmap (ook als volume gemount in docker-compose.yml).
-RUN mkdir -p /app/results
+# Resultatenmap (ook als volume gemount in docker-compose.yml). Owned by the
+# non-root user: a fresh named volume copies this ownership on first mount.
+RUN mkdir -p /app/results && chown 10001:10001 /app/results
+USER 10001:10001
 
 EXPOSE 8000
 
