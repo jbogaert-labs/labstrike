@@ -1,0 +1,81 @@
+<!doctype html>
+<!--
+  web/templates/codescan.html  -  Code-scan module: own repositories and images per project
+  WHAT:  per project (this platform + config/eigen-projecten.json) the repository and
+         images with their scope verdict, the latest bundle (findings per severity,
+         OpenSSF Scorecard) and a start button; below, the latest runs.
+  SAFE:  only a project slug is posted; scope is checked again server-side in
+         backend/codescan.py. No own JavaScript (CSP script-src 'self').
+-->
+<html lang="{{ ui_taal() }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% if bezig %}<meta http-equiv="refresh" content="15">{% endif %}
+  <title>{{ _t('cs.kop') }} · orchestrator</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
+    main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+    a { color: #9ecbff; }
+    .muted { color: #9aa4b2; font-size: 13px; }
+    .ok { color: #3fb950; } .bad { color: #ff7b72; } .warn { color: #e3b341; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 6px 0 14px; }
+    th, td { text-align: left; padding: 6px; border-bottom: 1px solid #2a2f3a; vertical-align: top; }
+    code { background: #161a22; padding: 1px 4px; border-radius: 4px; }
+    button { background: #1f6feb; color: #fff; border: 0; border-radius: 6px; padding: 6px 12px; font-weight: 600; }
+    button.stop { background: #a33; }
+    button[disabled] { background: #2a2f3a; color: #9aa4b2; }
+  </style>
+</head>
+<body>
+<main>
+  {% include "_gebruiker.html" %}
+  <p><a href="/">{{ _t('alg.terug_dashboard') }}</a> · <a href="/webpentest">{{ _t('dbp.nav_web') }}</a> · <a href="/infra">{{ _t('idx.nav_infra') }}</a></p>
+  <h1>{{ _t('cs.kop') }}</h1>
+  <p class="muted">{{ _t('cs.uitleg') }}</p>
+  <p class="muted">{{ _t('cs.scope') }}
+    {% for e in eigenaars %}<code>github.com/{{ e }}</code>{% if not loop.last %}, {% endif %}{% else %}<span class="warn">{{ _t('cs.geen') }}</span>{% endfor %}
+    · {% for p in prefixen %}<code>{{ p }}</code>{% if not loop.last %}, {% endif %}{% else %}<span class="warn">{{ _t('cs.geen') }}</span>{% endfor %}</p>
+  <p class="muted">{{ _t('cs.scanners') }} {% for t in tools %}<code>{{ t }}</code> {% endfor %}
+    · {{ _t('cs.container') }} <code>{{ container|_w }}</code>{% if container != 'running' %} <span class="warn">{{ _t('cs.container_weg') }}</span>{% endif %}
+    {% if not token %} · <span class="warn">{{ _t('cs.geen_token') }}</span>{% endif %}</p>
+
+  {% if fout %}<p class="bad" id="fout">✗ {{ fout|_w }}</p>{% endif %}
+  {% if ok %}<p class="ok" id="ok">✓ {{ ok|_w }}</p>{% endif %}
+  {% if bezig %}<form method="post" action="/codescan/stop"><p class="warn">{{ _t('cs.bezig') }} <button class="stop">{{ _t('cs.stop') }}</button></p></form>{% endif %}
+
+  <h2>{{ _t('cs.projecten') }}</h2>
+  <table id="projecten">
+    <tr><th>{{ _t('cs.project') }}</th><th>{{ _t('cs.doelen') }}</th><th>{{ _t('cs.laatste') }}</th><th>{{ _t('wp.bevindingen') }}</th><th></th></tr>
+    {% for p in projecten %}
+    <tr>
+      <td><b>{{ p.naam }}</b><br><span class="muted">{{ p.slug }}</span></td>
+      <td class="muted">
+        {% if p.repo %}<code>{{ p.repo }}</code>{% if not p.repo_ok %} <span class="warn">{{ p.repo_reden|_w }}</span>{% endif %}<br>{% endif %}
+        {% for i in p.images %}<code>{{ i.ref }}</code>{% if not i.ok %} <span class="warn">{{ i.reden|_w }}</span>{% endif %}<br>{% endfor %}</td>
+      <td>{% if p.laatste %}<a href="/codescan/runs/{{ p.laatste.id }}">#{{ p.laatste.id }}</a> {{ p.laatste.status|_w }}
+          <br><span class="muted">{{ p.laatste.klaar_op|bt }}{% if p.laatste.scorecard is not none %} · Scorecard {{ p.laatste.scorecard }}/10{% endif %}</span>
+        {% else %}<span class="muted">{{ _t('wp.niet_getest') }}</span>{% endif %}</td>
+      <td>{% if p.laatste %}{% set t = p.laatste.telling or {} %}<span class="bad">{{ _t('wp.n_kritiek', n=t.kritiek or 0) }} · {{ _t('wp.n_hoog', n=t.hoog or 0) }}</span> · <span class="warn">{{ _t('wp.n_middel', n=t.middel or 0) }}</span> · {{ _t('wp.n_laag', n=t.laag or 0) }}{% endif %}</td>
+      <td><form method="post" action="/codescan/start"><input type="hidden" name="project" value="{{ p.slug }}">
+        <button {% if bezig or not p.startbaar %}disabled{% endif %}>{{ _t('cs.start') }}</button></form></td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p class="muted">{{ _t('cs.manifest') }}</p>
+
+  <h2>{{ _t('cs.runs') }}</h2>
+  {% if runs %}
+  <table id="runs">
+    <tr><th>#</th><th>{{ _t('cs.project') }}</th><th>Status</th><th>{{ _t('wp.bevindingen') }}</th><th>{{ _t('cs.gestart') }}</th></tr>
+    {% for r in runs %}{% set t = r.telling or {} %}
+    <tr><td><a href="/codescan/runs/{{ r.id }}">#{{ r.id }}</a></td><td>{{ r.project_naam }}</td><td>{{ r.status|_w }}</td>
+      <td>{{ t.kritiek or 0 }} / {{ t.hoog or 0 }} / {{ t.middel or 0 }} / {{ t.laag or 0 }}</td>
+      <td class="muted">{{ r.aangemaakt_op|bt }} · {{ r.gestart_door }}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">{{ _t('cs.geen_runs') }}</p>{% endif %}
+</main>
+</body>
+</html>

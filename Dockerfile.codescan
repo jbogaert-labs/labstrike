@@ -1,0 +1,92 @@
+# =============================================================================
+# Dockerfile.codescan  -  Code- and supply-chain scanners for your OWN repositories and images
+# =============================================================================
+# WHAT:  One image with the public security scanners the code-scan module runs
+#        (backend/codescan.py), next to the network scanners in Dockerfile.scanner:
+#          - Semgrep            static analysis (SAST) of the source code
+#          - gitleaks           secrets in the git history
+#          - Trivy              known vulnerabilities + misconfigurations (repo and image)
+#          - Grype              known vulnerabilities (second opinion, repo and image)
+#          - pip-audit          Python requirements against the PyPA advisory database
+#          - npm audit          package-lock.json against the npm advisory database
+#          - govulncheck        Go modules, only vulnerabilities in code that is actually called
+#          - OpenSSF Scorecard  repository hygiene (branch protection, pinned actions, ...)
+#        The orchestrator runs them with 'docker exec'; the container itself does nothing.
+# WHY a separate image: these tools never touch a server. They read a git clone and
+#        query registries and advisory databases. Keeping them out of the network
+#        scanner keeps that image small and lets this container run WITHOUT host
+#        networking (it cannot see the LAN through host mode).
+# INTEGRITY: every base image is pinned by digest; Go tools are built from tagged
+#        modules (checked against sum.golang.org); Python tools are installed with
+#        --require-hashes. Upgrading any tool is a reviewed change in git.
+# =============================================================================
+
+# Runtime base. Can be overridden for a local test build (an image that already has
+# git skips the apt step); releases and CI always use this pinned default.
+# (A FROM argument must be declared before the first FROM.)
+ARG BASE=python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+
+# --- Go tools: cross-compiled on the build platform (fast multi-arch builds) ----
+FROM --platform=$BUILDPLATFORM golang:1.27-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS gotools
+ARG GOVULNCHECK_VERSION=v1.11.0
+ARG SCORECARD_VERSION=v5.7.0
+ARG TARGETOS=linux
+ARG TARGETARCH
+ENV CGO_ENABLED=0 GOFLAGS=-trimpath
+RUN set -e; ARCH="${TARGETARCH:-$(go env GOARCH)}"; \
+    for mod in golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION} \
+               github.com/ossf/scorecard/v5@${SCORECARD_VERSION}; do \
+      GOOS=${TARGETOS} GOARCH=${ARCH} go install "$mod"; \
+    done; \
+    # A cross-build puts binaries in /go/bin/<os>_<arch>/; move them so COPY has one path.
+    if [ -d "/go/bin/${TARGETOS}_${ARCH}" ]; then mv /go/bin/${TARGETOS}_${ARCH}/* /go/bin/; fi; \
+    test -x /go/bin/govulncheck && test -x /go/bin/scorecard
+
+# --- Vendor images (static binaries), pinned by digest -------------------------
+FROM aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 AS trivy
+FROM anchore/grype:v0.124.0@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77 AS grype
+FROM zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f AS gitleaks
+# Go toolchain for the TARGET platform: govulncheck needs 'go' to load a module's packages.
+FROM golang:1.27-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS gotoolchain
+# Node.js + npm for 'npm audit' (official image, same digest for every architecture).
+FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS node
+
+# --- Runtime --------------------------------------------------------------------
+FROM ${BASE}
+ENV DEBIAN_FRONTEND=noninteractive PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1
+# git: clone the repository under test. procps: pkill for the STOP button. coreutils: timeout.
+RUN if ! command -v git >/dev/null; then \
+      apt-get update \
+      && apt-get install -y --no-install-recommends git ca-certificates coreutils procps \
+      && apt-get clean && rm -rf /var/lib/apt/lists/*; \
+    fi
+COPY deploy/codescan-requirements.txt /tmp/requirements.txt
+RUN pip install --require-hashes --no-deps -r /tmp/requirements.txt && rm /tmp/requirements.txt
+
+COPY --from=gotools /go/bin/govulncheck /go/bin/scorecard /usr/local/bin/
+COPY --from=trivy /usr/local/bin/trivy /usr/local/bin/trivy
+COPY --from=grype /grype /usr/local/bin/grype
+COPY --from=gitleaks /usr/bin/gitleaks /usr/local/bin/gitleaks
+COPY --from=gotoolchain /usr/local/go /usr/local/go
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm
+
+# Non-root. All state lives under /data (a named volume: vulnerability databases and
+# module caches survive restarts) and /tmp (tmpfs). The rest of the filesystem is
+# read-only at runtime (see docker-compose.yml).
+RUN useradd --system --uid 10001 --home-dir /tmp --shell /usr/sbin/nologin scanner \
+ && mkdir -p /data && chown 10001:10001 /data
+ENV HOME=/tmp \
+    PATH=/usr/local/go/bin:$PATH \
+    GOTOOLCHAIN=local GOFLAGS=-mod=mod GOMODCACHE=/data/cache/gomod GOCACHE=/data/cache/gobuild \
+    TRIVY_CACHE_DIR=/data/cache/trivy TRIVY_NO_PROGRESS=true \
+    GRYPE_DB_CACHE_DIR=/data/cache/grype GRYPE_CHECK_FOR_APP_UPDATE=false \
+    SEMGREP_SEND_METRICS=off SEMGREP_ENABLE_VERSION_CHECK=0 \
+    NPM_CONFIG_CACHE=/data/cache/npm NPM_CONFIG_UPDATE_NOTIFIER=false NPM_CONFIG_FUND=false \
+    GIT_TERMINAL_PROMPT=0
+USER scanner
+WORKDIR /data
+VOLUME ["/data"]
+
+CMD ["sleep", "infinity"]
