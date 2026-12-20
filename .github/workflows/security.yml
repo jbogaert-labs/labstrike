@@ -1,0 +1,129 @@
+# =============================================================================
+# .github/workflows/security.yml  -  Static analysis and vulnerability scanning
+# =============================================================================
+# WHAT:  Runs publicly available security scanners on our own code and images and
+#        publishes the results in the repository's Security tab (code scanning):
+#          - CodeQL   : semantic analysis of the Python backend, app.js and the
+#                       GitHub Actions workflows themselves.
+#          - Semgrep  : community rule packs (Python, secrets, Dockerfile, Actions).
+#          - Trivy    : known CVEs in the orchestrator and database images we ship,
+#                       plus misconfigurations in Dockerfiles and compose files.
+# WHY:   ci.yml already blocks on leaked secrets (gitleaks) and vulnerable Python
+#        packages (pip-audit). These scanners cover what those two cannot see:
+#        injection patterns in our own code, risky workflow constructs and OS
+#        packages inside the images users actually run.
+#        Findings are reported, not blocking: a new upstream CVE in a base image
+#        must not turn every unrelated PR red. Triage happens in the Security tab.
+# SAFETY: every scanner runs offline against this repository or images built on
+#        the runner. Nothing is scanned over the network.
+# Third-party actions are pinned to a full commit SHA (supply-chain hardening);
+# dependabot (github-actions ecosystem) keeps the pins current.
+# =============================================================================
+name: Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Weekly, so new CVEs in unchanged images still surface.
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        # build-mode none: none of these languages needs a compile step.
+        language: [python, javascript-typescript, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          # security-extended: more queries than the default suite, still low noise.
+          queries: security-extended
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}
+
+  semgrep:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run Semgrep (community rules)
+        # pipx: the runner's system Python is externally managed (PEP 668).
+        # --metrics off: no usage data is sent to Semgrep. Rule packs are fetched
+        # from the public registry; no account or token is used.
+        run: |
+          pipx install semgrep==1.190.0
+          semgrep scan --metrics off --sarif --output semgrep.sarif \
+            --config p/python --config p/security-audit --config p/secrets \
+            --config p/dockerfile --config p/github-actions \
+            --exclude tests --exclude backend/tests
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        if: always() && hashFiles('semgrep.sarif') != ''
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
+
+  trivy:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
+    env:
+      # Same image as the scanner's own release, pinned by version.
+      TRIVY_IMAGE: aquasec/trivy:0.77.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the images we ship
+        run: |
+          docker build -q -f Dockerfile.orchestrator -t pentest-orchestrator:scan .
+          docker build -q -f Dockerfile.db -t pentest-db:scan .
+      - name: Scan images and configuration
+        # --ignore-unfixed: only report CVEs that have a fix we can actually apply.
+        # The table output goes to the job log for a quick read; SARIF goes to the
+        # Security tab.
+        run: |
+          mkdir -p out
+          trivy() {
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              -v "$PWD:/src" -v "$HOME/.cache/trivy:/root/.cache/trivy" -w /src \
+              "$TRIVY_IMAGE" "$@"
+          }
+          for img in orchestrator db; do
+            trivy image --quiet --ignore-unfixed --severity HIGH,CRITICAL "pentest-$img:scan"
+            trivy image --quiet --ignore-unfixed --format sarif \
+              --output "out/trivy-$img.sarif" "pentest-$img:scan"
+          done
+          trivy config --quiet .
+          trivy config --quiet --format sarif --output out/trivy-config.sarif .
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        if: always() && hashFiles('out/*.sarif') != ''
+        with:
+          sarif_file: out
+          category: trivy

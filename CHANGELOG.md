@@ -7,6 +7,14 @@ as release notes; the app shows them on *About & updates*.
 
 ## [Unreleased]
 
+### Added
+- **Security scanning in CI** (`security.yml`): CodeQL (Python, JavaScript and the workflows
+  themselves), Semgrep community rules, and Trivy on the orchestrator and database images and
+  on the Dockerfiles/compose files. Results appear in the repository's Security tab; they do
+  not block pull requests. Runs on every pull request, on `main` and weekly.
+- **OpenSSF Scorecard** (`scorecard.yml`): weekly supply-chain check of the repository,
+  published to the Security tab and the public Scorecard API.
+
 ### Changed
 - **Development moved to this repository** (`jbogaert-labs/pentest` is now the source; there is
   no separate private export any more). The full test suite (about 2,700 tests, including the
