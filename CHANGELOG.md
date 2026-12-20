@@ -17,6 +17,12 @@ as release notes; the app shows them on *About & updates*.
 - **Code-scan image** (`Dockerfile.codescan`, service `codescan`, release image
   `pentest-codescan`): every scanner pinned (base images by digest, Python tools by hash),
   non-root, read-only, without capabilities and outside the host network.
+- **Security scanning in CI** (`security.yml`): CodeQL (Python, JavaScript and the workflows
+  themselves), Semgrep community rules, and Trivy on the orchestrator and database images and
+  on the Dockerfiles/compose files. Results appear in the repository's Security tab; they do
+  not block pull requests. Runs on every pull request, on `main` and weekly.
+- **OpenSSF Scorecard** (`scorecard.yml`): weekly supply-chain check of the repository,
+  published to the Security tab and the public Scorecard API.
 
 ### Changed
 - **Development moved to this repository** (`jbogaert-labs/pentest` is now the source; there is
@@ -46,6 +52,17 @@ as release notes; the app shows them on *About & updates*.
 - **Live update log** (*About & updates*): lines go through the same secret redaction as the
   action log before any logged-in user can read them.
 - The **Traffic (Wireshark)** module is labelled *Experimental*, like the other infra modules.
+
+### Security
+- **Content-Security-Policy now sets `form-action`.** Forms may only post to the app itself
+  (plus the Authentik host when OIDC login is configured, for the logout redirect). Before,
+  `default-src` did not cover form targets, so injected markup could post data to any site.
+  Found by an OWASP ZAP baseline scan of a local test instance.
+- **The orchestrator image no longer runs as root.** It switches to a dedicated user
+  (uid/gid 10001). The one-line install and the Lokale AI plugin also set this user in their
+  compose file, and the migrate step hands the results volume to it, so existing installs
+  keep their data. The home-lab stack (`docker-compose.yml`) keeps running the orchestrator
+  as root on purpose, because it drives the attacker container through the Docker socket.
 
 ## [0.10.0] - 2026-12-19
 
