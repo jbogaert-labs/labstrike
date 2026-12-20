@@ -145,6 +145,20 @@
         <span class="spill">{{ _t('opdr.th_inscope') }}: {% if insc_count %}<span class="warn">{{ insc_count }}</span>{% else %}<span class="ok">0</span>{% endif %} <span class="muted">· {{ _t('idx.n_buiten', n=buiten_count) }}</span>{% if insc_wegwerp %} · <span class="bad">{{ _t('idx.n_wegwerp', n=insc_wegwerp|length) }}</span>{% endif %}</span>
         <span class="spill">Attacker: {% if attacker_ok %}<span class="ok">● {{ _t('idx.actief') }}</span>{% else %}<span class="bad">● {{ _t('idx.weg') }}</span>{% endif %}</span>
       </div>
+      {# Webcheck 20-12 point 3: the scheduler is on but does nothing useful; say why. #}
+      {% if scheduler_stil %}{% set st = scheduler_stil %}
+      <div class="safety-mismatch" id="scheduler-stil">
+        ⚠ <b>{{ _t('idx.stil_kop') }}</b> —
+        {% if st.reden == 'onbereikbaar' %}{{ _t('idx.stil_onbereikbaar', n=st.doelen|length) }}
+          {% for d in st.doelen %}<span class="pill">{{ d.hostname or d.ip }} ({{ d.ip }})</span> {% endfor %}
+          <span class="muted">{{ _t('idx.stil_onbereikbaar_fix') }}</span>
+        {% elif st.reden == 'cyclus_hangt' %}{{ _t('idx.stil_hangt', id=st.cyclus) }} {{ st.sinds | bt }}.
+          <span class="muted">{{ _t('idx.stil_hangt_fix') }}</span>
+        {% else %}{% if st.sinds %}{{ _t('idx.stil_geen_cyclus') }} {{ st.sinds | bt }}.{% else %}{{ _t('idx.stil_nooit') }}{% endif %}
+          <span class="muted">{{ _t('idx.stil_geen_cyclus_fix') }}</span>
+        {% endif %}
+      </div>
+      {% endif %}
       {% if scope_mismatches %}
       <div class="safety-mismatch">
         ⚠ <b>SCOPE-MISMATCH</b> — {{ _t('idx.mismatch', n=scope_mismatches|length) }}:
