@@ -46,7 +46,9 @@ def test_middleware_weigert_post_voor_alleen_lezen(monkeypatch):
         doorgelaten.append(scope["path"])
 
     mw = auth.AuthMiddleware(app)
-    sessie = {"gebruiker": {"naam": "klant", "groepen": ["klant"]}, "login_ts": 9e18}
+    # sid: every login carries a session id (deep scan 20-12); without one = expired.
+    monkeypatch.setattr(auth, "sessie_ingetrokken", lambda sid: sid != "s" * 22)
+    sessie = {"gebruiker": {"naam": "klant", "groepen": ["klant"]}, "login_ts": 9e18, "sid": "s" * 22}
     statussen = []
 
     async def send(bericht):

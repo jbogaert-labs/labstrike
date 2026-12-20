@@ -1279,6 +1279,17 @@ ALTER TABLE webpentest_runs ADD CONSTRAINT webpentest_runs_diep_bevestigd
 -- getest werd. Idempotent.
 ALTER TABLE webpentest_runs ADD COLUMN IF NOT EXISTS via TEXT;
 
+-- Deep scan 20-12: signing out revokes THIS session on the server too. The session
+-- lives in a signed cookie, so clearing it in the browser left a copied cookie valid
+-- until AUTH_SESSION_MAX_UUR. Each login now carries a random session id ('sid');
+-- logout stores it here until the cookie would have expired anyway, and the auth
+-- middleware refuses a cookie whose sid is listed. Expired rows are removed on the
+-- next logout. Idempotent.
+CREATE TABLE IF NOT EXISTS ingetrokken_sessies (
+    sid TEXT PRIMARY KEY,
+    tot TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ingetrokken_sessies_tot ON ingetrokken_sessies (tot);
 -- codescan_runs (20-12): code- and supply-chain scans of our OWN repositories and images
 -- (backend/codescan.py, container pentest-codescan). One row = one project scanned by
 -- Semgrep, gitleaks, Trivy, Grype, pip-audit, npm audit, govulncheck and OpenSSF Scorecard.

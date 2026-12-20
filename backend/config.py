@@ -374,6 +374,15 @@ class Config:
     WEB_TOEGELATEN_ORIGINS = [
         o.strip() for o in os.environ.get("WEB_TOEGELATEN_ORIGINS", "").split(",") if o.strip()
     ]
+    # Deep scan 20-12 (DNS rebinding): extra host names under which the dashboard is
+    # opened (comma-separated, e.g. "pentest.example.org,*.lab.example.org"). IP
+    # addresses, localhost, single-label names and private suffixes (.lan, .local,
+    # .home.arpa, .internal, ...) always work, and so do the hosts of
+    # AUTH_REDIRECT_URL, ORCHESTRATOR_UI_URL and WEB_TOEGELATEN_ORIGINS. Any other
+    # name gets HTTP 421. "*" switches the check off (not recommended).
+    WEB_TOEGELATEN_HOSTS = [
+        h.strip().lower() for h in os.environ.get("WEB_TOEGELATEN_HOSTS", "").split(",") if h.strip()
+    ]
     # Sleutel die de sessie-cookie ondertekent (600-bestand, min. 32 tekens).
     # Ontbreekt hij, dan een tijdelijke sleutel per herstart (opnieuw inloggen).
     AUTH_SESSION_SECRET_FILE = os.environ.get(

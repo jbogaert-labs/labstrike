@@ -26,7 +26,12 @@ N = 40_000
 GRENS_S = 0.5
 STUKJES = ["a", "a.", "a1", "a=", "a:", "a ", " ", "-", "--a ", "/", ".", ":", "a@", "a/", "<a",
            "a\n", "| a", "\t", "0", "A", "_", "a-", "a,", "%", "\\", '"', "'", "x;",
-           "<!DOCTYPE a", "Parameter: a", "Subject: ", "See: "]
+           "<!DOCTYPE a", "Parameter: a", "Subject: ", "See: ",
+           # Deep scan 20-12 (CodeQL py/polynomial-redos): "--A" repeated without
+           # whitespace made the long-option redaction quadratic (8,000 repeats = 2 s,
+           # reachable without login via the path of a rejected cross-site request).
+           # The remaining pieces widen the net around the same shape.
+           "--a", "--A", "-a", "--", "a=\"", "a='", "a:\"", "x://", "x://a:", "a b=", "a.b:"]
 
 
 def _alle_patronen():
@@ -71,7 +76,7 @@ def test_regex_blijft_lineair(patroon):
     assert not traag, f"{patroon.pattern[:80]} traag op {traag}"
 
 
-@pytest.mark.parametrize("s", ["a", "a.", "a1", "a:", "-", " ", "x=1&", "a@"])
+@pytest.mark.parametrize("s", ["a", "a.", "a1", "a:", "-", " ", "x=1&", "a@", "--A"])
 def test_redactie_snel(s):
     tekst = s * (50_000 // len(s))
     t = time.perf_counter()

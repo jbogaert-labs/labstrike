@@ -51,6 +51,7 @@ full stack.
 | `APP_TAAL` | `en` | Interface language, `en` or `nl` |
 | `ORCHESTRATOR_UI_URL` | *(empty)* | Public dashboard URL, for links in notifications |
 | `WEB_TOEGELATEN_ORIGINS` | *(empty)* | Extra origins (comma-separated) when behind a reverse proxy |
+| `WEB_TOEGELATEN_HOSTS` | *(empty)* | Extra host names (comma-separated, `*.domain` allowed) for opening the dashboard by a public DNS name; IP addresses and private names (.lan, .local, ...) always work |
 | `SCOPE_ALLOWED_SUBNETS` | *(empty)* | Subnets in scope, comma-separated CIDR. Empty = nothing in scope |
 | `SCOPE_NEVER_TOUCH` | *(empty)* | IPs/subnets never touched, e.g. this host |
 | `WEBPENTEST_ALLOWLIST` | *(empty)* | Host names/IPs the web pentest may test |

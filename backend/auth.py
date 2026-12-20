@@ -289,6 +289,86 @@ def trek_sessies_in(door: str) -> int:
     return nieuw
 
 
+# -----------------------------------------------------------------------------
+# Revoke one session on logout (deep scan 20-12)
+# -----------------------------------------------------------------------------
+# WHY: the session is a signed cookie (Starlette SessionMiddleware). Logging out
+# cleared it in the browser, but a copy of the old cookie (a shared computer, a
+# proxy log, malware) stayed valid until AUTH_SESSION_MAX_UUR. Every login now gets
+# a random session id ('sid'); logout records it in ingetrokken_sessies and the
+# middleware refuses it from then on. A session without a valid sid (made before
+# this change) counts as expired: one extra login after the update, never a hole.
+_SID_CACHE_SEC = 15
+_sid_lock = threading.Lock()
+_sid_ingetrokken: dict[str, float] = {}   # sid -> epoch until which it stays revoked
+_sid_geldig: dict[str, float] = {}        # sid -> time of the last "not revoked" answer
+
+
+def nieuwe_sid() -> str:
+    """Random id for a new login session (128 bits)."""
+    return secrets.token_urlsafe(16)
+
+
+def _sid_ok(sid) -> bool:
+    return isinstance(sid, str) and 16 <= len(sid) <= 64 and sid.replace("-", "").replace("_", "").isalnum()
+
+
+def sessie_ingetrokken(sid) -> bool:
+    """Is this session revoked (or without a valid sid)? Revoked in this process =
+    immediately; the DB answer is cached for 15 s like the session version.
+    DB unreachable: only what this process knows. WHY not fail-closed: the
+    dashboard does not work without the DB anyway, and the session version check
+    makes the same choice."""
+    if not _sid_ok(sid):
+        return True
+    nu = time.time()
+    with _sid_lock:
+        tot = _sid_ingetrokken.get(sid)
+        if tot is not None:
+            if tot > nu:
+                return True
+            _sid_ingetrokken.pop(sid, None)
+        gezien = _sid_geldig.get(sid)
+        if gezien is not None and nu - gezien < _SID_CACHE_SEC:
+            return False
+    try:
+        from . import db
+        rij = db.query("SELECT extract(epoch FROM tot) AS tot FROM ingetrokken_sessies "
+                       "WHERE sid = %s AND tot > now()", (sid,))
+    except Exception as e:
+        _log.warning("revoked sessions not readable: %s", type(e).__name__)
+        return False
+    with _sid_lock:
+        if rij:
+            _sid_ingetrokken[sid] = float(rij[0]["tot"])
+            return True
+        if len(_sid_geldig) > 5000:
+            _sid_geldig.clear()
+        _sid_geldig[sid] = nu
+    return False
+
+
+def trek_sessie_in(sid, login_ts=None) -> None:
+    """Revoke one session (logout). Kept until the cookie would have expired anyway
+    (login_ts + AUTH_SESSION_MAX_UUR); expired rows are cleaned up here. Never
+    fatal: the browser cookie is cleared regardless."""
+    if not _sid_ok(sid):
+        return
+    start = _sessie_getal(login_ts)
+    tot = (start if start > 0 else time.time()) + config.AUTH_SESSION_MAX_UUR * 3600
+    with _sid_lock:
+        _sid_ingetrokken[sid] = tot
+        _sid_geldig.pop(sid, None)
+    try:
+        from . import db
+        db.execute("DELETE FROM ingetrokken_sessies WHERE tot < now()")
+        db.execute("INSERT INTO ingetrokken_sessies (sid, tot) VALUES (%s, to_timestamp(%s)) "
+                   "ON CONFLICT (sid) DO UPDATE SET tot = GREATEST(ingetrokken_sessies.tot, EXCLUDED.tot)",
+                   (sid, tot))
+    except Exception as e:
+        _log.warning("session not stored as revoked (only in this process): %s", type(e).__name__)
+
+
 def lokaal_mogelijk() -> bool:
     """V3: is er minstens één actief lokaal account? Dan kan je altijd inloggen, ook
     als Authentik niet ingesteld of plat is. DB-fout = False (oude, veilige stand)."""
@@ -700,6 +780,9 @@ class AuthMiddleware:
             from starlette.concurrency import run_in_threadpool
             huidig = await run_in_threadpool(sessie_versie)
             verlopen = _sessie_getal(sessie.get("sv")) != huidig
+        # Deep scan 20-12: this session was signed out (or has no valid sid).
+        if gebruiker is not None and not pg and not verlopen:
+            verlopen = await run_in_threadpool(sessie_ingetrokken, sessie.get("sid"))
         # V2: een lokaal account dat intussen uitgeschakeld of gewist is, verliest zijn
         # sessie (binnen 15 s, zie lokale_accounts.actieve_rol). De rol komt vers uit de DB.
         if gebruiker is not None and not pg and not verlopen and gebruiker.get("via") == "lokaal":
@@ -908,6 +991,7 @@ def callback(request: Request, code: str = "", state: str = "", error: str = "")
     if gekoppeld:
         request.session["gebruiker"]["lokaal_account"] = gekoppeld
     request.session["login_ts"] = time.time()
+    request.session["sid"] = nieuwe_sid()   # deep scan 20-12: revocable on logout
     # Backlog D5: huidige sessieversie (vers uit de DB) in de ondertekende cookie.
     request.session["sv"] = sessie_versie(vers=True)
     _log.info("login: %s", gebruikersnaam)
@@ -987,6 +1071,7 @@ async def lokaal_login(request: Request):
         "email": "", "groepen": [], "via": "lokaal", "rol": acc["rol"],
     }
     request.session["login_ts"] = time.time()
+    request.session["sid"] = nieuwe_sid()   # deep scan 20-12: revocable on logout
     request.session["sv"] = await run_in_threadpool(sessie_versie, True)
     _log.info("lokale login: %s", acc["naam"])
     return RedirectResponse(bestemming, status_code=303)
@@ -1129,6 +1214,9 @@ def logout(request: Request):
     """Sessie wissen en (als Authentik dat aanbiedt) ook bij Authentik uitloggen,
     anders zit je bij de volgende klik meteen weer binnen via de Authentik-sessie."""
     g = huidige_gebruiker(request)
+    # Deep scan 20-12: revoke the session on the server as well, so a copy of this
+    # cookie no longer works after signing out (see trek_sessie_in).
+    trek_sessie_in(request.session.get("sid"), request.session.get("login_ts"))
     request.session.clear()
     if g:
         _log.info("logout: %s", g.get("gebruikersnaam"))

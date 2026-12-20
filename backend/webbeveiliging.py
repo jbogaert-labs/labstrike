@@ -23,9 +23,20 @@
 #     AUTH_REDIRECT_URL (reverse proxy) en wat in WEB_TOEGELATEN_ORIGINS staat.
 #   - Elke weigering komt in het actielogboek (niet-fataal).
 #   - Raakt geen scope-, snapshot- of aanvalspoort: dit is puur een extra slot.
+#   (3) Deep scan 20-12, DNS rebinding: a request for an unknown host NAME gets 421.
+#       WHY: an attacker's site can make its own domain resolve to the dashboard's
+#       LAN address. The browser then treats the dashboard as that site: it may read
+#       pages and post forms (the Origin matches the Host, so check (1) passes).
+#       With login off or in the locked (view-only) state that exposes everything.
+#       An attacker can only do this with a name in public DNS, so IP addresses,
+#       localhost, single-label names and private suffixes always pass; other names
+#       must be configured (see host_toegelaten).
+#   (4) Deep scan 20-12: dynamic responses get "Cache-Control: no-store", so pages
+#       with findings, logs or tokens are not kept in the browser or proxy cache.
 # =============================================================================
 from __future__ import annotations
 
+import ipaddress
 import re
 import unicodedata
 from urllib.parse import quote, urlsplit
@@ -154,6 +165,57 @@ def beoordeel(methode: str, host: str | None, origin: str | None,
     return None
 
 
+# Suffixes nobody can register in public DNS, so no attacker can point them at the
+# dashboard (RFC 6761/6762/8375 and widespread home-network conventions).
+_PRIVE_SUFFIXEN = (".localhost", ".local", ".lan", ".home.arpa", ".internal", ".home",
+                   ".intranet", ".corp", ".localdomain", ".test", ".invalid")
+_NO_STORE = (b"cache-control", b"no-store")
+
+
+def _hostnaam(host: str | None) -> str:
+    """'Pentest.Example.org:8090' -> 'pentest.example.org'; '[::1]:8090' -> '::1'.
+    Trailing dot (absolute DNS name) dropped."""
+    h = (host or "").strip().lower()
+    if h.startswith("["):
+        return h[1:h.find("]")] if "]" in h else h
+    if h.count(":") == 1:
+        h = h.split(":", 1)[0]
+    return h.rstrip(".")
+
+
+def _ingestelde_hosts() -> set[str]:
+    """Host names from the configuration: WEB_TOEGELATEN_HOSTS plus the hosts of
+    AUTH_REDIRECT_URL, ORCHESTRATOR_UI_URL and WEB_TOEGELATEN_ORIGINS."""
+    namen = set(config.WEB_TOEGELATEN_HOSTS)
+    urls = [config.AUTH_REDIRECT_URL, getattr(config, "ORCHESTRATOR_UI_URL", "")]
+    urls += list(config.WEB_TOEGELATEN_ORIGINS)
+    for u in urls:
+        n = _netloc(u) if u and "://" in u else (u or "").strip().lower()
+        if n:
+            namen.add(_hostnaam(n.rsplit("@", 1)[-1]))
+    return {n for n in namen if n}
+
+
+def host_toegelaten(host: str | None) -> bool:
+    """May the dashboard answer to this Host header? See point (3) above."""
+    ingesteld = _ingestelde_hosts()
+    if "*" in ingesteld:
+        return True
+    naam = _hostnaam(host)
+    if not naam:
+        return True    # no Host header (HTTP/1.0, scripts): not a browser on a domain
+    try:
+        ipaddress.ip_address(naam)
+        return True
+    except ValueError:
+        pass
+    if naam == "localhost" or "." not in naam or naam.endswith(_PRIVE_SUFFIXEN):
+        return True
+    if naam in ingesteld:
+        return True
+    return any(i.startswith("*.") and naam.endswith(i[1:]) for i in ingesteld)
+
+
 def _log_geweigerd(scope, reden: str) -> None:
     """Weigering in het actielogboek. Nooit-fataal: een kapotte log mag de
     weigering zelf niet tegenhouden."""
@@ -206,6 +268,16 @@ async def _te_groot(scope, receive, send, grens: int) -> None:
     await resp(scope, receive, send)
 
 
+def _is_invoerfout(e: BaseException) -> bool:
+    """Did PostgreSQL refuse a value as data (class 22: invalid text representation,
+    NUL character, numeric out of range, string too long, ...)?"""
+    try:
+        import psycopg
+    except ImportError:   # pragma: no cover - psycopg is a hard dependency
+        return False
+    return isinstance(e, psycopg.DataError)
+
+
 class WebBeveiligingMiddleware:
     """Zie bovenaan. Pure ASGI (geen BaseHTTPMiddleware) zodat streaming-antwoorden
     (archief.zip, logboek-export) ongemoeid blijven."""
@@ -228,8 +300,21 @@ class WebBeveiligingMiddleware:
                 headers = list(bericht.get("headers", []))
                 aanwezig = {k.lower() for k, _ in headers}
                 headers += [(k, v) for k, v in _headers_nu() if k not in aanwezig]
+                # (4) no-store, unless the route chose its own caching (static files).
+                if b"cache-control" not in aanwezig and not scope.get("path", "").startswith("/static/"):
+                    headers.append(_NO_STORE)
                 bericht["headers"] = headers
             await send(bericht)
+
+        # (3) DNS rebinding: unknown host name -> 421, before anything else runs.
+        host = next((v.decode("latin-1") for k, v in scope.get("headers", []) if k.lower() == b"host"), None)
+        if not host_toegelaten(host):
+            naam = _hostnaam(host)[:100]
+            _log.warning("%s %s refused: unknown host name %r (WEB_TOEGELATEN_HOSTS)",
+                         scope.get("method"), scope.get("path"), naam)
+            resp = _foutpagina(scope, "onbekende_host", 421, host=naam)
+            await resp(scope, receive, send_met_headers)
+            return
 
         if config.WEB_CSRF_CHECK:
             h = {k.decode("latin-1").lower(): v.decode("latin-1")
@@ -282,9 +367,20 @@ class WebBeveiligingMiddleware:
             if gestart:
                 raise
             await _te_groot(scope, receive, send_met_headers, grens)
-        except Exception:
+        except Exception as e:
             if gestart:
                 raise
+            # Deep scan 20-12 (ZAP active scan): input the database refuses as data
+            # (text where an IP address belongs, a NUL character, a number out of
+            # range) is the visitor's mistake, not a crash: 400 and a one-line
+            # warning instead of a 500 with a full traceback. Routes still validate
+            # their own input; this is the safety net for the ones that miss a case.
+            if _is_invoerfout(e):
+                _log.warning("%s %s refused: invalid input (%s)", scope.get("method"),
+                             scope.get("path"), type(e).__name__)
+                resp = _foutpagina(scope, "ongeldig", 400)
+                await resp(scope, receive, send_met_headers)
+                return
             _log.exception("onverwachte fout op %s %s", scope.get("method"), scope.get("path"))
             resp = _foutpagina(scope, "intern", 500)
             await resp(scope, receive, send_met_headers)

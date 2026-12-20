@@ -106,3 +106,33 @@ def test_confignamen_blijven_leesbaar_geheimen_niet():
     assert r("AUTH_OIDC_CLIENT_SECRET=AbCdEf123456") == "AUTH_OIDC_CLIENT_SECRET=***"
     assert r("auth=AbCdEf123456") == "auth=***"
     assert "Pw1234567" not in r("AUTH_URL=https://u:Pw1234567@x/")
+
+
+# Deep scan 20-12 (CodeQL py/log-injection): a value from a request must not be able
+# to add a forged line to the container log, or send terminal escape codes.
+@pytest.mark.parametrize("breuk", ["\n", "\r\n", "\r", "\x0b", "\x0c", "\x85", "\u2028", "\u2029"])
+def test_bericht_blijft_een_regel(uit, breuk):
+    lg, buf = uit
+    lg.warning("lokale login geweigerd: %s", f"jonas{breuk}INFO lokale login: admin")
+    regel = buf.getvalue()
+    assert regel.count("\n") == 1 and regel.endswith("\n")
+    for teken in ("\r", "\x0b", "\x0c", "\x85", "\u2028", "\u2029"):
+        assert teken not in regel
+    assert "jonas \u23ce INFO lokale login: admin" in regel
+
+
+def test_ansi_en_stuurtekens_weg(uit):
+    lg, buf = uit
+    lg.warning("doel %s", "\x1b[31mROOD\x1b[0m\x07\x00")
+    assert buf.getvalue() == "WARNING doel ROOD\n"
+
+
+def test_traceback_houdt_regeleindes(uit):
+    lg, buf = uit
+    try:
+        raise ValueError("kapot")
+    except ValueError:
+        lg.exception("fout bij %s", "x\ny")
+    tekst = buf.getvalue()
+    assert tekst.startswith("ERROR fout bij x \u23ce y\nTraceback")
+    assert "ValueError: kapot" in tekst
