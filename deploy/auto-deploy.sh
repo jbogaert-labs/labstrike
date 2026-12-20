@@ -136,7 +136,9 @@ if command -v python3 >/dev/null 2>&1 && [[ -f config/config.env ]]; then
 fi
 
 # --- Helper: matcht de wijziginglijst een patroon? --------------------------
-raakt() { printf '%s\n' "$GEWIJZIGD" | grep -Eq "$1"; }
+# Here-string i.p.v. pipe (shellcheck SC2337): met pipefail kan grep -q stoppen vóór
+# printf klaar is (SIGPIPE) en dan faalt de hele pipe, ook bij een treffer.
+raakt() { grep -Eq "$1" <<< "$GEWIJZIGD"; }
 
 # --- 1. DB-schema opnieuw laden (idempotent) als db/schema.sql wijzigde ------
 # WAAROM alleen bij wijziging: het schema is idempotent (CREATE ... IF NOT EXISTS),
