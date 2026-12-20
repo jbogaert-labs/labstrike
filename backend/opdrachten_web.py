@@ -82,7 +82,10 @@ def opdrachten_pagina(request: Request, bewerk: int | None = None):
     lijst = engagements.alle()
     actief = next((e for e in lijst if e["actief"]), None)
     # Per opdracht: kan ze geactiveerd worden, en zo nee waarom (getoond naast de knop).
-    activeerbaar = {e["id"]: engagements.waarom_niet_activeerbaar(e) for e in lijst}
+    # Webcheck 20-12 point 5: the reason is a Dutch sentence from engagements.py;
+    # translate it into the visitor's language (i18n.reden; unknown = unchanged).
+    taal = i18n.taal_van(request)
+    activeerbaar = {e["id"]: i18n.reden(engagements.waarom_niet_activeerbaar(e), taal) for e in lijst}
     doelen = db.query(
         """SELECT t.id, t.ip, t.hostname, t.in_scope, t.doeltype, t.engagement_id, e.naam AS opdracht
            FROM targets t LEFT JOIN engagements e ON e.id = t.engagement_id ORDER BY t.ip""")

@@ -1,12 +1,12 @@
 <!doctype html>
-<!--
+{#
   web/templates/codescan.html  -  Code-scan module: own repositories and images per project
   WHAT:  per project (this platform + config/eigen-projecten.json) the repository and
          images with their scope verdict, the latest bundle (findings per severity,
          OpenSSF Scorecard) and a start button; below, the latest runs.
   SAFE:  only a project slug is posted; scope is checked again server-side in
          backend/codescan.py. No own JavaScript (CSP script-src 'self').
--->
+#}
 <html lang="{{ ui_taal() }}">
 <head>
   <meta charset="utf-8">

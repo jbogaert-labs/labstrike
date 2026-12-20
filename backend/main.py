@@ -1342,9 +1342,12 @@ def _rapport_opdrachten() -> list[dict]:
 
 
 @app.get("/opdrachten/{opdracht_id}/rapport")
-def opdracht_rapport(request: Request, opdracht_id: int, taal: str = "nl", formaat: str = "html",
+def opdracht_rapport(request: Request, opdracht_id: int, taal: str = "", formaat: str = "html",
                      direct: int = 0):
-    taal = taal if taal in ("nl", "en") else "nl"
+    # Webcheck 20-12 point 5: without ?taal= the report follows the visitor's UI
+    # language (it was always Dutch, also for someone using the app in English).
+    taal = taal if taal in ("nl", "en") else (i18n.taal_van(request) if i18n.taal_van(request) in ("nl", "en")
+                                              else "nl")
     formaat = formaat if formaat in ("html", "pdf") else "html"
     # Backlog D12: een PDF wordt in de achtergrond gemaakt; je krijgt een wachtpagina.
     # direct=1 houdt het oude gedrag (PDF in dezelfde request) voor scripts.
