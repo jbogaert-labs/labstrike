@@ -32,6 +32,12 @@ as release notes; the app shows them on *About & updates*.
   action log before any logged-in user can read them.
 - The **Traffic (Wireshark)** module is labelled *Experimental*, like the other infra modules.
 
+### Security
+- **Content-Security-Policy now sets `form-action`.** Forms may only post to the app itself
+  (plus the Authentik host when OIDC login is configured, for the logout redirect). Before,
+  `default-src` did not cover form targets, so injected markup could post data to any site.
+  Found by an OWASP ZAP baseline scan of a local test instance.
+
 ## [0.10.0] - 2026-12-19
 
 New non-destructive scans in the deep web-pentest profile, a passive traffic module with a
