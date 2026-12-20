@@ -54,6 +54,33 @@ as release notes; the app shows them on *About & updates*.
   compose file, and the migrate step hands the results volume to it, so existing installs
   keep their data. The home-lab stack (`docker-compose.yml`) keeps running the orchestrator
   as root on purpose, because it drives the attacker container through the Docker socket.
+- **Signing out now ends the session on the server.** The session is a signed cookie; before,
+  a copy of it kept working after logout until the maximum session age (12 hours by default).
+  Each login now carries a random session id that logout revokes (new table
+  `ingetrokken_sessies`). Sessions issued before this update count as expired, so everyone
+  signs in once more after upgrading.
+- **Protection against DNS rebinding.** Requests for an unknown host *name* get HTTP 421. IP
+  addresses, `localhost`, single-label names and private suffixes (`.lan`, `.local`,
+  `.home.arpa`, `.internal`, ...) always work, as do the hosts of `AUTH_REDIRECT_URL`,
+  `ORCHESTRATOR_UI_URL` and `WEB_TOEGELATEN_ORIGINS`. If you open the dashboard by a public
+  DNS name, add it to the new setting `WEB_TOEGELATEN_HOSTS` (`*.domain` allowed).
+- **Dynamic pages are no longer cached** (`Cache-Control: no-store`), so findings, logs and
+  API tokens do not linger in browser or proxy caches.
+- **Unauthenticated CPU exhaustion fixed.** The action-log redaction of long command-line
+  options was quadratic on input such as `--A--A--A...`; a rejected cross-site request with
+  such a path cost about 10 seconds of CPU. The pattern is now linear and the regex fuzz test
+  covers this shape.
+- **Log lines cannot be forged.** Line breaks and control characters in logged values (login
+  names, URL parameters, target names) are neutralised centrally, so the container log and
+  the log file always get one line per message.
+- **Invalid input returns 400 instead of 500.** Adding a target with something that is not an
+  IP address (or with a NUL character or an out-of-range number) crashed with a database
+  error; it is now validated, and any value PostgreSQL refuses as data gets a clear 400 page.
+
+Found by a deep scan of the code (CodeQL security-extended, Semgrep community rules, bandit,
+gitleaks, pip-audit, Trivy) and of the web interface (authenticated OWASP ZAP full scan plus
+manual tests of authentication, sessions, CSRF, XSS, headers and the role matrix) against a
+local test instance.
 
 ## [0.10.0] - 2026-12-19
 
