@@ -47,3 +47,6 @@ htmlcov/
 
 # Losse Python-wheels (per ongeluk mee gecommit in #304; horen niet in de repo)
 *.whl
+# Manifest van je eigen projecten (namen/repo's van de beheerder): lokaal, nooit in de
+# publieke repo. De tests gebruiken tests/data/eigen-projecten.json.
+config/eigen-projecten.json

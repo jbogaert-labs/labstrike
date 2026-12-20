@@ -1,0 +1,21 @@
+# =============================================================================
+# deploy/orchestrator-deploy.timer  -  Ritme voor de deploy-tik
+# =============================================================================
+# WAT:   Trekt orchestrator-deploy.service elke 5 minuten. De service zelf is
+#        idempotent: is er niets nieuw op main, dan doet hij niets. WAAROM 5 min:
+#        snel genoeg dat een gemergede PR vanzelf live komt, rustig genoeg voor de box.
+#        Pas OnUnitActiveSec aan naar smaak (bv. 10min of 1h).
+# =============================================================================
+[Unit]
+Description=Trekt de orchestrator-deploy regelmatig (git-pull -> rebuild indien nodig)
+
+[Timer]
+# Eerste tik 2 min na boot (docker is dan op), daarna elke 5 min na de vorige tik.
+OnBootSec=2min
+OnUnitActiveSec=5min
+# Gemiste tikken (box stond uit) inhalen zodra hij weer aan is.
+Persistent=true
+Unit=orchestrator-deploy.service
+
+[Install]
+WantedBy=timers.target

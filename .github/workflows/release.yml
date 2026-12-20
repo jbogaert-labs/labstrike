@@ -1,9 +1,8 @@
 # =============================================================================
-# .github/public-workflows/release.yml  -  Release in de PUBLIEKE repo (jbogaert-labs/pentest)
+# .github/workflows/release.yml  -  Release van de bronrepo (jbogaert-labs/pentest)
 # =============================================================================
-# WAT:   publish-to-public.yml (org) kopieert deze map naar .github/workflows/ van de
-#        publieke repo. Daar draait dit zodra Jonas in de webinterface een Release
-#        publiceert (Releases > Draft a new release > tag vX.Y.Z > Publish):
+# WAT:   draait in deze repo (sinds 20-12 de bron, geen export meer) zodra Jonas in
+#        de webinterface een Release publiceert (Releases > Draft a new release > tag vX.Y.Z > Publish):
 #          (1) controle: VERSION == tag, NAMESPACE == eigenaar van de repo, en
 #              deploy/compose.yaml + de plugin-compose pinnen exact deze versie;
 #          (2) images bouwen en pushen, multi-arch (linux/amd64 + linux/arm64), met

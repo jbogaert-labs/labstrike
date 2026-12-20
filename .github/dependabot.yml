@@ -1,0 +1,44 @@
+# =============================================================================
+# .github/dependabot.yml  -  Wekelijkse update-PR's voor de afhankelijkheden
+# =============================================================================
+# WAT:   pip (backend/requirements.txt), de basisimages in de Dockerfiles en de
+#        GitHub Actions in .github/workflows/. Gegroepeerd: één PR per ecosysteem
+#        per week, zodat de PR-lijst niet volloopt.
+# WAAROM: Jonas 20-12: jbogaert-labs/pentest is de bron; dependabot verhuist mee.
+#        CI (pip-audit) kleurt rood bij een bekende kwetsbaarheid; deze PR's lossen
+#        dat op vóór het een probleem wordt. Elke PR doorloopt de volle CI.
+# =============================================================================
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /backend
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Europe/Brussels
+    open-pull-requests-limit: 5
+    groups:
+      python:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Europe/Brussels
+    open-pull-requests-limit: 5
+    groups:
+      docker:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Europe/Brussels
+    open-pull-requests-limit: 5
+    groups:
+      actions:
+        patterns: ["*"]

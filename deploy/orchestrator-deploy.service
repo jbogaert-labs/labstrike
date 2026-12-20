@@ -1,0 +1,28 @@
+# =============================================================================
+# deploy/orchestrator-deploy.service  -  Eén deploy-tik (oneshot)
+# =============================================================================
+# WAT:   Draait éénmalig deploy/auto-deploy.sh. De .timer hieronder trekt dit op
+#        een vast ritme (standaard elke 5 min). WAAROM systemd i.p.v. kale cron:
+#        logs in journalctl, geen overlappende runs, en nette start/stop.
+#
+# Installeren (als root op de box):
+#   cp deploy/orchestrator-deploy.service /etc/systemd/system/
+#   cp deploy/orchestrator-deploy.timer   /etc/systemd/system/
+#   systemctl daemon-reload
+#   systemctl enable --now orchestrator-deploy.timer
+# Volgen:   journalctl -u orchestrator-deploy.service -f
+#           tail -f /var/log/orchestrator-deploy.log
+# Pauzeren: touch /root/orchestrator-stack/deploy/DEPLOY_PAUSE   (rm = hervatten)
+# =============================================================================
+[Unit]
+Description=Orchestrator server-side deploy (git-pull -> rebuild indien gewijzigd)
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Pas STACK_DIR aan als je checkout ergens anders staat.
+Environment=STACK_DIR=/root/orchestrator-stack
+ExecStart=/root/orchestrator-stack/deploy/auto-deploy.sh
+# Een mislukte tik mag de timer niet uitschakelen; de volgende tik probeert opnieuw.
+SuccessExitStatus=0

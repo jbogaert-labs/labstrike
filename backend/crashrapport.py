@@ -29,6 +29,7 @@
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import logging
 import os
@@ -295,14 +296,33 @@ def installeer() -> None:
 
 # --- Export ------------------------------------------------------------------------
 _IPV4 = re.compile(r"\b(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}\b")
-_IPV6 = re.compile(r"\b(?:[0-9a-fA-F]{1,4}:){3,7}[0-9a-fA-F]{1,4}\b")
-_EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+# IPv6: kandidaat = hex-cijfers en ':' (begrensd, dus lineair), daarna met ipaddress
+# gecontroleerd. WAAROM: het oude patroon ving enkel de volle schrijfwijze; verkorte
+# adressen (fe80::1, 2001:db8::5, ::1) bleven onge-maskeerd in de export staan.
+_IPV6 = re.compile(r"(?<![0-9A-Za-z:])[0-9A-Fa-f:]{2,39}(?![0-9A-Za-z:])")
+# Begrensde lengtes (RFC 5321: lokaal deel <= 64, domein <= 253, TLD <= 63).
+# WAAROM: met '+' was dit kwadratisch: 40.000 x 'a.' zonder '@' kostte >1 s per regel
+# logstaart (tests/test_regex_lineair.py); de logstaart bevat tekst van buiten.
+_EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}\b")
+
+
+def _ip6_of_niet(m: re.Match) -> str:
+    """'<ip6>' als de kandidaat echt een IPv6-adres is (minstens twee ':'), anders
+    ongewijzigd (een hex-woord, een tijd als 12:30, een pad met ':')."""
+    w = m.group(0)
+    if w.count(":") < 2:
+        return w
+    try:
+        ipaddress.IPv6Address(w)
+    except ValueError:
+        return w
+    return "<ip6>"
 
 
 def maskeer(tekst: str) -> str:
     """IP-adressen en e-mailadressen vervangen (het bug-formulier vraagt dat ook)."""
     tekst = _IPV4.sub("<ip>", tekst)
-    tekst = _IPV6.sub("<ip6>", tekst)
+    tekst = _IPV6.sub(_ip6_of_niet, tekst)
     return _EMAIL.sub("<e-mail>", tekst)
 
 
@@ -310,6 +330,7 @@ def _log_staart(n: int) -> list[str]:
     """De laatste n regels van het logbestand (logging_setup), geredigeerd."""
     if n <= 0:
         return []
+    # Pad van het blijvende logbestand (zelfde sleutel als logging_setup); leeg = geen logstaart.
     pad = os.environ.get("LOG_BESTAND",
                          os.path.join(config.RESULTS_DIR, "logs", "orchestrator.log"))
     if not pad:

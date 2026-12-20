@@ -155,12 +155,13 @@ def test_export_maskeert_ip_en_email(tmp_path):
     logpad = tmp_path / "results" / "logs" / "orchestrator.log"
     logpad.parent.mkdir(parents=True)
     logpad.write_text("x\n" * 10 + "doel 10.20.30.40 en jonas@example.com\n", encoding="utf-8")
-    _crash("host 192.168.1.5 onbereikbaar")
+    # Voorbeeldadres uit 10.0.0.0/16 (20-12): 10.0.1.x faalde de lekscan van de publicatie.
+    _crash("host 10.0.250.5 onbereikbaar")
     tekst = crashrapport.export()
-    assert "192.168.1.5" not in tekst and "10.20.30.40" not in tekst
+    assert "10.0.250.5" not in tekst and "10.20.30.40" not in tekst
     assert "jonas@example.com" not in tekst and "<ip>" in tekst
     assert "## Crashes (1)" in tekst and "## Last" in tekst
-    assert "192.168.1.5" in crashrapport.export(maskeren=False)
+    assert "10.0.250.5" in crashrapport.export(maskeren=False)
 
 
 def test_issue_url_ingevuld_zonder_traceback(monkeypatch):
@@ -193,3 +194,27 @@ def test_template_sleutels_bestaan_in_elke_taal():
                 if m.group(1) not in d:
                     ontbreekt.append(f"{Path(pad).name}: {m.group(1)} ({taal})")
     assert not ontbreekt, ontbreekt
+
+
+# --- Controle 20-12: maskering en redactie aangescherpt -----------------------------
+@pytest.mark.parametrize("adres", ["fe80::1", "2001:db8::5", "::1",
+                                   "2001:0db8:0000:0000:0000:ff00:0042:8329"])
+def test_export_maskeert_ook_verkorte_ipv6(adres):
+    """Het oude patroon ving enkel de volle schrijfwijze; fe80::1 bleef leesbaar."""
+    assert crashrapport.maskeer(f"verbinding met {adres} mislukt") == "verbinding met <ip6> mislukt"
+
+
+@pytest.mark.parametrize("tekst", ["om 12:30:45 gestart", "hash deadbeef", "a:b en c::d::e",
+                                   "C:\\pad\\naar"])
+def test_ipv6_maskering_laat_gewone_tekst_staan(tekst):
+    assert crashrapport.maskeer(tekst) == tekst
+
+
+def test_update_log_redigeert_geheimen(tmp_path):
+    """Elke ingelogde gebruiker mag het updatelog lezen: tokens en wachtwoorden eruit."""
+    (tmp_path / "update" / "update.log").write_bytes(
+        b"git fetch https://jonas:ghp_abcdefghijklmnopqrstuvwxyz0123456789@github.com/x/y\n"
+        b"POSTGRES_PASSWORD=supergeheim123\n")
+    tekst = "\n".join(over.update_log()["regels"])
+    assert "ghp_abcdefghijklmnopqrstuvwxyz0123456789" not in tekst
+    assert "supergeheim123" not in tekst

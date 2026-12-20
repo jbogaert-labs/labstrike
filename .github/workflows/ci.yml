@@ -1,18 +1,23 @@
 # =============================================================================
 # .github/workflows/ci.yml  -  Controles bij elke push naar main en elke pull request
 # =============================================================================
-# WAT:   (1) code: ruff (F), de controles op docs/configuratie.md, docs/detectieregels.md
-#            en NAMESPACE, pytest (tests/), shellcheck op de installer, mkdocs --strict;
-#        (2) scanner-image (v0.10.0): bouwen voor amd64 en een rooktest (elke tool start,
-#            als niet-root, read-only, zonder capabilities). Enkel als Dockerfile.scanner
-#            of deze workflow wijzigt; release.yml doet dezelfde rooktest vóór de push.
-#        (3) wireshark-image (19-12): bouwen voor amd64, de plugin laadt met al haar regels,
-#            de testvangst geeft bevindingen, en dumpcap kan als niet-root vangen met enkel
-#            NET_RAW/NET_ADMIN (file capabilities). Enkel als Dockerfile.wireshark, de
-#            plugin, de testvangst of een workflow wijzigt.
-# WAAROM: CONTRIBUTING.md noemde deze controles al; nu draaien ze ook echt bij een PR,
-#        zodat een kapotte image of doc niet pas bij een release opvalt.
-# VEILIG: enkel 'contents: read', geen secrets, niets gepusht of gepubliceerd.
+# WAT:   (1) gitleaks + lekscan: geheimen en interne adressen/namen in de werkboom en
+#            in de nieuwe commits (scripts/publiek-scan.sh, .release-allow);
+#        (2) test: ruff (F), pip-audit, docs/NAMESPACE/versie-pins, schema + seeds twee
+#            keer laden in een wegwerp-Postgres 16 (idempotent), ALLE tests (ook DB- en
+#            end-to-end) met dekking + diff-cover, UI-rooktest in Chromium, shellcheck;
+#        (3) docs: mkdocs --strict;
+#        (4) image + plugin-image: orchestrator- en DB-image bouwen en de plugin-compose
+#            starten zoals Lokale AI dat doet (niet pushen);
+#        (5) scanner-image en wireshark-image (enkel als hun Dockerfile wijzigt): bouwen
+#            en een rooktest (niet-root, read-only, zonder capabilities).
+# WAAROM: Jonas 20-12: jbogaert-labs/pentest is de bron (CI gratis op een publieke
+#        repo). De volle CI van de vroegere privé-repo (DB-tests, dekking, UI-rooktest,
+#        plugin-start, gitleaks) is hier samengevoegd met de publieke image-jobs, zodat
+#        niets meer enkel lokaal getest wordt.
+# VEILIG: enkel 'contents: read', geen secrets, niets gepusht of gepubliceerd. Geen
+#        netwerk naar een homelab, geen aanvallen (de aanvalsimage wordt nooit gebouwd).
+#        De database is een wegwerp-service die na de job verdwijnt.
 # =============================================================================
 name: CI
 
@@ -24,28 +29,133 @@ on:
 permissions:
   contents: read
 
+# Backlog H3: per PR (of per branch bij een push op main) maar één run tegelijk.
+# WAAROM: bij gestapelde PR's start elke push een volle run (Postgres, tests,
+# Chromium, image). Een nieuwere push maakt de vorige run van dezelfde PR
+# waardeloos; die bleef toch in de wachtrij staan en hield de andere PR's op
+# (30-11: 60+ runs in de wachtrij). Op main annuleren we nooit: elke merge
+# krijgt zijn eigen, volledige run.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  code:
+  gitleaks:
+    # Geheimenscan (release-check 14-12). Het gitleaks-binary rechtstreeks uit de
+    # GitHub-release met vaste versie + sha256. WAAROM niet gitleaks-action: die vraagt
+    # een betaalde licentie voor repo's van een organisatie (jbogaert-labs).
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: gitleaks installeren (v8.30.0, sha256 gecontroleerd)
+        run: |
+          curl -fsSL -o /tmp/gl.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.0/gitleaks_8.30.0_linux_x64.tar.gz
+          echo "79a3ab579b53f71efd634f3aaf7e04a0fa0cf206b7ed434638d1547a2470a66e  /tmp/gl.tgz" | sha256sum -c -
+          tar -xzf /tmp/gl.tgz -C /tmp gitleaks
+      - name: Werkboom scannen
+        run: /tmp/gitleaks dir . --config .gitleaks.toml --redact --no-banner
+      - name: Nieuwe commits scannen
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # Enkel de commits van deze PR/push: oudere historie is al gescand (werkboom)
+          # en een nieuwe treffer in een nieuwe commit moet hier rood kleuren.
+          if [ -n "$BASE" ] && [ "$BASE" != "0000000000000000000000000000000000000000" ] \
+             && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            /tmp/gitleaks git . --config .gitleaks.toml --redact --no-banner --log-opts="$BASE..HEAD"
+          else
+            /tmp/gitleaks git . --config .gitleaks.toml --redact --no-banner
+          fi
+      # 20-12: de repo is publiek en de bron; dezelfde adres-/naamscan als lokaal.
+      - name: Lekscan (interne adressen en namen)
+        run: GITLEAKS=/tmp/gitleaks bash scripts/publiek-scan.sh
+
+  test:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: ci
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci   # wegwerp-DB van de runner, geen echt geheim
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci -d ci"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: ci
+      PGPASSWORD: ci
+      PGDATABASE: ci
+      # Zelfde variabelen als de orchestrator leest (backend/config.py).
+      DB_HOST: localhost
+      DB_PORT: "5432"
+      POSTGRES_DB: ci
+      POSTGRES_USER: ci
+      POSTGRES_PASSWORD: ci
+      ORCH_TEST_DB: "1"          # DB-tests aan: dit is een wegwerp-database
+      SCHEDULER_ENABLED: "false"
+      AI_SWEEP_INTERVAL_MIN: "0"
+      CVE_ENRICH_ENABLED: "false"
+      # In de container is dit /app/results; op de runner is /app niet schrijfbaar
+      # (de engine maakt de map aan vóór elke aanval, ook in de tests).
+      RESULTS_DIR: /tmp/orch-results
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # Backlog D7: volledige historiek, zodat diff-cover de PR met zijn base kan vergelijken.
+          fetch-depth: 0
+
       - uses: actions/setup-python@v6
         with:
-          python-version: "3.12"
+          python-version: "3.12"   # gelijk aan Dockerfile.orchestrator
           cache: pip
           cache-dependency-path: backend/requirements.txt
-      - run: pip install -r backend/requirements.txt pytest ruff mkdocs-material mkdocs-static-i18n
-      - name: ruff (F)
-        run: ruff check --select F backend scripts tests
-      - name: Docs en NAMESPACE up-to-date
+
+      - name: Systeembibliotheken (WeasyPrint/PDF + psql)
         run: |
-          python scripts/configref.py --controle
-          python scripts/detectieregels.py --controle
-          python scripts/namespace.py
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core postgresql-client
+
+      - name: Python-pakketten
+        run: pip install -r backend/requirements.txt pytest pytest-cov==7.1.0 diff-cover==10.6.0 ruff==0.17.6
+
+      # Backlog D6: bekende kwetsbaarheden in de vastgezette Python-pakketten (ook de
+      # onderliggende) kleuren de build rood. Een upgrade hoort in dezelfde PR.
+      - name: Kwetsbaarheden in afhankelijkheden (pip-audit)
+        run: |
+          pip install pip-audit==2.10.1
+          pip-audit -r backend/requirements.txt --progress-spinner off
+
+      # Backlog L10: ook scripts/ (configref, detectieregels), zoals docs/testen.md al
+      # zegt. Die scripts bewaken zelf twee docs; een ongedefinieerde naam erin zou
+      # pas opvallen als de controle stil niets meer controleert.
+      - name: Statische check (enkel echte fouten)
+        run: ruff check --select F backend tests scripts
+
+      # Backlog L10: syntaxcontrole van de shell-scripts op de box (auto-deploy draait
+      # onbewaakt elke 5 minuten; een syntaxfout zou elke uitrol stilleggen).
+      - name: Shell-scripts syntactisch geldig
+        run: for f in deploy/*.sh; do bash -n "$f" || exit 1; done
+
+      - name: shellcheck (installer en deploy-scripts)
+        run: shellcheck -S warning docs/install.sh deploy/*.sh
+
+      # Backlog B12: docs/configuratie.md wordt uit de code gegenereerd. Rood als
+      # iemand een sleutel toevoegt zonder de doc te hergenereren (of zonder uitleg).
+      - name: Configuratiereferentie actueel
+        run: python scripts/configref.py --controle
+
+      # Backlog K9: docs/detectieregels.md wordt uit backend/findings.py gegenereerd.
+      - name: Detectieregels actueel
+        run: python scripts/detectieregels.py --controle
+
+      - name: NAMESPACE op één plek
+        run: python scripts/namespace.py
+
       - name: Versie-pins
         # Zelfde regel als release.yml: de installer en de plugin pinnen VERSION.
         run: |
@@ -54,12 +164,91 @@ jobs:
             n=$(grep -c "image: ghcr.io/$NS/pentest-[a-z]*:$V$" "$f")
             test "$n" = 3 || { echo "::error::$f pint niet op ghcr.io/$NS/…:$V"; exit 1; }
           done
-      - name: pytest
-        run: python -m pytest -q tests
-      - name: shellcheck
-        run: shellcheck -S warning docs/install.sh deploy/*.sh
+
+      - name: Schema + seeds laden (twee keer = idempotent)
+        run: |
+          psql -v ON_ERROR_STOP=1 -q -f db/schema.sql
+          psql -v ON_ERROR_STOP=1 -q -f db/seed.sql
+          psql -v ON_ERROR_STOP=1 -q -f db/seed_web.sql
+          psql -v ON_ERROR_STOP=1 -q -f db/seed_hardening.sql
+          psql -v ON_ERROR_STOP=1 -q -f db/schema.sql
+          psql -v ON_ERROR_STOP=1 -q -f db/seed_web.sql
+          psql -v ON_ERROR_STOP=1 -q -f db/seed_hardening.sql
+
+      # Backlog D7: met dekkingsmeting. Onder de ondergrens uit .coveragerc (fail_under)
+      # faalt deze stap.
+      - name: Tests (incl. DB- en end-to-end-tests) + dekking
+        run: python -m pytest -q --cov --cov-report=xml --cov-report=term tests backend/tests
+
+      # Enkel bij een PR: de regels die deze PR toevoegt of wijzigt moeten voor
+      # minstens 80% door tests geraakt worden. WAAROM: een gemiddelde van 65% kan een
+      # PR met 0% verbergen.
+      - name: Dekking van de gewijzigde regels (diff-cover)
+        if: github.event_name == 'pull_request'
+        # Via env i.p.v. ${{ }} in de shell: een branchnaam mag tekens als $ ( ) ; bevatten.
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: diff-cover coverage.xml --compare-branch="origin/$BASE_REF" --fail-under=80
+
+      # Backlog B10: rooktest in een echte browser (Chromium via Playwright) tegen
+      # de orchestrator in de standaard login-stand (vergrendeld). WAAROM apart:
+      # dit vangt een kapotte app.js / CSP-blokkade die de HTML-tests niet zien.
+      # Enkel localhost; geen aanvallen (zie tests/ui/test_rooktest.py).
+      - name: UI-rooktest (Playwright)
+        env:
+          ORCH_UI_TEST: "1"
+        run: |
+          pip install playwright==1.65.2
+          python -m playwright install --with-deps chromium
+          python -m pytest -q tests/ui
+
+  docs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install mkdocs==1.6.1 mkdocs-material==9.8.2 mkdocs-static-i18n==1.3.1
       - name: mkdocs --strict
         run: mkdocs build --strict -d /tmp/site
+
+  image:
+    # Enkel de orchestrator-image: bewijst dat Dockerfile + requirements bouwen.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Orchestrator-image bouwen (niet pushen)
+        run: docker build -f Dockerfile.orchestrator -t orchestrator:ci .
+
+  plugin-image:
+    # Lokale-AI-plugin (13-12): bouwt de orchestrator- en de DB-image onder de exacte
+    # tags uit deploy/plugin/compose.yml en start die compose zoals Lokale AI dat doet
+    # (alleen compose.yml + .env). Bewijst: schema laadt, migrate slaagt, /health ok,
+    # zonder docker-socket en zonder config-map. Niet pushen.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Images bouwen onder de plugin-tags
+        run: |
+          V="$(cat VERSION)"
+          # Namespace uit NAMESPACE (één plek, scripts/namespace.py), zelfde tags als compose.yml.
+          NS="$(cat NAMESPACE)"
+          docker build -f Dockerfile.orchestrator --build-arg GIT_COMMIT=ci -t "ghcr.io/$NS/pentest-orchestrator:$V" .
+          docker build -f Dockerfile.db -t "ghcr.io/$NS/pentest-db:$V" .
+      - name: Compose starten en controleren
+        run: |
+          mkdir /tmp/plug && cp deploy/plugin/compose.yml /tmp/plug/ && cd /tmp/plug
+          printf 'PORT=8091\nSCOPE_ALLOWED_SUBNETS=10.0.99.0/24\n' > .env
+          docker compose -p lai-pentest --env-file .env up -d --pull never
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8091/health && break; sleep 2; done
+          curl -fsS http://127.0.0.1:8091/health | grep -q '"database":"ok"'
+          test "$(docker inspect -f '{{.State.ExitCode}}' lai-pentest-migrate-1)" = 0
+          # Geen docker-socket in de orchestrator (enkel niet-destructief).
+          ! docker inspect -f '{{range .Mounts}}{{.Source}} {{end}}' lai-pentest-orchestrator-1 | grep -q docker.sock
+      - name: Logs bij een fout
+        if: failure()
+        run: cd /tmp/plug && docker compose -p lai-pentest logs --no-color | tail -200
 
   scanner-image:
     runs-on: ubuntu-24.04
