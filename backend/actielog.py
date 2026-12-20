@@ -126,7 +126,12 @@ _PATRONEN: list[tuple[re.Pattern, str]] = [
 _KV = re.compile(r"""([A-Za-z][\w.\-]{0,80})(\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s,;&"']+)""")
 # --lange-optie waarde  (bv. --password X, --cookie "a=b"). Korte opties (-p) laten
 # we bewust met rust: bij nmap is -p de poortlijst, geen wachtwoord.
-_LANGE_OPTIE = re.compile(r"""(--[A-Za-z][\w\-]*)(\s+)("[^"]*"|'[^']*'|[^\s"'-][^\s]*)""")
+# Deep scan 20-12 (CodeQL py/polynomial-redos): the option name is capped at 81
+# characters ({0,80}), like the key in _KV. WHY: with an unbounded `*`, input such
+# as "--A--A--A..." (no whitespace) made the regex scan to the end from every "--"
+# and backtrack: quadratic. 15,000 repeats in the path of a rejected cross-site POST
+# cost 10 s CPU per request, without login. Real option names are short.
+_LANGE_OPTIE = re.compile(r"""(--[A-Za-z][\w\-]{0,80})(\s+)("[^"]*"|'[^']*'|[^\s"'-][^\s]*)""")
 
 
 def _is_geheime_sleutel(sleutel: str) -> bool:
