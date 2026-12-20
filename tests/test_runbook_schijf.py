@@ -20,18 +20,18 @@ from backend import engine, gezondheid, opruimen, proxmox
 
 ROOT = Path(__file__).resolve().parent.parent
 DOC = (ROOT / "docs" / "runbook.md").read_text(encoding="utf-8")
-SECTIE = DOC.split("## 15. Schijf vol", 1)[-1]
+SECTIE = DOC.split("## 15. Disk full", 1)[-1]
 CONFIG = (ROOT / "backend" / "config.py").read_text(encoding="utf-8")
 
 
 def test_sectie_en_inhoudstafel():
-    assert "## 15. Schijf vol" in DOC and "(#15-schijf-vol)" in DOC
+    assert "## 15. Disk full" in DOC and "(#15-disk-full)" in DOC
 
 
 def test_beweringen_kloppen_met_de_code():
     assert re.search(r'RESULTS_BEWAAR_DAGEN = max\(0, _int\("RESULTS_BEWAAR_DAGEN", "180"\)\)',
                      CONFIG)
-    assert "(standaard 180)" in SECTIE
+    assert "(default 180)" in SECTIE
     assert opruimen._EXT == (".log", ".xml") and "`*.log`/`*.xml`" in SECTIE
     assert 'db.query("SELECT 1 AS ok")' in inspect.getsource(gezondheid.toestand)
     assert "streng=True" in inspect.getsource(engine) and "streng=True" in inspect.getsource(proxmox)
@@ -44,7 +44,7 @@ def test_beweringen_kloppen_met_de_code():
 
 
 def test_gevaarlijke_commandos_enkel_onder_nooit():
-    veilig, nooit = SECTIE.split("**Wat je nooit wist:**", 1)
+    veilig, nooit = SECTIE.split("**What you never delete:**", 1)
     for gevaarlijk in ("docker volume prune", "--volumes", "image prune -a", "rm -rf"):
         assert gevaarlijk not in veilig, gevaarlijk
     assert "docker volume prune" in nooit and "--volumes" in nooit

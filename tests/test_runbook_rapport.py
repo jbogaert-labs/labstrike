@@ -9,13 +9,23 @@
 #        verkeerde kant op. Wijzigt de code, dan faalt deze test en pas je §13 aan.
 # =============================================================================
 import inspect
+import json
 from pathlib import Path
 
 from backend import gezondheid, main, rapport, rapportjob
 
 ROOT = Path(__file__).resolve().parent.parent
 DOC = (ROOT / "docs" / "runbook.md").read_text(encoding="utf-8")
-SECTIE = DOC.split("## 13. Rapport faalt", 1)[-1]
+SECTIE = DOC.split("## 13. Report fails", 1)[-1]
+
+# 20-12: het draaiboek is Engels. Het citeert de meldingen zoals de Engelse UI ze toont;
+# de code schrijft de Nederlandse brontekst, die via web/locales/en.json vertaald wordt.
+_EN = json.loads((ROOT / "web" / "locales" / "en.json").read_text(encoding="utf-8"))
+
+
+def _en(nl: str) -> str:
+    """Engelse vertaling van een servermelding (sleutel 'w.<Nederlandse tekst>')."""
+    return _EN["w." + nl]
 
 
 def _bron(mod) -> str:
@@ -23,19 +33,24 @@ def _bron(mod) -> str:
 
 
 def test_sectie_en_inhoudstafel():
-    assert "## 13. Rapport faalt" in DOC
-    assert "(#13-rapport-faalt)" in DOC
+    assert "## 13. Report fails" in DOC
+    assert "(#13-report-fails)" in DOC
 
 
 def test_meldingen_komen_uit_de_code():
-    assert "PDF-motor niet beschikbaar" in SECTIE and "PDF-motor niet beschikbaar" in _bron(rapport)
+    assert _en("PDF-motor niet beschikbaar: {v0}").startswith("PDF engine not available")
+    assert "PDF engine not available" in SECTIE and "PDF-motor niet beschikbaar" in _bron(rapport)
     assert "duurde langer dan" in _bron(rapportjob)
-    assert f"duurde langer dan {rapportjob.MAX_BEZIG_SEC // 60} min; start het rapport opnieuw" in SECTIE
+    assert _en("duurde langer dan {v0} min; start het rapport opnieuw").format(
+        v0=rapportjob.MAX_BEZIG_SEC // 60) in SECTIE
     assert "details in de log van de orchestrator" in _bron(rapportjob)
-    assert f"wachtrij vol ({rapportjob.WACHTRIJ_MAX} rapporten); probeer zo meteen opnieuw" in SECTIE
+    assert _en("wachtrij vol ({v0} rapporten); probeer zo meteen opnieuw").format(
+        v0=rapportjob.WACHTRIJ_MAX) in SECTIE
     assert "wachtrij vol ({WACHTRIJ_MAX} rapporten); probeer zo meteen opnieuw" in _bron(rapportjob)
-    assert "Onbekend of verlopen rapport" in SECTIE and "Onbekend of verlopen rapport" in _bron(main)
-    assert f"ouder dan {rapportjob.BEWAAR_UUR} uur" in SECTIE
+    assert "Unknown or expired report" in SECTIE and _en(
+        "Onbekend of verlopen rapport. Start het opnieuw vanaf de opdracht.").startswith("Unknown or expired report")
+    assert "Onbekend of verlopen rapport" in _bron(main)
+    assert f"older than {rapportjob.BEWAAR_UUR} hours" in SECTIE
 
 
 def test_logregel_en_healthveld_bestaan():

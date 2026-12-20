@@ -1,38 +1,41 @@
-# Autonoom server-side draaien (zonder Kali / Remote Control)
+# Running autonomously on a server
 
-Dit laat de orchestrator op de AI-box (de AI-server, `10.0.0.5`) **zelf** draaien:
-hij houdt zichzelf up-to-date via git-pull en draait de pentests op een vast ritme.
-Kali/Remote-Control en een openstaande Claude-sessie zijn niet langer nodig.
+This lets the orchestrator on your host keep **itself** up to date through `git pull` and
+run the pentests on a fixed schedule, without anyone having to log in.
 
-Twee stukken: **(1) auto-deploy** en **(2) de autonome scheduler**. Alle commando's
-hieronder voer je zelf op de box uit (`root@ai-box`).
+Two parts: **(1) auto-deploy** and **(2) the autonomous scheduler**. Run all commands below
+yourself on the host, as root.
+
+> For a normal installation use the one-line installer and the release images
+> (see [docs/install.md](../docs/install.md)). This page is for a host that builds the
+> stack from a git checkout of this repository.
 
 ---
 
-## 1. Auto-deploy via git-pull (geen Claude-sessie meer nodig)
+## 1. Auto-deploy through git pull
 
-De box heeft een git-checkout van `pentesting` in `/root/orchestrator-stack`. Het
-script [`deploy/auto-deploy.sh`](auto-deploy.sh) doet precies de bestaande
-deploy-stappen, maar **idempotent** — het herbouwt alleen als er écht iets wijzigde:
+The host has a git checkout of this repository, in the examples
+`/root/orchestrator-stack`. The script [`deploy/auto-deploy.sh`](auto-deploy.sh) performs
+the deploy steps **idempotently**: it only rebuilds when something actually changed.
 
-| Wijziging op `main`                         | Wat de deploy doet                       |
-|---------------------------------------------|------------------------------------------|
-| niets nieuw                                 | niets (no-op, stil)                      |
-| `backend/`, `web/`, `Dockerfile.orchestrator`, `docker-compose.yml` | orchestrator herbouwen |
-| `Dockerfile.attacker`                       | attacker herbouwen (zware image, enkel als nodig) |
-| `Dockerfile.scanner`, `docker-compose.yml` | scanner bouwen + zap ophalen (profiel diep; niet-fataal) |
-| `db/schema.sql`                             | schema idempotent opnieuw laden          |
-| `db/seed_web.sql`                           | web-seed idempotent opnieuw laden        |
+| Change on `main` | What the deploy does |
+|---|---|
+| nothing new | nothing (no-op, silent) |
+| `backend/`, `web/`, `Dockerfile.orchestrator`, `docker-compose.yml` | rebuild the orchestrator |
+| `Dockerfile.attacker` | rebuild the attack container (heavy image, only when needed) |
+| `Dockerfile.scanner`, `docker-compose.yml` | build the scanner and pull ZAP (deep profile; not fatal) |
+| `db/schema.sql` | reload the schema (idempotent) |
+| `db/seed_web.sql` | reload the web seed (idempotent) |
 
-Remmen: `flock` (nooit twee deploys tegelijk), een pauze-sentinel, en getimestampte
-logging in `/var/log/orchestrator-deploy.log`. `config/config.env` en de
-scheduler-kill-switch worden nooit aangeraakt.
+Safeguards: `flock` (never two deploys at once), a pause file, and timestamped logging to
+`/var/log/orchestrator-deploy.log`. `config/config.env` and the scheduler kill switch are
+never touched.
 
-### Installeren (systemd-timer, aanbevolen)
+### Install (systemd timer, recommended)
 
 ```bash
 cd /root/orchestrator-stack
-git fetch origin main && git reset --hard origin/main   # eenmalig deze branch binnenhalen
+git fetch origin main && git reset --hard origin/main   # once, to get the current main
 chmod +x deploy/auto-deploy.sh
 
 sudo cp deploy/orchestrator-deploy.service /etc/systemd/system/
@@ -40,58 +43,62 @@ sudo cp deploy/orchestrator-deploy.timer   /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now orchestrator-deploy.timer
 
-systemctl list-timers orchestrator-deploy.timer   # zie wanneer de volgende tik is
-journalctl -u orchestrator-deploy.service -f      # meekijken
+systemctl list-timers orchestrator-deploy.timer   # when is the next tick?
+journalctl -u orchestrator-deploy.service -f      # follow along
 ```
 
-Staat je checkout ergens anders? Pas `Environment=STACK_DIR=...` in het
-`.service`-bestand aan. Ritme bijstellen: `OnUnitActiveSec=` in de `.timer`
-(standaard 5 min).
+Is your checkout somewhere else? Change `Environment=STACK_DIR=...` in the `.service`
+file. To change the rhythm: `OnUnitActiveSec=` in the `.timer` (default 5 min).
 
-### Alternatief: kale cron
+> **Moving an existing checkout to this repository:** if your checkout still points to an
+> older repository, first copy files that are not tracked any more (for example
+> `config/eigen-projecten.json`) to a safe place, then run
+> `git remote set-url origin https://github.com/jbogaert-labs/pentest.git`. A
+> `git reset --hard` deletes tracked files that no longer exist upstream.
+
+### Alternative: plain cron
 
 ```bash
 chmod +x /root/orchestrator-stack/deploy/auto-deploy.sh
 sudo crontab -e
-# elke 5 minuten een idempotente deploy-tik:
+# an idempotent deploy tick every 5 minutes:
 */5 * * * * STACK_DIR=/root/orchestrator-stack /root/orchestrator-stack/deploy/auto-deploy.sh >/dev/null 2>&1
 ```
 
-### Handig
+### Useful
 
 ```bash
-# Eén deploy nu forceren (ook zonder wijziging), bv. om te testen:
+# Force one deploy now (also without changes), for example to test:
 FORCE=1 /root/orchestrator-stack/deploy/auto-deploy.sh
 
-# Auto-deploy even pauzeren tijdens handwerk (en weer hervatten):
+# Pause auto-deploy while you work by hand (and resume):
 touch /root/orchestrator-stack/deploy/DEPLOY_PAUSE
 rm    /root/orchestrator-stack/deploy/DEPLOY_PAUSE
 ```
 
-**Mislukte rebuild:** de checkout staat dan al op de nieuwe commit. Het bestand
-`deploy/.deploy-onvoltooid` onthoudt de laatst gelukte commit. De volgende tik probeert
-de rebuild dus vanzelf opnieuw, met de juiste lijst gewijzigde bestanden. Na een
-gelukte deploy verdwijnt het bestand. Je hoeft er niets mee te doen; een `FORCE=1` is
-niet meer nodig.
+**Failed rebuild:** the checkout is then already on the new commit. The file
+`deploy/.deploy-onvoltooid` remembers the last commit that deployed successfully, so the
+next tick retries the rebuild by itself, with the right list of changed files. After a
+successful deploy the file disappears. You do not have to do anything; `FORCE=1` is not
+needed.
 
 ---
 
-## 2. De autonome scheduler veilig aanzetten
+## 2. Switching the autonomous scheduler on safely
 
-De scheduler (`backend/scheduler.py`) draait de cyclus **alleen in het
-:45–:00-venster** (uurschema box: 00–15 ai-verslag, 20–40 media-upscaling, 45–00
-pentesting) en staat standaard **uit**. Aanzetten gebeurt in `config/config.env`:
+The scheduler (`backend/scheduler.py`) only runs its cycle **inside the :45–:00 window**
+of every hour and is **off** by default. Switch it on in `config/config.env`:
 
 ```ini
-# config/config.env  (op de box, 600-rechten; staat in .gitignore)
+# config/config.env  (on the host, mode 600; listed in .gitignore)
 SCHEDULER_ENABLED=true
-# Destructief blijft UIT tot jij expliciet 'go' geeft:
+# Destructive stays OFF until you explicitly decide otherwise:
 SCHEDULER_INCLUDE_DESTRUCTIVE=false
-# Autonoom destructief kan sowieso enkel binnen dit wegwerp-VLAN:
+# Autonomous destructive runs are only ever possible inside this disposable VLAN:
 SCHEDULER_DESTRUCTIVE_SUBNETS="10.0.250.0/24"
 ```
 
-Daarna de orchestrator herstarten (of gewoon de volgende auto-deploy laten pakken):
+Then restart the orchestrator (or let the next auto-deploy pick it up):
 
 ```bash
 cd /root/orchestrator-stack
@@ -99,60 +106,61 @@ docker compose up -d --force-recreate orchestrator
 docker compose logs -f orchestrator | grep -i scheduler   # 'scheduler gestart ...'
 ```
 
-### Wat draait autonoom, en wat is geblokkeerd?
+### What runs autonomously, and what is blocked?
 
-Per in-scope doel draait de cyclus de ingeschakelde exploits. De **bestaande poorten
-blijven volledig gelden** (scope → doeltype → pentest_allowed → snapshot → rollback).
-Voor **autonoom destructief** komt daar een extra VLAN-poort bovenop. Destructief
-draait autonoom **alleen** als álle vier waar zijn:
+For every in-scope target the cycle runs the enabled exploits. The **existing gates keep
+applying in full** (scope → target type → `pentest_allowed` → snapshot → rollback). For
+**autonomous destructive** runs an extra VLAN gate is added. A destructive exploit only
+runs autonomously when **all four** are true:
 
-1. `SCHEDULER_INCLUDE_DESTRUCTIVE=true` (jouw expliciete go), **én**
-2. het doel is `wegwerp` **met** `pentest_allowed` (UI-toggles per doel), **én**
-3. het doel-IP zit in `SCHEDULER_DESTRUCTIVE_SUBNETS` (het wegwerp-VLAN 250), **én**
-4. we zitten in het :45–:00-venster.
+1. `SCHEDULER_INCLUDE_DESTRUCTIVE=true` (your explicit decision), **and**
+2. the target is `wegwerp` (disposable) **with** `pentest_allowed` (switches per target in
+   the UI), **and**
+3. the target IP is inside `SCHEDULER_DESTRUCTIVE_SUBNETS` (the disposable VLAN), **and**
+4. it is inside the :45–:00 window.
 
-Mist er één, dan krijgt dat doel autonoom **hooguit read-only recon** — nooit iets
-destructiefs. Productienodes (bv. je clusternodes) en alles wat
-`unknown`/`productie` is, vallen hier dus altijd buiten. De snapshot-poort in de
-runner blijft hoe dan ook: geen geslaagde Proxmox-snapshot = geen destructieve run.
+If one is missing, that target gets **read-only recon at most** autonomously, never
+anything destructive. Production nodes and everything that is `unknown` or production are
+therefore always excluded. The snapshot gate in the runner applies regardless: no
+successful Proxmox snapshot means no destructive run.
 
-> **INCLUDE_DESTRUCTIVE pas na jouw go.** Laat punt 1 op `false` tot je autonome
-> destructieve runs écht wil. Met `false` draait autonoom enkel recon; alle
-> destructieve exploits kun je dan nog steeds handmatig per doel starten.
+> **Only switch `SCHEDULER_INCLUDE_DESTRUCTIVE` on deliberately.** Leave item 1 on `false`
+> until you really want autonomous destructive runs. With `false`, autonomous runs only do
+> recon; you can still start every destructive exploit by hand per target.
 
-### Kill-switch — de scheduler per direct stilleggen
+### Kill switch: stop the scheduler immediately
 
-Twee onafhankelijke paden (één van beide actief = **alle** autonome runs stoppen
-meteen; een lopende cyclus breekt af vóór de volgende run):
+Two independent paths (either one active = **all** autonomous runs stop at once; a running
+cycle stops before the next run):
 
 ```bash
-# A) Hands-on op de box (werkt altijd, ook als UI/DB vastzit):
+# A) On the host (always works, also when the UI or database is stuck):
 touch /root/orchestrator-stack/config/SCHEDULER_STOP     # STOP
-rm    /root/orchestrator-stack/config/SCHEDULER_STOP     # vrijgeven
+rm    /root/orchestrator-stack/config/SCHEDULER_STOP     # release
 
-# B) In de web-UI (:8090): knop '■ STOP scheduler' / '▶ Vrijgeven'
-#    (zet een DB-vlag, want het config-volume is read-only in de container).
+# B) In the web UI (:8090): the 'STOP' button / 'Release'
+#    (sets a database flag, because the config volume is read-only in the container).
 ```
 
-De kill-switch heeft voorrang op het venster én op 'Cyclus nu draaien': zolang hij
-aanstaat, draait er niets autonoom.
+The kill switch takes priority over the time window and over "Run cycle now": while it is
+on, nothing runs autonomously.
 
 ---
 
-## Samengevat — Kali valt weg
+## Summary
 
-- **Deploy**: systemd-timer draait `auto-deploy.sh` → pullt `main` en herbouwt enkel
-  wat veranderde. Geen Claude-sessie, geen Remote-Control.
-- **Draaien**: de scheduler draait zelf in het :45–:00-venster tegen in-scope doelen,
-  met snapshot→aanval→rollback via de bestaande runner-poorten.
-- **Veilig**: destructief-autonoom enkel in VLAN 250 op wegwerp-klonen met
-  toestemming, `INCLUDE_DESTRUCTIVE` default uit, en een kill-switch (bestand + knop)
-  die alles per direct stillegt.
-- **Lichte scans** (13-12): de box draait daarnaast zelf het lichte, read-only profiel
-  van de web- en infra-modules op een vast ritme (standaard wekelijks, in het
-  :45–:00-venster), los van `SCHEDULER_ENABLED`. Handmatig zonder login:
+- **Deploy**: a systemd timer runs `auto-deploy.sh`, which pulls `main` and only rebuilds
+  what changed.
+- **Running**: the scheduler runs by itself in the :45–:00 window against in-scope targets,
+  with snapshot → attack → rollback through the existing runner gates.
+- **Safe**: autonomous destructive runs only inside the disposable VLAN on disposable clones
+  with permission, `SCHEDULER_INCLUDE_DESTRUCTIVE` off by default, and a kill switch (file +
+  button) that stops everything immediately.
+- **Light scans**: the host also runs the light, read-only profile of the web and infra
+  modules on a fixed schedule (weekly by default, in the :45–:00 window), independent of
+  `SCHEDULER_ENABLED`. By hand, without signing in:
   `docker compose exec orchestrator python -m backend.scan --licht --module alle`.
-  Zie [`docs/lichte-scans.md`](../docs/lichte-scans.md).
-- **Dubbele sleutels in config.env** (13-12): de orchestrator en auto-deploy melden ze
-  (enkel de naam). Opruimen: `python3 scripts/config_ontdubbel.py config/config.env --schrijf`
-  (back-up `config.env.bak-<tijd>`; de laatste regel blijft gelden, zoals bij docker).
+  See [`docs/lichte-scans.md`](../docs/lichte-scans.md).
+- **Duplicate keys in config.env**: the orchestrator and auto-deploy report them (name
+  only). Clean up with `python3 scripts/config_ontdubbel.py config/config.env --schrijf`
+  (backup `config.env.bak-<time>`; the last line wins, as with Docker).
