@@ -25,7 +25,7 @@ from __future__ import annotations
 import ipaddress
 import os
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from . import db
 from . import runner
@@ -348,10 +348,12 @@ def _run_cycle(trigger: str) -> dict:
     # pentesting-project rechtstreeks pushte. Niet-fataal. Automatische aanroep:
     # respecteert de AI-backoff/pauze, dus een falende Ollama wordt hier niet extra
     # belast (zie ai.automatisch_toegestaan).
-    try:
-        ai.beoordeel_onbeoordeeld()
-    except Exception as e:
-        _log.warning("AI-sweep onbeoordeelde bevindingen mislukt: %s", e)
+    # Webcheck 20-12 point 3: on a separate thread, never inside the cycle. WHY: the
+    # sweep handles up to 100 findings with a read timeout of AI_TIMEOUT (120 s)
+    # each. With a slow or overloaded model that kept the scheduler thread busy for
+    # hours, so the next :45 windows passed without a cycle while the scheduler
+    # still showed "active". The sweep's own lock prevents overlapping sweeps.
+    _ai_sweep_op_achtergrond()
 
     # Opruimen: verlaten orchestrator-snapshots weg (robuustheid, fase 5).
     try:
@@ -363,6 +365,65 @@ def _run_cycle(trigger: str) -> dict:
     _log.info("cyclus (%s) klaar: %s runs, %s bevindingen, %s opgelost",
               trigger, n_runs, n_findings, n_opgelost)
     return {"afgebroken": False, "runs": n_runs, "findings": n_findings, "opgelost": n_opgelost}
+
+
+def _ai_sweep_veilig() -> None:
+    try:
+        ai.beoordeel_onbeoordeeld()
+    except Exception as e:
+        _log.warning("AI-sweep onbeoordeelde bevindingen mislukt: %s", e)
+
+
+def _ai_sweep_op_achtergrond() -> threading.Thread:
+    """Start the AI sweep for not-yet-assessed findings without waiting for it."""
+    t = threading.Thread(target=_ai_sweep_veilig, name="ai-sweep-cyclus", daemon=True)
+    t.start()
+    return t
+
+
+# -----------------------------------------------------------------------------
+# Webcheck 20-12 point 3: say on the dashboard WHY the scheduler is idle
+# -----------------------------------------------------------------------------
+# Before, the dashboard said "scheduler active" and showed the last cycle time,
+# and you had to work out yourself that nothing had happened for hours. stilval()
+# returns None when all is well, otherwise a reason code plus details. Read-only.
+STIL_NA_UUR = 2   # no cycle started for this long while enabled = idle
+
+
+def stilval(nu: datetime | None = None) -> dict | None:
+    """Reason codes: 'cyclus_hangt' (a cycle has been running for over an hour),
+    'geen_cyclus' (enabled, no kill switch, but no cycle for STIL_NA_UUR hours),
+    'onbereikbaar' (the last run on every in-scope target of the active engagement
+    found the target unreachable: cycles run but test nothing), or None.
+    Never raises: a dashboard helper must not break the dashboard."""
+    if not config.SCHEDULER_ENABLED:
+        return None
+    try:
+        if killswitch_actief():
+            return None
+        nu = _utc(nu)
+        laatste = db.query("SELECT id, started_at, finished_at FROM scheduler_log "
+                           "ORDER BY started_at DESC LIMIT 1")
+        if laatste and laatste[0]["finished_at"] is None \
+                and nu - laatste[0]["started_at"] > timedelta(hours=1):
+            return {"reden": "cyclus_hangt", "sinds": laatste[0]["started_at"], "cyclus": laatste[0]["id"]}
+        opdracht = engagements.actief()
+        doelen = db.query(
+            """SELECT DISTINCT ON (t.id) t.id, host(t.ip) AS ip, t.hostname, r.id AS run_id,
+                      r.afbreek_reden, r.started_at
+               FROM targets t
+               LEFT JOIN attack_runs r ON r.target_id = t.id
+               WHERE t.in_scope AND NOT COALESCE(t.gearchiveerd, FALSE) AND t.engagement_id = %s
+               ORDER BY t.id, r.started_at DESC NULLS LAST""",
+            (opdracht["id"],)) if opdracht else []
+        if doelen and all(str(d.get("afbreek_reden") or "").startswith("doel onbereikbaar") for d in doelen):
+            return {"reden": "onbereikbaar", "doelen": doelen,
+                    "sinds": max((d["started_at"] for d in doelen if d.get("started_at")), default=None)}
+        if not laatste or nu - laatste[0]["started_at"] > timedelta(hours=STIL_NA_UUR):
+            return {"reden": "geen_cyclus", "sinds": laatste[0]["started_at"] if laatste else None}
+    except Exception as e:
+        _log.warning("scheduler idle check failed: %s", type(e).__name__)
+    return None
 
 
 def _sluit_log(log_id, n_runs, n_findings, n_opgelost, afgebroken=False, reden="buiten venster"):

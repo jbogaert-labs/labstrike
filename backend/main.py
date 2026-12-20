@@ -907,6 +907,8 @@ def dashboard(request: Request):
             "matrix": matrix,
             "cycli": cycli,
             "scheduler_aan": config.SCHEDULER_ENABLED,
+            # Webcheck 20-12 point 3: why the scheduler is idle (None = all is well).
+            "scheduler_stil": scheduler.stilval(),
             "attacker_ok": attacker_bereikbaar(),
             # Read-only, gecachte Proxmox-gezondheid (snapshot-poort). Blokkeert de
             # render niet: health() ververst in de achtergrond als de cache oud is.
