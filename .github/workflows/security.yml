@@ -122,8 +122,19 @@ jobs:
           done
           trivy config --quiet .
           trivy config --quiet --format sarif --output out/trivy-config.sarif .
+      # One upload per SARIF file: code scanning refuses several runs in one category.
       - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
-        if: always() && hashFiles('out/*.sarif') != ''
+        if: always() && hashFiles('out/trivy-orchestrator.sarif') != ''
         with:
-          sarif_file: out
-          category: trivy
+          sarif_file: out/trivy-orchestrator.sarif
+          category: trivy-orchestrator
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        if: always() && hashFiles('out/trivy-db.sarif') != ''
+        with:
+          sarif_file: out/trivy-db.sarif
+          category: trivy-db
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        if: always() && hashFiles('out/trivy-config.sarif') != ''
+        with:
+          sarif_file: out/trivy-config.sarif
+          category: trivy-config
