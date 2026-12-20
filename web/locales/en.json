@@ -1525,6 +1525,8 @@
   "fout.te_groot.tekst": "The file or form is larger than {mb} MB and was not accepted.",
   "fout.crosssite.titel": "Refused",
   "fout.crosssite.tekst": "This action came from another website and was therefore blocked. Use the dashboard itself.",
+  "fout.onbekende_host.titel": "Unknown host name",
+  "fout.onbekende_host.tekst": "This dashboard does not answer to the host name \"{host}\". Open it by its IP address or a configured name. An administrator can add the name to WEB_TOEGELATEN_HOSTS.",
   "fout.intern.titel": "Error",
   "fout.intern.tekst": "Something went wrong (HTTP 500). The error is in the container log and under Admin > Crash reports.",
   "fout.naar_dashboard": "to the dashboard",

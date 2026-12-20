@@ -102,6 +102,7 @@ services:
       APP_TAAL: ${APP_TAAL:-en}
       ORCHESTRATOR_UI_URL: ${ORCHESTRATOR_UI_URL:-}
       WEB_TOEGELATEN_ORIGINS: ${WEB_TOEGELATEN_ORIGINS:-}
+      WEB_TOEGELATEN_HOSTS: ${WEB_TOEGELATEN_HOSTS:-}
       # --- Sleutels (zie secrets hieronder) ---
       AUTH_SESSION_SECRET_FILE: /run/secrets/session_secret
       GEHEIM_SLEUTEL_FILE: /run/secrets/geheim_sleutel

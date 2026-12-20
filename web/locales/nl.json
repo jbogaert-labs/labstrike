@@ -1525,6 +1525,8 @@
   "fout.te_groot.tekst": "Het bestand of formulier is groter dan {mb} MB en is niet aangenomen.",
   "fout.crosssite.titel": "Geweigerd",
   "fout.crosssite.tekst": "Deze actie kwam van een andere website en is daarom tegengehouden. Gebruik het dashboard zelf.",
+  "fout.onbekende_host.titel": "Onbekende hostnaam",
+  "fout.onbekende_host.tekst": "Dit dashboard antwoordt niet op de hostnaam \"{host}\". Open het via het IP-adres of een ingestelde naam. Een beheerder kan de naam toevoegen aan WEB_TOEGELATEN_HOSTS.",
   "fout.intern.titel": "Fout",
   "fout.intern.tekst": "Er ging iets mis (HTTP 500). De fout staat in de containerlog en onder Beheer > Crashrapporten.",
   "fout.naar_dashboard": "naar het dashboard",

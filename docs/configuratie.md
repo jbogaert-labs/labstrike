@@ -8,7 +8,7 @@ Elke sleutel die de orchestrator uit de omgeving leest (op de box: `config/confi
 Secrets staan **nooit** in `config.env`: daar staat enkel het pad naar een 600-bestand
 (sleutels die eindigen op `_FILE`).
 
-Aantal sleutels: **180**.
+Aantal sleutels: **181**.
 
 ## Database
 
@@ -138,6 +138,7 @@ Aantal sleutels: **180**.
 | `WEB_CSRF_CHECK` | `"true"` | Wijzigende requests (POST/...) van een ANDERE website weigeren (CSRF). WAAROM standaard aan: met AUTH_ENABLED=false is er geen cookie en dus geen SameSite-bescherming; elke webpagina kon anders een aanval laten starten. Enkel uitzetten als een vreemde reverse proxy de Host-header herschrijft. |
 | `WEB_MAX_BODY_BYTES` | `str(25 * 1024 * 1024)` | Backlog M8: grootste request-body (bytes) die de webserver aanneemt. Groter = 413 vóór er iets geparst of op schijf gezet wordt. WAAROM: Starlette zet een upload eerst volledig in een tijdelijk bestand; zonder grens vult één upload (bewust of per ongeluk) de schijf van de box. De grootste echte upload is een toestemmingsdocument van max. 20 MB; 25 MB laat daar ruimte voor. |
 | `WEB_TOEGELATEN_ORIGINS` | `""` | Extra adressen waarvan het dashboard gebruikt wordt (komma-gescheiden, bv. "https://pentest.thuis.lan"). Host-header en AUTH_REDIRECT_URL tellen al mee. |
+| `WEB_TOEGELATEN_HOSTS` | `""` | Deep scan 20-12 (DNS rebinding): extra host names under which the dashboard is opened (comma-separated, e.g. "pentest.example.org,*.lab.example.org"). IP addresses, localhost, single-label names and private suffixes (.lan, .local, .home.arpa, .internal, ...) always work, and so do the hosts of AUTH_REDIRECT_URL, ORCHESTRATOR_UI_URL and WEB_TOEGELATEN_ORIGINS. Any other name gets HTTP 421. "*" switches the check off (not recommended). |
 | `AUTH_SESSION_SECRET_FILE` | `"/app/config/session_secret"` | Sleutel die de sessie-cookie ondertekent (600-bestand, min. 32 tekens). Ontbreekt hij, dan een tijdelijke sleutel per herstart (opnieuw inloggen). |
 | `AUTH_SESSION_MAX_UUR` | `"12"` | Maximale duur van één login (uren), ongeacht activiteit. |
 | `LOKAAL_SLOT_POGINGEN` | `"5"` | Lokale login (backlog V2): na zoveel mislukte pogingen op rij (fout wachtwoord of foute MFA-code) gaat het account tijdelijk op slot. |
