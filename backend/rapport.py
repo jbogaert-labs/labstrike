@@ -568,15 +568,17 @@ def render_pdf(html: str) -> bytes:
     return HTML(string=html, base_url=str(_TEMPLATE_DIR)).write_pdf()
 
 
-def _logboek_anker(opdracht_id: int) -> dict | None:
+def _logboek_anker(opdracht_id: int, keten: dict | None = None) -> dict | None:
     """INTEGRATIE met het actielogboek: kop van de hash-keten op het moment van het
     rapport + aantal logregels van deze opdracht. WAAROM in het rapport: wie het
     rapport bewaart, kan later aantonen dat het logboek sindsdien niet herschreven
     is (de kop-hash moet dan nog in de keten voorkomen). Nooit-fataal: zonder
-    logboek (tabel ontbreekt) gewoon geen regel in het rapport."""
+    logboek (tabel ontbreekt) gewoon geen regel in het rapport.
+    'keten' = een verifieer_keten()-resultaat dat de aanroeper net berekende (het archief
+    maakt twee rapporten en controleert de keten zelf ook: één doorloop i.p.v. drie)."""
     try:
         from . import actielog
-        v = actielog.verifieer_keten()
+        v = keten if keten is not None else actielog.verifieer_keten()
         n = len(actielog.recent(1000, opdracht_id=opdracht_id))
         return {"ok": v["ok"], "kop_id": v["laatste_id"], "kop_hash": v["laatste_hash"],
                 "regels": n, "max": n >= 1000}
@@ -628,11 +630,13 @@ def bereken_trend(telling: list[dict], vorig: dict | None, taal: str) -> dict | 
         datum=_fmt(vorig.get("gemaakt_op"), taal, False), nu=nu, vorig=vorig.get("aantal_open", 0))}
 
 
-def genereer(opdracht_id: int, taal: str = "nl", formaat: str = "html") -> tuple[bytes | str, str]:
-    """Volledige keten voor de endpoints. Geeft (inhoud, bestandsnaam) terug."""
+def genereer(opdracht_id: int, taal: str = "nl", formaat: str = "html",
+             keten: dict | None = None) -> tuple[bytes | str, str]:
+    """Volledige keten voor de endpoints. Geeft (inhoud, bestandsnaam) terug.
+    'keten': zie _logboek_anker (optioneel, enkel om dubbel werk te sparen)."""
     opdracht = laad_opdracht(opdracht_id)
     ctx = bouw_context(opdracht, laad_gegevens(opdracht), taal)
-    ctx["integriteit"] = _logboek_anker(opdracht_id)
+    ctx["integriteit"] = _logboek_anker(opdracht_id, keten)
     # Backlog E10: vergelijken met het vorige (PDF-)rapport van deze opdracht.
     ctx["trend"] = bereken_trend(ctx["telling"], vorig_moment(opdracht_id), ctx["taal"])
     veilig = "".join(c if c.isalnum() or c in "-_" else "-" for c in opdracht["naam"]).strip("-")

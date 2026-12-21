@@ -153,6 +153,19 @@ def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
     target_id = target["id"]
     exploit_id = exploit["id"]
 
+    # 0. KILL-SWITCH-POORT (PT-04, security review 21-12). Eén plek voor het
+    #    dashboard (POST /run), de scheduler en hertests: met STOP actief start er
+    #    niets. Vroeger controleerde enkel de scheduler en /hertest dit, zodat de knop
+    #    voor één aanval bleef werken terwijl de rode STOP aan stond. Kan de stand
+    #    niet gelezen worden, dan telt STOP als actief (fail-closed).
+    try:
+        from . import scheduler
+        stop_aan = scheduler.killswitch_actief()
+    except Exception:
+        stop_aan = True
+    if stop_aan:
+        return _blokkeer(target_id, exploit_id, "GEBLOKKEERD (kill-switch): STOP is actief")
+
     # 1. HARDE SCOPE-POORT. Buiten scope -> niets uitvoeren, run 'geblokkeerd'.
     try:
         if not target.get("in_scope"):
@@ -293,8 +306,14 @@ def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
     # het commando en logpad aanvullen (voor het rapport), en GEEN findings/AI/CF
     # verwerken: de run telt als afgebroken. De rollback hieronder (stap 4) draait
     # wél, want die herstelt het wegwerp-doel en hoort bij de aanval zelf.
+    # PT-04: gestopt via STOP of "Run afbreken": de run telt als afgebroken (met reden),
+    # het halve resultaat wordt niet verwerkt; de rollback hieronder draait wel.
+    if res.get("gestopt"):
+        db.execute("""UPDATE attack_runs SET status = 'afgebroken', finished_at = now(),
+                             afbreek_reden = %s WHERE id = %s AND status = 'bezig'""",
+                   ("gestopt via STOP of 'Run afbreken'", run_id))
     if _was_afgebroken(run_id):
-        _log.warning("run %s kwam terug nadat de watchdog hem afbrak; resultaat niet verwerkt", run_id)
+        _log.warning("run %s kwam terug nadat hij afgebroken werd; resultaat niet verwerkt", run_id)
         db.execute(
             "UPDATE attack_runs SET command = %s, raw_output_path = %s WHERE id = %s",
             (res["commando"], res["logpad"], run_id),

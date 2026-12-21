@@ -108,8 +108,8 @@ def toestand() -> dict:
             # STOP-knop misschien aan stond. Nu: True als het bestand er is, anders
             # None = onbekend.
             import os
-            bestand = config.SCHEDULER_KILLSWITCH_FILE
-            uit["killswitch"] = True if bestand and os.path.exists(bestand) else None
+            bestanden = (config.SCHEDULER_KILLSWITCH_FILE, scheduler.ui_stopbestand())
+            uit["killswitch"] = True if any(b and os.path.exists(b) for b in bestanden) else None
     except Exception:
         uit["killswitch"] = None
     try:

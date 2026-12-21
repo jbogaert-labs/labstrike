@@ -96,6 +96,19 @@ as release notes; the app shows them on *About & updates*.
   resolved the host themselves and followed redirects to any host, so another system could
   be fingerprinted and filed under the in-scope target. `docs/webpentest.md` now states
   what each tool does. *(PT-05, Medium)*
+- **STOP now stops everything, including what is already running.** *(Security review
+  PT-04, Medium)*
+  - The kill switch is checked in the runner itself, so a manual run from the dashboard
+    (`POST /run`) is refused while STOP is on, just like the scheduler and retests. Before,
+    the button for a single attack kept working with the red STOP active.
+  - A catalogue attack no longer blocks until it ends: the engine checks every second and
+    stops the command inside the attack container (`timeout -k 10` for tools that ignore
+    the signal). The run is marked as aborted and the rollback runs as usual. A new
+    **Abort run** button on the run page stops a single run.
+  - The check fails closed: when the database cannot be read, STOP counts as active for
+    the scheduler and the web, database and infra modules.
+  - The STOP button also writes `results/SCHEDULER_STOP`, so a stop survives a database
+    outage; releasing STOP removes it.
 - **Content-Security-Policy now sets `form-action`.** Forms may only post to the app itself
   (plus the Authentik host when OIDC login is configured, for the logout redirect). Before,
   `default-src` did not cover form targets, so injected markup could post data to any site.

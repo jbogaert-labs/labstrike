@@ -45,17 +45,24 @@ block.
 Use the first one that works. They complement each other.
 
 1. **Dashboard:** the big red **STOP** at the top. Anyone may press it, also without signing
-   in or with a read-only account. The scheduler then starts nothing new.
+   in or with a read-only account. Nothing new starts (scheduler, manual runs, retests and
+   the web, database and infra modules), and a catalogue attack that is already running is
+   stopped inside the attack container within about a second; its run is marked as aborted
+   and the rollback runs as usual. The button also writes `results/SCHEDULER_STOP`, so the
+   stop survives a database outage. If the database cannot be read, STOP counts as active.
+   To stop a single run instead, use **Abort run** on its run page (administrators).
 2. **Without the dashboard:** `touch config/SCHEDULER_STOP`. This is the same lock as the
    button, as a file.
-3. **Also abort the running attack:** `docker compose stop attacker`. The attack container
-   stops; the orchestrator sees the run fail and the watchdog marks it as aborted.
+3. **Last resort:** `docker compose stop attacker`. The attack container stops; the
+   orchestrator sees the run fail and the watchdog marks it as aborted.
 4. **No more automatic deploys:** `touch deploy/DEPLOY_PAUSE`. The deploy timer then skips
    every round.
 
 Switch things back on only once the cause is known: release STOP in the dashboard (admins
 only), or `rm config/SCHEDULER_STOP`, `docker compose start attacker` and
-`rm deploy/DEPLOY_PAUSE`.
+`rm deploy/DEPLOY_PAUSE`. Releasing in the dashboard also removes `results/SCHEDULER_STOP`.
+In locked mode (no account yet) nobody can release STOP from the dashboard: create the
+first account (section 4) and release it after signing in.
 
 ## 2. Incident after an attack
 
