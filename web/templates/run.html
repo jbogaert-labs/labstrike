@@ -34,6 +34,12 @@
     {% elif run.status == 'bezig' and run.voortgang_fase %}
     <p class="muted">{{ _t('run.laatste_stap') }}: {{ run.voortgang_fase|_w }}{% if run.laatste_voortgang %} ({{ run.laatste_voortgang | bt('%d-%m %H:%M:%S') }}){% endif %}</p>
     {% endif %}
+    {# PT-04: een lopende aanval stoppen (stopt het commando in de container). #}
+    {% if run.status == 'bezig' and mag_beheren() %}
+    <form method="post" action="/runs/{{ run.id }}/afbreken" data-bevestig="{{ _t('run.afbreken_bevestig') }}">
+      <button type="submit" class="stopbtn">⏹ {{ _t('run.afbreken_knop') }}</button>
+    </form>
+    {% endif %}
     <p class="muted">{{ _t('run.commando') }}: <code>{{ run.command }}</code></p>
 
     {% if run_findings %}

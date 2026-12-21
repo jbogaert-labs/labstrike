@@ -261,4 +261,4 @@ def test_engine_timeout_afgekapt(monkeypatch):
     monkeypatch.setattr(config, "ATTACK_TIMEOUT", 900)
     with pytest.raises(engine.EngineError):
         engine.run_attack("10.0.250.20", None, "nmap -sV {ip}", max_sec=120)
-    assert gezien["cmd"].startswith("timeout 120 ")
+    assert gezien["cmd"].startswith("timeout -k 10 120 ")   # PT-04: -k 10 = hard na 10 s

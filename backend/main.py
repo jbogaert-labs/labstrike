@@ -41,6 +41,7 @@ from . import weekoverzicht
 from . import ntfy  # instellingenblok "Meldingen (ntfy)" + testknop
 from . import meldproblemen  # open meldingsproblemen op /instellingen/meldingen
 from . import proxmox
+from . import engine
 from . import runner
 from . import hertest
 from . import ai
@@ -1581,6 +1582,20 @@ def hertest_een_finding(request: Request, finding_id: str, terug: str = Form("")
                                 status_code=303)
     return RedirectResponse(_terug(terug, f"hertest_f={res['resultaat']}|{finding_id}"),
                             status_code=303)
+
+
+# -----------------------------------------------------------------------------
+# PT-04 (security review 21-12): één lopende aanval afbreken. De engine kijkt elke
+# seconde of de run moet stoppen en stopt dan het commando IN de attacker-container;
+# de runner legt de run vast als 'afgebroken' en doet de rollback zoals altijd.
+# Beheerrecht: de middleware laat een POST enkel door voor beheerders.
+# -----------------------------------------------------------------------------
+@app.post("/runs/{run_id}/afbreken")
+def run_afbreken(request: Request, run_id: int):
+    engine.breek_af(run_id)
+    actielog.log_actie("run.afbreken", run_id=run_id, actor=auth.actor(request)[:100],
+                       resultaat="gevraagd")
+    return RedirectResponse(f"/runs/{run_id}", status_code=303)
 
 
 # -----------------------------------------------------------------------------

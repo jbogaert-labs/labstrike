@@ -125,7 +125,7 @@ def test_time_out_begrensd(monkeypatch, omgeving, max_sec, verwacht):
     c = NepContainer()
     _met_container(monkeypatch, c)
     engine.run_attack(IP, None, "curl http://{ip}/", max_sec=max_sec)
-    assert c.cmds[0].startswith(f"timeout {verwacht} ")
+    assert f"exec timeout -k 10 {verwacht} " in c.cmds[0]   # PT-04: via pid-bestand + exec
 
 
 # ---------------------------------------------------------------- (4) lampje

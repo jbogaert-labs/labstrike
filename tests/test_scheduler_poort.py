@@ -82,14 +82,15 @@ def test_killswitch_bestand(monkeypatch, tmp_path):
 
 def test_killswitch_db_vlag_en_db_fout(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "SCHEDULER_KILLSWITCH_FILE", str(tmp_path / "bestaat-niet"))
+    monkeypatch.setattr(config, "RESULTS_DIR", str(tmp_path))
     monkeypatch.setattr(scheduler.db, "query", lambda *a, **k: [{"killswitch": True}])
     assert scheduler.killswitch_actief() is True
 
-    # DB onbereikbaar: niet crashen; het bestand blijft de noodrem.
+    # DB onbereikbaar: niet crashen. PT-04: fail-closed, onbekend telt als STOP.
     def boem(*a, **k):
         raise RuntimeError("DB weg")
     monkeypatch.setattr(scheduler.db, "query", boem)
-    assert scheduler.killswitch_actief() is False
+    assert scheduler.killswitch_actief() is True
     (tmp_path / "bestaat-niet").touch()
     assert scheduler.killswitch_actief() is True
 

@@ -9,6 +9,7 @@
 #        wijzigen.
 # =============================================================================
 import os
+import threading
 import time
 import uuid
 from datetime import datetime, timezone
@@ -70,8 +71,44 @@ def _blijf_op_doel(commando: str) -> str:
     return commando
 
 
+# PT-04 (security review 21-12): een catalogusaanval was één blokkerende docker exec;
+# STOP liet het lopende commando tot ATTACK_TIMEOUT (standaard 15 min) doorgaan. Nu
+# draait de exec in een thread en kijken we elke seconde of de run moet stoppen:
+# kill-switch (STOP-knop of stopbestand) of "deze run afbreken" in de UI.
+_afbreken: set[int] = set()
+_afbreken_lock = threading.Lock()
+
+
+def breek_af(run_id: int) -> None:
+    """Vraagt de lopende aanval van deze run te stoppen (UI-knop "Run afbreken")."""
+    with _afbreken_lock:
+        _afbreken.add(int(run_id))
+
+
+def _moet_stoppen(run_id: int | None) -> bool:
+    """STOP actief (fail-closed bij twijfel) of deze run afgebroken?"""
+    if run_id is not None:
+        with _afbreken_lock:
+            if run_id in _afbreken:
+                return True
+    try:
+        from . import scheduler
+        return scheduler.killswitch_actief()
+    except Exception:   # kan de stand niet bepaald worden: stoppen (fail-closed)
+        return True
+
+
+def _dood(container, pidpad: str) -> None:
+    """Stuurt TERM naar de 'timeout'-wrapper van DEZE aanval (pid uit pidpad); timeout
+    geeft het door aan de tool en doodt die na 10 s hard (-k 10). Niet-fataal."""
+    try:
+        container.exec_run(cmd=["/bin/sh", "-c", f'kill -TERM "$(cat {pidpad})" 2>/dev/null; rm -f {pidpad}'])
+    except Exception as e:
+        _log.warning("aanval kon niet gestopt worden in de container: %s", e)
+
+
 def run_attack(ip: str, port, tool_template: str, *, target_id: int | None = None,
-               run_id: int | None = None, max_sec: int | None = None) -> dict:
+               run_id: int | None = None, max_sec: int | None = None, stop=None) -> dict:
     """
     Voert het commando uit in de attacker-container. Geeft een dict terug met het
     exacte commando, de exit-code, de output en het pad naar het ruwe logbestand.
@@ -105,7 +142,13 @@ def run_attack(ip: str, port, tool_template: str, *, target_id: int | None = Non
     # max_sec: de autonome scheduler geeft de resterende venstertijd mee, zodat een
     # run nooit voorbij :00 doorloopt (nooit langer dan ATTACK_TIMEOUT, min. 30 s).
     limiet = config.ATTACK_TIMEOUT if not max_sec else max(30, min(config.ATTACK_TIMEOUT, int(max_sec)))
-    volledig = f"timeout {limiet} {commando_run}"
+    # -k 10: wie STOP of de tijdslimiet negeert, wordt 10 s later hard gestopt.
+    volledig = f"timeout -k 10 {limiet} {commando_run}"
+    # PT-04: de shell schrijft zijn pid weg en vervangt zich dan (exec) door 'timeout',
+    # zodat we precies dit proces kunnen stoppen, ook als er andere aanvallen lopen.
+    pidpad = f"/tmp/orch_{basis}.pid"
+    in_shell = f"echo $$ > {pidpad}; exec {volledig}"
+    stop = stop or (lambda: _moet_stoppen(run_id))
 
     # ACTIELOGBOEK (streng): het EXACTE commando dat zo in de container draait, vóór
     # het draait. WAAROM streng: geen aanval zonder spoor. Lukt de logregel niet,
@@ -125,13 +168,31 @@ def run_attack(ip: str, port, tool_template: str, *, target_id: int | None = Non
     # De attacker-container ophalen en het commando starten. Faalt dit (container
     # weg/gestopt, socket onbereikbaar), dan gooien we EngineError zodat de run
     # netjes als 'mislukt' wordt vastgelegd en de snapshot alsnog opgeruimd wordt.
+    gestopt = False
     try:
         container = _get_client().containers.get(config.ATTACKER_CONTAINER)
         start = time.time()
-        resultaat = container.exec_run(
-            cmd=["/bin/sh", "-lc", volledig],
-            demux=True,          # stdout en stderr apart
-        )
+        uitkomst: dict = {}
+
+        def _draai():
+            try:
+                uitkomst["res"] = container.exec_run(
+                    cmd=["/bin/sh", "-lc", in_shell],
+                    demux=True,          # stdout en stderr apart
+                )
+            except Exception as e:  # socket weg midden in de run
+                uitkomst["fout"] = e
+        th = threading.Thread(target=_draai, daemon=True, name=f"aanval-{run_id}")
+        th.start()
+        while th.is_alive():
+            th.join(timeout=1.0)
+            if th.is_alive() and not gestopt and stop():
+                gestopt = True
+                _log.warning("run %s: STOP/afbreken, aanval in de container wordt gestopt", run_id)
+                _dood(container, pidpad)
+        if "fout" in uitkomst:
+            raise uitkomst["fout"]
+        resultaat = uitkomst["res"]
     except EngineError:
         raise
     except Exception as e:  # docker.errors.NotFound / APIError e.d.
@@ -157,9 +218,12 @@ def run_attack(ip: str, port, tool_template: str, *, target_id: int | None = Non
     # het logbestand. Niet-streng: het commando heeft al gedraaid.
     actielog.log_actie(
         "aanval.einde", doel=ip, target_id=target_id, run_id=run_id, commando=volledig,
-        resultaat=f"exit {resultaat.exit_code}", details={"start_id": start_id,
-                                                          "duur_s": duur, "logpad": logpad},
+        resultaat=("gestopt (STOP/afbreken), " if gestopt else "") + f"exit {resultaat.exit_code}",
+        details={"start_id": start_id, "duur_s": duur, "logpad": logpad},
     )
+    if run_id is not None:
+        with _afbreken_lock:
+            _afbreken.discard(run_id)
 
     # XML uit de container halen en lokaal bewaren (voor de ClusterForge-upload).
     xml_pad = None
@@ -183,6 +247,7 @@ def run_attack(ip: str, port, tool_template: str, *, target_id: int | None = Non
         "duur_s": duur,
         "logpad": logpad,
         "xml_pad": xml_pad,
+        "gestopt": gestopt,
     }
 
 

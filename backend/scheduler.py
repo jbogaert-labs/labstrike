@@ -106,20 +106,32 @@ def killswitch_actief() -> bool:
     óók werkt als de UI/DB niet meewerkt. Eén van beide actief = geen autonome runs.
     Fail-safe maar niet-fataal: kan de DB niet gelezen worden, dan telt alleen het
     bestand en loggen we een waarschuwing (we blokkeren de thread niet op een DB-fout)."""
-    # 1. Bestand-sentinel (onafhankelijk van de DB; snelste noodrem).
-    try:
-        if config.SCHEDULER_KILLSWITCH_FILE and os.path.exists(config.SCHEDULER_KILLSWITCH_FILE):
-            return True
-    except OSError:
-        pass
+    # 1. Bestand-sentinels (onafhankelijk van de DB; snelste noodrem): het handmatige
+    #    bestand op de box en het bestand dat de STOP-knop zelf schrijft (PT-04).
+    for bestand in (config.SCHEDULER_KILLSWITCH_FILE, ui_stopbestand()):
+        try:
+            if bestand and os.path.exists(bestand):
+                return True
+        except OSError:
+            pass
     # 2. DB-vlag (gezet via de UI-knop).
     try:
         rij = db.query("SELECT killswitch FROM scheduler_control WHERE id = 1")
         if rij and rij[0].get("killswitch"):
             return True
     except Exception as e:
-        _log.warning("kill-switch DB-check mislukt (bestand-sentinel blijft gelden): %s", e)
+        # PT-04 (security review 21-12): FAIL-CLOSED. Vroeger telde een DB-fout als
+        # "geen STOP", zodat een STOP die enkel in de DB stond vergeten werd precies
+        # wanneer de DB problemen gaf. Onbekend = niets nieuws starten.
+        _log.warning("kill-switch-stand onbekend (DB-fout), telt als ACTIEF: %s", e)
+        return True
     return False
+
+
+def ui_stopbestand() -> str:
+    """PT-04: bestand dat de STOP-knop naast de DB-vlag schrijft, in de (schrijfbare)
+    results-map. Zo overleeft een STOP een DB-storing. Vrijgeven wist het weer."""
+    return os.path.join(config.RESULTS_DIR, "SCHEDULER_STOP")
 
 
 def _in_destructief_subnet(ip_str: str) -> bool:
@@ -487,12 +499,35 @@ def stop() -> None:
 def set_killswitch(aan: bool, door: str = "ui") -> None:
     """Zet de DB-kill-switch aan of uit (UI-knop). De achtergrond-thread blijft leven,
     maar killswitch_actief() laat 'm per direct niets meer draaien. Het losse bestand-
-    sentinel staat hier los van; die blijft gelden zolang het bestand bestaat."""
-    db.execute(
-        """UPDATE scheduler_control
-           SET killswitch = %s, changed_at = now(), changed_by = %s WHERE id = 1""",
-        (aan, door),
-    )
+    sentinel staat hier los van; die blijft gelden zolang het bestand bestaat.
+    PT-04: STOP schrijft ook ui_stopbestand(), vóór de DB. Lukt de DB dan niet, maar
+    het bestand wel, dan is de noodrem toch actief (fout gelogd, niet doorgegeven).
+    Vrijgeven wist het bestand pas NA de DB-wijziging (bij twijfel blijft STOP aan)."""
+    bestand_ok = False
+    if aan:
+        try:
+            os.makedirs(os.path.dirname(ui_stopbestand()), exist_ok=True)
+            with open(ui_stopbestand(), "w") as f:
+                f.write(f"STOP door {door}\n")
+            bestand_ok = True
+        except OSError as e:
+            _log.warning("stopbestand niet geschreven (DB-vlag blijft gelden): %s", e)
+    try:
+        db.execute(
+            """UPDATE scheduler_control
+               SET killswitch = %s, changed_at = now(), changed_by = %s WHERE id = 1""",
+            (aan, door),
+        )
+    except Exception as e:
+        if aan and bestand_ok:
+            _log.error("kill-switch niet in de DB gezet, het stopbestand houdt STOP actief: %s", e)
+            return
+        raise
+    if not aan:
+        try:
+            os.remove(ui_stopbestand())
+        except FileNotFoundError:
+            pass
     _log.warning("kill-switch (DB) gezet op %s door %s", "AAN" if aan else "uit", door)
     # Onveranderlijk vastleggen wie de noodrem trok of losliet.
     actielog.log_actie("scheduler.killswitch", resultaat="AAN" if aan else "uit",

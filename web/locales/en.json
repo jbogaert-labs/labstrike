@@ -2704,5 +2704,7 @@
   "w.er loopt al een code-scan; wacht of stop hem": "a code scan is already running; wait or stop it",
   "w.git clone mislukt": "git clone failed",
   "w.geen CODESCAN_GITHUB_TOKEN_FILE": "no CODESCAN_GITHUB_TOKEN_FILE",
-  "w.geen enkele scanner kon draaien": "no scanner could run"
+  "w.geen enkele scanner kon draaien": "no scanner could run",
+  "run.afbreken_knop": "Abort run",
+  "run.afbreken_bevestig": "Stop this attack now? The command in the attacker container is stopped; the rollback runs as usual."
 }
