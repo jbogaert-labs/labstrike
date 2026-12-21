@@ -53,6 +53,23 @@ def _vul_template(template: str, ip: str, port) -> str:
     return template.format(ip=ip, port=(port if port not in (None, "", 0) else ""))
 
 
+# PT-02 (security review 21-12): de scope-poort controleert het adres waarmee een
+# commando START; wat de tool daarna doet, bepaalt de tool. Tools die uit zichzelf een
+# redirect naar een andere host volgen, krijgen hier altijd de optie die dat uitzet,
+# ook als een oude catalogusrij die nog mist. Sleutel = eerste woord van het commando.
+_REDIRECT_UIT = {"sqlmap": "--ignore-redirects"}
+
+
+def _blijf_op_doel(commando: str) -> str:
+    """Voegt de 'volg geen redirects'-optie toe voor tools die anders buiten de scope
+    zouden gaan (_REDIRECT_UIT). Een commando dat de optie al heeft, blijft gelijk."""
+    woorden = commando.split()
+    optie = _REDIRECT_UIT.get(woorden[0]) if woorden else None
+    if optie and optie not in woorden:
+        return f"{commando} {optie}"
+    return commando
+
+
 def run_attack(ip: str, port, tool_template: str, *, target_id: int | None = None,
                run_id: int | None = None, max_sec: int | None = None) -> dict:
     """
@@ -64,7 +81,7 @@ def run_attack(ip: str, port, tool_template: str, *, target_id: int | None = Non
 
     target_id/run_id zijn enkel voor het actielogboek (koppeling doel/run).
     """
-    commando = _vul_template(tool_template, ip, port)
+    commando = _blijf_op_doel(_vul_template(tool_template, ip, port))
 
     os.makedirs(config.RESULTS_DIR, exist_ok=True)
     # WAAROM micro-seconden + korte willekeurige staart: twee runs die in dezelfde

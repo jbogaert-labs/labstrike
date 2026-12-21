@@ -82,6 +82,20 @@ as release notes; the app shows them on *About & updates*.
   the append-only action log. Every field that a module marks as secret is now redacted,
   whatever its name. **Action for existing installs:** change the NPM password of every
   target that was saved with a login; the old log rows cannot be edited. *(PT-03, Medium)*
+- **sqlmap no longer follows redirects to other hosts.** With `--batch`, sqlmap answered its
+  own "follow this redirect?" question with yes and repeated its test requests against the
+  address in the `Location` header, outside the scope gate. The catalogue entry now carries
+  `--ignore-redirects`, existing databases are updated by the web seed, and the attack
+  engine adds the option itself when an older catalogue row lacks it. A regression test
+  with two loopback listeners checks that the second address stays silent.
+  *(Security review PT-02, High)*
+- **Deep web profile stays on the checked host.** nuclei is now always pinned to the
+  address the scope gate just checked (host name as SNI and `Host` header) and never follows
+  redirects (`-dr`); whatweb no longer follows redirects (`--follow-redirect=never`); ZAP is
+  skipped when the start URL redirects to a host outside the scope. Before, these tools
+  resolved the host themselves and followed redirects to any host, so another system could
+  be fingerprinted and filed under the in-scope target. `docs/webpentest.md` now states
+  what each tool does. *(PT-05, Medium)*
 - **Content-Security-Policy now sets `form-action`.** Forms may only post to the app itself
   (plus the Authentik host when OIDC login is configured, for the logout redirect). Before,
   `default-src` did not cover form targets, so injected markup could post data to any site.
