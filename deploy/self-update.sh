@@ -224,7 +224,7 @@ terugzetten() {   # rollback naar $OUD + DB uit de dump
 
 # --- 4. Tag ophalen en controleren -----------------------------------------------
 status bezig "versie $TAG ophalen"
-if ! git fetch --quiet --tags origin 2>/dev/null; then
+if ! git fetch --quiet --force --tags origin 2>/dev/null; then
     log "FOUT: git fetch mislukt; niets gewijzigd."
     status mislukt "git fetch mislukt - niets gewijzigd"
     exit 1
