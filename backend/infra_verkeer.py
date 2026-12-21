@@ -45,7 +45,11 @@ from .config import config
 
 PLUGIN = "/opt/pentest/pentest.lua"
 MAX_HOSTS = 32
-_INTERFACE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@-]{0,31}")
+# PT-12 (security review 21-12): enkel de naam van een LOKALE netwerkkaart. Een Linux-
+# interfacenaam heeft hooguit 15 tekens en nooit '@' of ':'. Vroeger kon het veld
+# 'TCP@host:poort' bevatten: dan opent dumpcap een TCP-verbinding naar dat adres (remote
+# capture), buiten de scope-poort, en leest het antwoord als capture-bestand.
+_INTERFACE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,14}")
 _PLUGIN_VELDEN = ("pentest.check", "pentest.ernst", "pentest.host", "pentest.poort", "pentest.detail")
 _AGGREGATOR = "|"
 MAX_PROTOCOLLEN = 40

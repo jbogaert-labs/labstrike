@@ -23,8 +23,9 @@ from backend.config import config
 
 
 class NepCursor:
-    def __init__(self, al_actief, homelab_bestaat, runs_trigger_faalt):
+    def __init__(self, al_actief, homelab_bestaat, runs_trigger_faalt, heeft_runs=True):
         self.al_actief, self.bestaat, self.trigger = al_actief, homelab_bestaat, runs_trigger_faalt
+        self.heeft_runs = heeft_runs
         self.sql, self._volgende, self.rowcount = [], None, 0
 
     def __enter__(self):
@@ -37,6 +38,8 @@ class NepCursor:
         self.sql.append((sql, params))
         if "SELECT id FROM engagements WHERE actief" in sql:
             self._volgende = {"id": 1} if self.al_actief else None
+        elif "FROM attack_runs WHERE status" in sql:      # PT-09: bestaande installatie?
+            self._volgende = {"?": 1} if self.heeft_runs else None
         elif "INSERT INTO engagements" in sql:
             self._volgende = None if self.bestaat else {"id": 42}
         elif "WHERE naam = 'Homelab'" in sql:
@@ -70,8 +73,10 @@ class NepConn:
         self.gecommit = True
 
 
-def _migreer(monkeypatch, al_actief=False, bestaat=False, trigger=False, gedaan=False):
-    cur = NepCursor(al_actief, bestaat, trigger)
+def _migreer(monkeypatch, al_actief=False, bestaat=False, trigger=False, gedaan=False,
+             heeft_runs=True, bevestigd="Tester"):
+    cur = NepCursor(al_actief, bestaat, trigger, heeft_runs)
+    monkeypatch.setattr(config, "SCOPE_CONFIRMED_BY", bevestigd)
     conn = NepConn(cur)
     monkeypatch.setattr(E.db, "query", lambda sql, p=(): [{"?": 1}] if gedaan else [])
     monkeypatch.setattr(E.db, "connect", lambda: conn)
@@ -93,6 +98,16 @@ def test_eerste_keer_actief_met_geldige_subnets(monkeypatch):
     (_, ev), = _sql(cur, "INSERT INTO engagement_events")
     assert ev[0] == 42 and "actief=True" in ev[1]
     assert conn.gecommit
+
+
+def test_nieuwe_installatie_niet_automatisch_actief(monkeypatch):
+    # PT-09: zonder echte runs (verse installatie) of zonder SCOPE_CONFIRMED_BY: enkel
+    # een ontwerp-opdracht, nooit actief en nooit op naam van iemand anders.
+    for kw in ({"heeft_runs": False}, {"bevestigd": ""}):
+        cur, _ = _migreer(monkeypatch, **kw)
+        (_, p), = _sql(cur, "INSERT INTO engagements")
+        assert p[-1] is False
+    assert p[-2] is None and "niet ingevuld" in p[2]
 
 
 def test_overrulet_nooit_een_actieve_opdracht(monkeypatch):

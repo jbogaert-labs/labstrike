@@ -549,12 +549,20 @@ def migreer_homelab() -> None:
             subnets.append(str(ipaddress.ip_network(s, strict=False)))
         except ValueError:
             continue
-    bevestigd = config.SCOPE_CONFIRMED_BY or "Jonas"
+    # PT-09 (security review 21-12): nooit een naam invullen die de installateur niet
+    # zelf gaf, en een NIEUWE installatie (nog geen enkele echte run) krijgt de
+    # opdracht enkel als ontwerp: de beheerder activeert ze zelf na het nakijken van
+    # scope en toestemming. Bestaande installaties met runs blijven werken zoals ervoor.
+    bevestigd = config.SCOPE_CONFIRMED_BY or "(niet ingevuld: SCOPE_CONFIRMED_BY)"
     with db.connect() as conn, conn.cursor() as cur:
         # Bestaat er (handmatig) al een actieve opdracht, dan zetten we de homelab
         # niet actief: nooit stilletjes een andere opdracht overrulen.
         cur.execute("SELECT id FROM engagements WHERE actief = TRUE")
         al_actief = cur.fetchone() is not None
+        cur.execute("SELECT 1 FROM attack_runs WHERE status <> 'geblokkeerd' LIMIT 1")
+        heeft_runs = cur.fetchone() is not None
+        if not heeft_runs or not config.SCOPE_CONFIRMED_BY or not subnets:
+            al_actief = True   # = niet automatisch activeren
         cur.execute(
             """INSERT INTO engagements (naam, klant, scope_subnets, scope_uitsluiten,
                    max_destructiveness, autonoom_toegestaan, regels, eigen_omgeving,
@@ -566,7 +574,7 @@ def migreer_homelab() -> None:
              "wegwerp-klonen met pentest_allowed + snapshot; autonoom destructief enkel "
              "in VLAN 250 en alleen in het :45-:00-venster. Nooit-aanraken-lijst blijft gelden.",
              f"Eigen homelab, scope bevestigd door {bevestigd} (SCOPE_CONFIRMED_BY).",
-             bevestigd, not al_actief))
+             config.SCOPE_CONFIRMED_BY or None, not al_actief))
         rij = cur.fetchone()
         if rij is None:
             cur.execute("SELECT id FROM engagements WHERE naam = 'Homelab'")

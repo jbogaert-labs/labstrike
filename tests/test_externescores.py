@@ -66,6 +66,9 @@ def test_run_zet_scores_in_oordeel():
         via = None
         verzoeken = 1
 
+        def gecontroleerd_adres(self, host):   # PT-11: al vastgezet adres
+            return "10.0.250.70"
+
     r = wp.Run(C(), "app.example.org", tls=lambda *a, **k: dict(TLS_OK))
     r.basis_antw = wp.Antwoord(200, httpx.Headers(GOED), b"", "https://app.example.org/")
     wp.check_tls(r)

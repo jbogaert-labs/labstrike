@@ -25,7 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DOC = ROOT / "docs" / "configuratie.md"
 VOORBEELD = ROOT / "config" / "config.env.example"
-FUNCTIES = {"_bool", "_tls_verify", "_int", "_float"}
+FUNCTIES = {"_bool", "_bool_veilig", "_tls_verify", "_int", "_float"}
 STANDAARD_TLS = '"true"'   # _tls_verify(naam) zonder tweede argument (zie config.py)
 
 

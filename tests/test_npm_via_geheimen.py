@@ -163,9 +163,11 @@ def test_client_via_stuurt_naar_npm_met_host_en_sni(scope):
     a = c.get("/login")
     assert a.status == 200 and a.url == "https://media.example.com/login"
     assert gezien[0] == ("https://10.0.250.40/login", "media.example.com", "media.example.com")
-    # Een redirect naar een andere (toegelaten) host gaat NIET via het NPM-IP.
+    # Een redirect naar een andere (toegelaten) host gaat NIET via het NPM-IP, maar
+    # (PT-11) naar het adres dat de scope-poort voor die host controleerde.
     c.get("/oud")
-    assert gezien[-1][0] == "https://ander.example.com/x" and gezien[-1][2] is None
+    assert gezien[-1][0] == "https://104.21.1.1/x" and gezien[-1][1] == "ander.example.com"
+    assert gezien[-1][2] == "ander.example.com"
     # Met poort en http: Host met poort, geen SNI.
     c2 = webpentest.Client("http://media.example.com:8080", transport=httpx.MockTransport(backend),
                            oplosser=lambda h: ["104.21.1.1"], slaap=lambda s: None, via="fd00::5")

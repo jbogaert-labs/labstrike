@@ -46,6 +46,12 @@ def check_in_scope(ip_str: str) -> None:
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
         ip = ip.ipv4_mapped
 
+    # 1b. PT-20 (security review 21-12): deze klassen zijn nooit een doel, wat de
+    #     configuratie ook zegt. Python's is_private telt loopback en link-local
+    #     (169.254/16, o.a. cloud-metadata) als "privé"; hier expliciet geweigerd.
+    if ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_unspecified or ip.is_reserved:
+        raise ScopeError(f"{ip} is een loopback-, link-local-, multicast- of gereserveerd adres")
+
     # 2. Alleen privé-adressen (vangnet tegen een typfout naar een publiek IP).
     if config.ONLY_PRIVATE_RANGES and not ip.is_private:
         raise ScopeError(f"{ip} is geen privé-adres en ONLY_PRIVATE_RANGES staat aan")
