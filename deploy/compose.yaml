@@ -33,7 +33,7 @@ name: pentest
 services:
 
   db:
-    image: ghcr.io/jbogaert-labs/pentest-db:0.10.0
+    image: ghcr.io/jbogaert-labs/pentest-db:0.11.0
     restart: unless-stopped
     # Geen netwerk en geen TCP-poort: enkel containers die het socket-volume mounten
     # kunnen de DB bereiken. Daarom is 'trust' op de socket veilig en is er geen
@@ -54,7 +54,7 @@ services:
       retries: 20
 
   migrate:
-    image: ghcr.io/jbogaert-labs/pentest-db:0.10.0
+    image: ghcr.io/jbogaert-labs/pentest-db:0.11.0
     # Eenmalig: schema + seeds opnieuw laden (idempotent), zodat een nieuwere image na
     # een update ook het schema bijwerkt. De orchestrator wacht tot dit gelukt is.
     restart: "no"
@@ -75,7 +75,7 @@ services:
         condition: service_healthy
 
   orchestrator:
-    image: ghcr.io/jbogaert-labs/pentest-orchestrator:0.10.0
+    image: ghcr.io/jbogaert-labs/pentest-orchestrator:0.11.0
     restart: unless-stopped
     command: ["sh", "-c", "exec uvicorn backend.main:app --host 0.0.0.0 --port 8000"]
     # Gepubliceerde poort: BIND_ADDRESS=127.0.0.1 in .env houdt de UI lokaal (bv. achter
