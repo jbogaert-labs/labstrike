@@ -419,6 +419,8 @@ class Config:
     # Hoe lang dat slot duurt (minuten). Een beheerder kan het meteen opheffen met
     # 'python -m backend.lokale_accounts wachtwoord <naam>'.
     LOKAAL_SLOT_MIN = max(1, _int("LOKAAL_SLOT_MIN", "15"))
+    # Mislukte lokale logins per client-IP binnen LOKAAL_SLOT_MIN minuten; daarna weigert de loginpagina dat IP tot het venster voorbij is (HTTP 429), zonder het wachtwoord te controleren.
+    LOKAAL_IP_POGINGEN = max(1, _int("LOKAAL_IP_POGINGEN", "10"))
     # Cookie enkel over HTTPS sturen. Zet op true zodra het dashboard achter HTTPS
     # (bv. de reverse proxy) staat; op plain http :8090 moet dit false blijven.
     # Backlog E8: true zet ook de HSTS-header aan (zie webbeveiliging.py).
@@ -530,6 +532,8 @@ class Config:
     ]
     # Time-out per verbinding/verzoek in seconden.
     DBPENTEST_TIMEOUT = max(2, _int("DBPENTEST_TIMEOUT", "6"))
+    # TLS voor de PostgreSQL-auditlogin (psycopg sslmode): require (standaard: enkel versleuteld), verify-ca/verify-full (ook het certificaat controleren) of prefer (ook zonder TLS; het auditwachtwoord kan dan leesbaar over het netwerk).
+    DBPENTEST_PG_SSLMODE = os.environ.get("DBPENTEST_PG_SSLMODE", "require").strip() or "require"
     # Pauze tussen twee verbindingen in milliseconden (spaart de clusters, ook in productie).
     DBPENTEST_PAUZE_MS = max(0, _int("DBPENTEST_PAUZE_MS", "200"))
     # Maximaal aantal verbindingen per run (vangnet; MariaDB blokkeert een host na max_connect_errors).
@@ -581,6 +585,8 @@ class Config:
     # SCOPE_NEVER_TOUCH en de AI-box winnen altijd.
     # Time-out per verbinding/verzoek in seconden (alle infra-modules).
     INFRA_TIMEOUT = max(2, _int("INFRA_TIMEOUT", "5"))
+    # De NPM-login (e-mail:wachtwoord) mag over gewoon http naar de beheerpoort (NPM :81 is standaard http). Standaard uit: dan slaat de NPM-module de API-checks met login over.
+    INFRA_NPM_HTTP_LOGIN = _bool("INFRA_NPM_HTTP_LOGIN", False)
     # Pauze tussen twee verbindingen in milliseconden (spaart de eigen hosts en firewall).
     INFRA_PAUZE_MS = max(0, _int("INFRA_PAUZE_MS", "50"))
     # Maximaal aantal verbindingen per infra-run (vangnet).

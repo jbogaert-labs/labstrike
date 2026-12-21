@@ -610,6 +610,36 @@ def _formvelden(body: bytes, content_type: str) -> dict | None:
     return None
 
 
+# PT-14 (security review 21-12): wie zonder sessie een open POST-pad aanroept (STOP,
+# taalkeuze, uitloggen, de loginpagina) kon onbeperkt rijen met zelfgekozen velden in
+# dit append-only logboek zetten. Nu: zonder sessie geen formulierwaarden, actor
+# "anoniem" + client-IP, en hooguit één rij per (IP, pad) per minuut; de rest wordt
+# geteld en in de volgende rij vermeld.
+_ANONIEM_VENSTER_SEC = 60.0
+_anoniem: dict[tuple[str, str], list] = {}      # (ip, pad) -> [start, onderdrukt]
+
+
+def _anoniem_toelaten(ip: str, pad: str) -> tuple[bool, int]:
+    """(loggen?, aantal onderdrukte rijen sinds de vorige gelogde)."""
+    import time
+    nu = time.monotonic()
+    if len(_anoniem) > 5000:   # geheugen begrenzen: oude vensters weg
+        for k in [k for k, v in _anoniem.items() if nu - v[0] > _ANONIEM_VENSTER_SEC]:
+            _anoniem.pop(k, None)
+    rij = _anoniem.get((ip, pad))
+    if rij and nu - rij[0] < _ANONIEM_VENSTER_SEC:
+        rij[1] += 1
+        return False, 0
+    onderdrukt = rij[1] if rij else 0
+    _anoniem[(ip, pad)] = [nu, 0]
+    return True, onderdrukt
+
+
+def _is_anoniem(actor: str) -> bool:
+    """Geen sessie of token: login staat aan en niemand is ingelogd."""
+    return actor == "ui" and bool(config.AUTH_ENABLED)
+
+
 class ActieLogMiddleware:
     """Logt elke POST/PUT/PATCH/DELETE als 'http.<METHODE>' met pad, velden, actor,
     client-IP, HTTP-status en redirect-doel (daar staat vaak de reden in, bv.
@@ -680,22 +710,30 @@ class ActieLogMiddleware:
             run_id = int(m.group(1)) if m else (
                 int(velden["run_id"]) if velden and str(velden.get("run_id", "")).isdigit() else None)
             client = scope.get("client") or ("?", 0)
+            anoniem = _is_anoniem(actor)
+            onderdrukt, loggen = 0, True
+            if anoniem:
+                loggen, onderdrukt = _anoniem_toelaten(str(client[0]), pad)
+                velden = None          # nooit zelfgekozen velden van een anonieme client
+                actor = "anoniem"
             resultaat = (f"HTTP {status['code']}" if status["code"] else "geen antwoord")
             if status["location"]:
                 resultaat += f" -> {status['location']}"
             if fout is not None:
                 resultaat = f"FOUT: {type(fout).__name__}: {fout}"
             # In een thread: de DB-call is blokkerend en mag de event-loop niet stilleggen.
-            from starlette.concurrency import run_in_threadpool
-            try:
-                await run_in_threadpool(
-                    log_actie, f"http.{scope.get('method')}",
-                    doel=pad, target_id=target_id, run_id=run_id,
-                    commando=f"{scope.get('method')} {pad}",
-                    resultaat=resultaat,
-                    details={"velden": velden, "client_ip": client[0],
-                             "user_agent": headers.get("user-agent", "")[:200]},
-                    actor=actor,
-                )
-            except Exception as e:  # nooit de response laten falen op het loggen
-                _log.warning("actielog middleware: %s", e)
+            if loggen:
+                from starlette.concurrency import run_in_threadpool
+                try:
+                    await run_in_threadpool(
+                        log_actie, f"http.{scope.get('method')}",
+                        doel=pad, target_id=target_id, run_id=run_id,
+                        commando=f"{scope.get('method')} {pad}",
+                        resultaat=resultaat,
+                        details={"velden": velden, "client_ip": client[0],
+                                 "user_agent": headers.get("user-agent", "")[:200],
+                                 **({"onderdrukt_vorige_minuut": onderdrukt} if onderdrukt else {})},
+                        actor=actor,
+                    )
+                except Exception as e:  # nooit de response laten falen op het loggen
+                    _log.warning("actielog middleware: %s", e)

@@ -137,11 +137,12 @@ or the reverse proxy is down.
 | Page "Locked" instead of the dashboard | Mode `auto`, Authentik not configured and no local account | Create a local account (`python -m backend.lokale_accounts aanmaken <name>` in the container) or set up OIDC/forward auth (above) |
 | 503 "Sign-in not configured" | `AUTH_ENABLED=true` but the issuer, client id, redirect URL or `config/authentik_client_secret` is missing, and there is no local account | Add the missing value and restart the orchestrator, or create a local account |
 | "No access" after signing in | You are not in `AUTH_ALLOWED_GROUPS`, or the Authentik application has no group binding for you | Add the group in Authentik |
-| Signed in but "read-only" | `AUTH_BEHEER_GROUPS` is set and you are not in that group | Add the group in Authentik, sign out and in again |
+| Signed in but "read-only" | Single sign-on users only get admin rights through a group in `AUTH_BEHEER_GROUPS`; when it is empty, every SSO user is read-only (local accounts keep their own role) | Set `AUTH_BEHEER_GROUPS` and add the group in Authentik, sign out and in again |
 | Signed out after every restart | `config/session_secret` is missing | Create it, see [5](#5-rotating-secrets) |
 | "Authentik unreachable", or Authentik is down | Authentik server down or unreachable from the container | STOP still works. Need the buttons: sign in with a **local account** at `http://10.0.0.5:8090/auth/aanmelden` (the 502 page links to it too). Only if there is no local account: emergency valve `AUTH_ENABLED=false` and restart; the dashboard is then open to everyone on the LAN, so go straight back to `auto` and create a local account first. |
 | NPM/nginx is down | Proxy down; forward auth does not work | Go directly to `:8090` and sign in locally. |
-| Local sign-in says "incorrect" even with the right details | Account temporarily locked after `LOKAAL_SLOT_POGINGEN` failures, or your phone clock is more than 30 s off | Wait `LOKAAL_SLOT_MIN` minutes, or run `wachtwoord <name>` (also lifts the lock); set the phone clock to automatic |
+| Local sign-in says "incorrect" even with the right details | Your phone clock is more than 30 s off (a locked account still accepts the correct password and code) | Set the phone clock to automatic; `wachtwoord <name>` resets the password and the failure counter |
+| "Too many attempts" (HTTP 429) on the sign-in page | More than `LOKAAL_IP_POGINGEN` failed attempts from your address within `LOKAAL_SLOT_MIN` minutes | Wait `LOKAAL_SLOT_MIN` minutes, or restart the orchestrator (the counter lives in memory) |
 | Lost the phone with the authenticator | MFA secret gone | Run `mfa-opnieuw <name>` and add the new secret to the app; also review your API tokens |
 
 STOP always keeps working through `config/SCHEDULER_STOP`, also without signing in.

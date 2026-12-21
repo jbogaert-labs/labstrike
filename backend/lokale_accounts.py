@@ -257,7 +257,7 @@ def inloggen(naam: str, wachtwoord: str, code: str) -> dict:
     LoginFout. Wachtwoord en code worden altijd SAMEN gevraagd: zo kan niemand
     eerst wachtwoorden raden en pas daarna aan de code beginnen.
 
-    - op slot: geweigerd zonder te controleren (ook met juiste gegevens);
+    - op slot: enkel juiste gegevens (wachtwoord + code samen) heffen het op (PT-13);
     - fout wachtwoord of foute code: teller +1, bij de grens op slot;
     - elke code werkt maar één keer: de stap wordt atomair vastgelegd, dus een
       afgeluisterde of dubbel verstuurde code geeft geen tweede sessie."""
@@ -274,15 +274,19 @@ def inloggen(naam: str, wachtwoord: str, code: str) -> dict:
         _gelijke_tijd(wachtwoord)
         raise LoginFout()
     rij = rijen[0]
-    if rij["op_slot"]:
-        _gelijke_tijd(wachtwoord)
-        raise LoginFout()
+    # PT-13 (security review 21-12): vroeger weigerde een account op slot ook het JUISTE
+    # wachtwoord + de juiste code, zodat wie de naam van de beheerder kende hem met een
+    # paar foute pogingen per kwartier kon buitensluiten. Nu heft wachtwoord EN code
+    # samen het slot op; een foute poging op slot verlengt het niet (de rem per IP in
+    # auth.py vangt het raden).
     if not controleer_wachtwoord(wachtwoord, rij["wachtwoord_hash"]):
-        _mislukt(rij["id"])
+        if not rij["op_slot"]:
+            _mislukt(rij["id"])
         raise LoginFout()
     stap = totp_stap_van(rij["totp_geheim"], code)
     if stap is None:
-        _mislukt(rij["id"])
+        if not rij["op_slot"]:
+            _mislukt(rij["id"])
         raise LoginFout()
     ok = db.execute(
         """UPDATE lokale_gebruikers SET laatste_totp_stap = %s, mislukt = 0, slot_tot = NULL,

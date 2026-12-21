@@ -565,7 +565,11 @@ def render_pdf(html: str) -> bytes:
         from weasyprint import HTML  # noqa: WPS433 (bewust lazy)
     except Exception as e:  # ImportError of OSError (ontbrekende libpango)
         raise RapportFout(f"PDF-motor niet beschikbaar: {e}") from e
-    return HTML(string=html, base_url=str(_TEMPLATE_DIR)).write_pdf()
+    # PT-22 (security review 21-12): enkel data:-URI's (het logo) ophalen; nooit een
+    # netwerk- of bestandsadres, ook niet als er ooit iets ongeëscapet in de HTML komt.
+    from weasyprint.urls import URLFetcher
+    return HTML(string=html, base_url=str(_TEMPLATE_DIR),
+                url_fetcher=URLFetcher(allowed_protocols=("data",))).write_pdf()
 
 
 def _logboek_anker(opdracht_id: int, keten: dict | None = None) -> dict | None:

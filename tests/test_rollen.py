@@ -16,9 +16,12 @@ def _zet(monkeypatch, beheer):
     monkeypatch.setattr(config, "AUTH_BEHEER_GROUPS", beheer)
 
 
-def test_zonder_beheergroepen_mag_iedereen(monkeypatch):
+def test_zonder_beheergroepen_is_sso_alleen_lezen(monkeypatch):
+    # PT-18: zonder AUTH_BEHEER_GROUPS is een SSO-gebruiker geen beheerder meer;
+    # een lokaal beheeraccount blijft wel beheren.
     _zet(monkeypatch, [])
-    assert auth.mag_beheren({"groepen": []})
+    assert not auth.mag_beheren({"groepen": []})
+    assert auth.mag_beheren({"via": "lokaal", "rol": "beheer"})
 
 
 def test_beheergroep_vereist(monkeypatch):
