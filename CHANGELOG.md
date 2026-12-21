@@ -147,6 +147,24 @@ as release notes; the app shows them on *About & updates*.
 - **Loopback, link-local, multicast and reserved addresses are never a target**, whatever
   the configuration says (Python's `is_private` counts loopback and link-local as private).
   *(PT-20, Info)*
+- **Sign-in throttling per client address** (`LOKAAL_IP_POGINGEN`, default 10): after that many
+  failed local sign-ins from one address within `LOKAAL_SLOT_MIN` minutes, the sign-in page
+  answers HTTP 429 without checking the password. A locked account still accepts the correct
+  password and code, and failed attempts during the lock no longer extend it, so nobody can keep
+  the only admin account locked from the network.
+- **Action log no longer accepts anonymous noise**: requests without a session (STOP, language,
+  sign-in page) are logged as `anoniem` with the client address, without any form values, and
+  at most once per address and path per minute (suppressed requests are counted in the next row).
+- **Single sign-on users are read-only unless `AUTH_BEHEER_GROUPS` is set**: previously an empty
+  list made every user that the identity provider let through an admin. Local accounts keep
+  their own role. A warning is logged at startup when SSO is on without admin groups.
+- **Credentials stay off plain HTTP**: the Nginx Proxy Manager check no longer sends its login
+  to an `http://` admin API unless `INFRA_NPM_HTTP_LOGIN=true`; the PostgreSQL audit login
+  requires TLS by default (`DBPENTEST_PG_SSLMODE=require`); a warning is logged when
+  `OLLAMA_URL` points to a remote host over plain HTTP.
+- **PDF reports cannot fetch external resources**: the renderer only loads embedded `data:`
+  URLs, so a finding text can no longer make the server request a URL or read a local file.
+- **Release workflow pins every GitHub Action to a commit SHA.**
 - **Content-Security-Policy now sets `form-action`.** Forms may only post to the app itself
   (plus the Authentik host when OIDC login is configured, for the logout redirect). Before,
   `default-src` did not cover form targets, so injected markup could post data to any site.

@@ -40,6 +40,8 @@ on:
 permissions:
   contents: read
 
+# PT-15 (security review 21-12): every action is pinned to a commit SHA (tag in the
+# comment). This job may push images and sign provenance; a moved tag must not change it.
 jobs:
   controle:
     runs-on: ubuntu-24.04
@@ -47,7 +49,7 @@ jobs:
       versie: ${{ steps.v.outputs.versie }}
       eigenaar: ${{ steps.v.outputs.eigenaar }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ github.event.release.tag_name }}
       - id: v
@@ -109,18 +111,18 @@ jobs:
               | grep -Eq '^pentest.lua [0-9.]+: [0-9]+ regels$'
               && test "$(id -u)" = 10001 && test ! -u /usr/bin/dumpcap
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ github.event.release.tag_name }}
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
       - id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
         with:
           images: ghcr.io/${{ needs.controle.outputs.eigenaar }}/${{ matrix.naam }}
           tags: |
@@ -131,7 +133,7 @@ jobs:
         run: echo "nu=$(date -u '+%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
       - name: Rooktest (amd64, lokaal geladen)
         if: matrix.rook
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: ${{ matrix.dockerfile }}
@@ -145,7 +147,7 @@ jobs:
           ROOK: ${{ matrix.rook }}
         run: docker run --rm --read-only --tmpfs /tmp --cap-drop ALL rooktest/${{ matrix.naam }}:ci sh -c "$ROOK"
       - id: push
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: ${{ matrix.dockerfile }}
@@ -161,7 +163,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.naam }}
           # SBOM (SPDX) als attestation bij de image: welke pakketten erin zitten.
           sbom: true
-      - uses: actions/attest-build-provenance@v2
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
           subject-name: ghcr.io/${{ needs.controle.outputs.eigenaar }}/${{ matrix.naam }}
           subject-digest: ${{ steps.push.outputs.digest }}
@@ -171,7 +173,7 @@ jobs:
           mkdir -p digest
           echo "- \`ghcr.io/${{ needs.controle.outputs.eigenaar }}/${{ matrix.naam }}:${{ needs.controle.outputs.versie }}\` → \`${{ steps.push.outputs.digest }}\` (linux/amd64, linux/arm64)" > "digest/${{ matrix.naam }}.md"
           cat "digest/${{ matrix.naam }}.md" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: digest-${{ matrix.naam }}
           path: digest/
@@ -183,7 +185,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: digest-*
           merge-multiple: true
@@ -208,16 +210,16 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ github.event.release.tag_name }}
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
       - run: pip install mkdocs-material mkdocs-static-i18n && mkdocs build --strict -d site
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
           path: site
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

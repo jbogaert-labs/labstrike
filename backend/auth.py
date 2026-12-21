@@ -531,8 +531,8 @@ def _groepen_ok(groepen: list[str]) -> bool:
 
 
 def mag_beheren(gebruiker: dict | None) -> bool:
-    """Mag deze gebruiker iets wijzigen? Login uit of geen AUTH_BEHEER_GROUPS =
-    ja (gedrag zoals voorheen). Anders enkel leden van een beheergroep."""
+    """Mag deze gebruiker iets wijzigen? Login uit = ja. Lokaal account = zijn rol.
+    SSO/proxy: enkel leden van een groep uit AUTH_BEHEER_GROUPS (leeg = niemand, PT-18)."""
     if not config.AUTH_ENABLED:
         return True
     # V2: een lokaal account draagt zijn rol zelf (beheer/lezen), los van Authentik-groepen.
@@ -544,7 +544,11 @@ def mag_beheren(gebruiker: dict | None) -> bool:
     if gebruiker.get("via") == "lokaal":
         return gebruiker.get("rol") == "beheer"
     if not config.AUTH_BEHEER_GROUPS:
-        return True
+        # PT-18 (security review 21-12): zonder AUTH_BEHEER_GROUPS was ELKE gebruiker
+        # die Authentik doorliet beheerder. Nu is een SSO-/proxygebruiker dan alleen-
+        # lezen; beheerrecht vraagt een groep uit AUTH_BEHEER_GROUPS. Een lokaal account
+        # (hierboven) houdt zijn eigen rol: de lokale login blijft altijd volledig werken.
+        return False
     groepen = (gebruiker or {}).get("groepen") or []
     return bool(set(groepen) & set(config.AUTH_BEHEER_GROUPS))
 
@@ -1060,6 +1064,31 @@ def lokaal_form(request: Request, next: str = "/"):
     return _lokaal_pagina(bestemming, taal=i18n.taal_van(request))
 
 
+# PT-13 (security review 21-12): rem per client-IP vóór de wachtwoordcontrole. Elke
+# poging kost een scrypt-berekening (~0,1 s, 32 MB); zonder rem kon één toestel de
+# workers bezighouden of, met een paar foute pogingen per kwartier, het enige
+# beheeraccount op slot houden. Bewust in het geheugen (één proces; een herstart wist
+# de teller, het slot per account in de DB blijft).
+_ip_mislukt: dict[str, list[float]] = {}
+
+
+def _ip_geremd(ip: str) -> bool:
+    venster = config.LOKAAL_SLOT_MIN * 60
+    nu = time.monotonic()
+    pogingen = [t for t in _ip_mislukt.get(ip, []) if nu - t < venster]
+    if pogingen:
+        _ip_mislukt[ip] = pogingen
+    else:
+        _ip_mislukt.pop(ip, None)
+    return len(pogingen) >= config.LOKAAL_IP_POGINGEN
+
+
+def _ip_fout(ip: str) -> None:
+    if len(_ip_mislukt) > 10000:   # geheugen begrenzen
+        _ip_mislukt.clear()
+    _ip_mislukt.setdefault(ip, []).append(time.monotonic())
+
+
 @router.post("/auth/lokaal")
 async def lokaal_login(request: Request):
     """Wachtwoord en MFA-code samen controleren en een sessie starten. Bij een
@@ -1069,11 +1098,16 @@ async def lokaal_login(request: Request):
     form = await request.form()
     naam = str(form.get("gebruiker") or "")[:64]
     bestemming = _veilig_next(str(form.get("next") or "/"))
+    ip = (request.client.host if request.client else "?")
+    if _ip_geremd(ip):
+        taal = i18n.taal_van(request)
+        return _lokaal_pagina(bestemming, naam, _tt(taal, "auth.te_veel_pogingen"), 429, taal)
     try:
         acc = await run_in_threadpool(lokale_accounts.inloggen, naam,
                                       str(form.get("wachtwoord") or "")[:1024],
                                       str(form.get("mfa_token") or "")[:16])
     except lokale_accounts.LoginFout:
+        _ip_fout(ip)
         _log.warning("lokale login geweigerd: %s",
                      stuurtekens.zonder_stuurtekens(naam, een_regel=True)[:64])
         taal = i18n.taal_van(request)
@@ -1274,6 +1308,10 @@ def log_status_bij_opstart() -> None:
                                "van NPM.", net)
             except ValueError:
                 _log.error("AUTH_PROXY_IPS: ongeldige waarde %r genegeerd", net)
+    if not config.AUTH_BEHEER_GROUPS and (config.AUTH_PROXY_IPS or config.AUTH_OIDC_ISSUER):
+        _log.warning("AUTH_BEHEER_GROUPS is leeg: gebruikers via Authentik/forward-auth zijn "
+                     "alleen-lezen (PT-18). Zet een beheergroep om via SSO te kunnen beheren; "
+                     "lokale beheeraccounts werken zoals altijd.")
     mist = ontbrekende_config()
     if mist and config.AUTH_MODUS == "auto":
         _log.warning("login (OIDC) niet volledig ingesteld (%s): dashboard VERGRENDELD "

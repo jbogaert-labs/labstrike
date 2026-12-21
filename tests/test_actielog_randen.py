@@ -145,6 +145,8 @@ def test_recent_filters_als_parameters(monkeypatch):
 def app_met_log(monkeypatch):
     regels = []
     monkeypatch.setattr(actielog, "log_actie", lambda actie, **k: regels.append((actie, k)))
+    # Login uit: deze tests gaan over het ontleden van velden, niet over anonieme clients.
+    monkeypatch.setattr(actielog.config, "AUTH_ENABLED", False)
     app = FastAPI()
 
     @app.post("/runs/{rid}/iets")

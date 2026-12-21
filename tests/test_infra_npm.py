@@ -56,6 +56,9 @@ def _cfg(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "NPM_ALLOWLIST", [H])
     monkeypatch.setattr(config, "SCOPE_NEVER_TOUCH", [])
     monkeypatch.setattr(config, "INFRA_PAUZE_MS", 0)
+    # De nagebootste NPM-API luistert op http :81; inloggen over http vraagt sinds
+    # PT-16 een bewuste opt-in (zie test_security_login_logboek voor de weigering).
+    monkeypatch.setattr(config, "INFRA_NPM_HTTP_LOGIN", True)
     monkeypatch.setattr(config, "RESULTS_DIR", str(tmp_path))
 
 

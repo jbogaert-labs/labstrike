@@ -69,8 +69,8 @@ def test_bezoeker_zonder_sessie_is_geen_beheerder(monkeypatch):
     monkeypatch.setattr(config, "AUTH_ENABLED", True)
     monkeypatch.setattr(config, "AUTH_BEHEER_GROUPS", [])
     assert auth.mag_beheren(None) is False
-    # Met een sessie en zonder beheergroepen blijft het gedrag zoals het was.
-    assert auth.mag_beheren({"sub": "x", "groepen": []}) is True
+    # Met een SSO-sessie en zonder beheergroepen: alleen-lezen (PT-18).
+    assert auth.mag_beheren({"sub": "x", "groepen": []}) is False
     assert auth.mag_beheren({"via": "lokaal", "rol": "lezen"}) is False
     # Login bewust uit: alles open, zoals gedocumenteerd.
     monkeypatch.setattr(config, "AUTH_ENABLED", False)

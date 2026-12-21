@@ -8,7 +8,7 @@ Elke sleutel die de orchestrator uit de omgeving leest (op de box: `config/confi
 Secrets staan **nooit** in `config.env`: daar staat enkel het pad naar een 600-bestand
 (sleutels die eindigen op `_FILE`).
 
-Aantal sleutels: **194**.
+Aantal sleutels: **197**.
 
 ## Database
 
@@ -146,6 +146,7 @@ Aantal sleutels: **194**.
 | `AUTH_SESSION_MAX_UUR` | `"12"` | Maximale duur van één login (uren), ongeacht activiteit. |
 | `LOKAAL_SLOT_POGINGEN` | `"5"` | Lokale login (backlog V2): na zoveel mislukte pogingen op rij (fout wachtwoord of foute MFA-code) gaat het account tijdelijk op slot. |
 | `LOKAAL_SLOT_MIN` | `"15"` | Hoe lang dat slot duurt (minuten). Een beheerder kan het meteen opheffen met 'python -m backend.lokale_accounts wachtwoord <naam>'. |
+| `LOKAAL_IP_POGINGEN` | `"10"` | Mislukte lokale logins per client-IP binnen LOKAAL_SLOT_MIN minuten; daarna weigert de loginpagina dat IP tot het venster voorbij is (HTTP 429), zonder het wachtwoord te controleren. |
 | `AUTH_COOKIE_SECURE` | `False` | Cookie enkel over HTTPS sturen. Zet op true zodra het dashboard achter HTTPS (bv. de reverse proxy) staat; op plain http :8090 moet dit false blijven. Backlog E8: true zet ook de HSTS-header aan (zie webbeveiliging.py). Backlog S6: niet ingevuld = true als AUTH_REDIRECT_URL met https:// begint. WAAROM: dan staat het dashboard al achter HTTPS (de login landt daar), en een vergeten instelling liet de sessiecookie anders ook over plain http meegaan. Leeg ('AUTH_COOKIE_SECURE=' in config.env) telt als niet ingevuld. |
 
 ## Meldingen via ntfy (ntfy.py; gebruikt door rundiff, weekoverzicht, opdrachtwacht)
@@ -199,6 +200,7 @@ Aantal sleutels: **194**.
 |---|---|---|
 | `DBPENTEST_ALLOWLIST` | `""` | WAAROM: Jonas controleert zijn eigen PostgreSQL- (Patroni) en MariaDB-clusters (Galera): auth, pg_hba/bind, TLS, rechten, versies, replicatiepoorten en back-up-exposure. Eigen allowlist, fail-safe leeg: zonder lijst geen enkel doel. SCOPE_NEVER_TOUCH en de AI-box winnen altijd (hard in backend/dbscope.py). Toegelaten DB-hosts (komma-gescheiden IP of CIDR, enkel privé-adressen). Leeg = alles geweigerd. |
 | `DBPENTEST_TIMEOUT` | `"6"` | Time-out per verbinding/verzoek in seconden. |
+| `DBPENTEST_PG_SSLMODE` | `"require"` | TLS voor de PostgreSQL-auditlogin (psycopg sslmode): require (standaard: enkel versleuteld), verify-ca/verify-full (ook het certificaat controleren) of prefer (ook zonder TLS; het auditwachtwoord kan dan leesbaar over het netwerk). |
 | `DBPENTEST_PAUZE_MS` | `"200"` | Pauze tussen twee verbindingen in milliseconden (spaart de clusters, ook in productie). |
 | `DBPENTEST_MAX_VERBINDINGEN` | `"250"` | Maximaal aantal verbindingen per run (vangnet; MariaDB blokkeert een host na max_connect_errors). |
 
@@ -222,6 +224,7 @@ Aantal sleutels: **194**.
 | Sleutel | Standaard | Uitleg |
 |---|---|---|
 | `INFRA_TIMEOUT` | `"5"` | WAAROM: Jonas' eigen infrastructuur (segmentatie, Docker, SSH, Proxmox, Authentik, NPM) controleren met dezelfde regels als de web- en databasemodule. Elke module heeft een EIGEN allowlist, standaard leeg = niets toegelaten; enkel privé-IP's, SCOPE_NEVER_TOUCH en de AI-box winnen altijd. Time-out per verbinding/verzoek in seconden (alle infra-modules). |
+| `INFRA_NPM_HTTP_LOGIN` | `False` | De NPM-login (e-mail:wachtwoord) mag over gewoon http naar de beheerpoort (NPM :81 is standaard http). Standaard uit: dan slaat de NPM-module de API-checks met login over. |
 | `INFRA_PAUZE_MS` | `"50"` | Pauze tussen twee verbindingen in milliseconden (spaart de eigen hosts en firewall). |
 | `INFRA_MAX_VERBINDINGEN` | `"2000"` | Maximaal aantal verbindingen per infra-run (vangnet). |
 | `SEGMENT_ALLOWLIST` | `""` | Netwerksegmentatie: proefhosts die getest mogen worden (komma-gescheiden IP/CIDR, enkel privé). Leeg = niets. |

@@ -76,9 +76,12 @@ def test_slot_na_te_veel_pogingen(acc, monkeypatch):
             la.inloggen(acc["naam"], "fout-fout-fout-fout", "123456")
     rij = la.zoek(acc["naam"])
     assert rij["slot_tot"] is not None and rij["mislukt"] == 0
+    # Foute pogingen tijdens het slot verlengen niets en tellen niet op ...
     with pytest.raises(la.LoginFout):
-        la.inloggen(acc["naam"], W, _code(acc))        # juist, maar op slot
-    la.zet_wachtwoord(acc["naam"], W)                   # beheerder heft op
+        la.inloggen(acc["naam"], "fout-fout-fout-fout", "123456")
+    assert la.zoek(acc["naam"])["mislukt"] == 0
+    # ... maar de echte eigenaar (juist wachtwoord + juiste code) komt wel binnen, zodat
+    # een aanvaller een account niet op slot kan houden (PT-14).
     assert la.inloggen(acc["naam"], W, _code(acc))["naam"] == acc["naam"]
 
 
@@ -110,6 +113,7 @@ def _login(c, info, wachtwoord=W, delta=0):
 
 def test_route_fout_dan_juist(client, acc, monkeypatch):
     logs = []
+    monkeypatch.setattr(actielog, "_anoniem", {})   # anonieme rijen zijn per minuut begrensd
     echt = actielog.log_actie
     monkeypatch.setattr(actielog, "log_actie", lambda a, **k: logs.append((a, k)) or echt(a, **k))
     assert client.get("/auth/lokaal").status_code == 200
@@ -125,7 +129,8 @@ def test_route_fout_dan_juist(client, acc, monkeypatch):
     tekst = repr(logs)
     assert W not in tekst and "helemaal-fout" not in tekst
     login_logs = [k for a, k in logs if a == "http.POST" and k.get("doel") == "/auth/lokaal"]
-    assert login_logs and all("'wachtwoord': '***'" in repr(k) and "'mfa_token': '***'" in repr(k)
+    # Zonder sessie bewaart het logboek geen formulierwaarden, ook niet gemaskeerd (PT-14).
+    assert login_logs and all(k["details"]["velden"] is None and k["actor"] == "anoniem"
                               for k in login_logs)
 
 

@@ -89,6 +89,13 @@ class Api:
     def login(self) -> bool:
         """POST /api/tokens met Jonas' eigen login (identity:secret in het geheim)."""
         email, _, wachtwoord = (self.r.geheim or "").partition(":")
+        # PT-16 (security review 21-12): de beheerpoort van NPM is gewoon http; het
+        # wachtwoord ging zo bij elke scan leesbaar over het netwerk naar wie op dat
+        # adres antwoordt. Enkel nog na een bewuste keuze (INFRA_NPM_HTTP_LOGIN=true).
+        if email and wachtwoord and not config.INFRA_NPM_HTTP_LOGIN:
+            self.r.notities.append("NPM-login niet verstuurd: de beheerpoort is http. Zet "
+                                   "INFRA_NPM_HTTP_LOGIN=true om de API-checks met login toe te laten.")
+            return False
         if not email or not wachtwoord:
             self.r.notities.append("De login heeft niet de vorm e-mail:wachtwoord: API-checks overgeslagen.")
             return False

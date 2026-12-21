@@ -276,6 +276,14 @@ def _startup():
     else:
         _log.warning("harde nooit-aanraken-lijst is LEEG (OLLAMA_URL niet op te lossen, eigen "
                      "adressen niet leesbaar): zet de AI-server en deze host in SCOPE_NEVER_TOUCH")
+    # PT-22: bevindingen gaan naar het taalmodel; over gewoon http naar een andere host
+    # gaan ze leesbaar over het netwerk.
+    from urllib.parse import urlsplit as _us
+    _ai = _us(config.OLLAMA_URL or "")
+    if _ai.scheme == "http" and (_ai.hostname or "") not in ("localhost", "127.0.0.1", "::1",
+                                                              "host.docker.internal", "ollama"):
+        _log.warning("OLLAMA_URL gebruikt http naar een andere host: bevindingen gaan onversleuteld "
+                     "over het netwerk. Gebruik https of een model op dezelfde host.")
     # Wacht tot de database klaar is voor we requests afhandelen.
     db.wait_until_ready()
     # Eenmalige migratie: de homelab wordt opdracht 'Homelab' (idempotent, niet-fataal).
