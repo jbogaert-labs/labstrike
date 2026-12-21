@@ -98,6 +98,16 @@ VALUES
    'geredigeerd (parse_web_text_findings) — NOOIT de gedumpte DB-inhoud. Fix: '
    'geparametriseerde queries (prepared statements), input-validatie, least-'
    'privilege DB-account. Vereist sqlmap in de attacker-container.',
-   'sqlmap -u http://{ip}:80/ --batch --crawl=2 --level=1 --risk=1 --smart --flush-session',
+   'sqlmap -u http://{ip}:80/ --batch --crawl=2 --level=1 --risk=1 --smart --flush-session --ignore-redirects',
    'exploit', 9.0)
 ON CONFLICT (id) DO NOTHING;
+
+-- PT-02 (security review 21-12): sqlmap volgde met --batch een redirect van het doel
+-- naar een ANDERE host en herhaalde daar zijn testverzoeken, buiten de scope-poort.
+-- --ignore-redirects houdt hem op het gecontroleerde adres. ON CONFLICT DO NOTHING
+-- hierboven raakt een bestaande rij niet, dus bestaande installaties krijgen de optie
+-- via deze idempotente UPDATE (de engine voegt ze ook zelf toe, backend/engine.py).
+UPDATE exploit_catalog
+   SET tool_template = tool_template || ' --ignore-redirects'
+ WHERE tool_template LIKE 'sqlmap %'
+   AND tool_template NOT LIKE '%--ignore-redirects%';

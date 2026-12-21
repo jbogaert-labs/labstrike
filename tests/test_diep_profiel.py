@@ -307,7 +307,9 @@ def test_check_diep_alle_tools(nep_tools, caplog):
     caplog.set_level("INFO", logger="orchestrator")
     webpentest.check_diep(r)
     assert [t for t, *_ in nep_tools] == ["nmap", "testssl", "nuclei", "zap"]
-    assert len(oplos) == 5                       # verse scope-controle vóór ELKE tool (+1: interne VIP?)
+    # Verse scope-controle vóór ELKE tool (+1: interne VIP?, +1: PT-05, ZAP kijkt eerst
+    # of de start-URL buiten de scope doorstuurt).
+    assert len(oplos) == 6
     nmap = nep_tools[0]
     assert nmap[1] == config.SCANNER_CONTAINER and nmap[2][-1] == "10.0.250.60" and nmap[4] == 9
     assert nep_tools[3][1] == config.ZAP_CONTAINER

@@ -121,7 +121,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core postgresql-client
 
       - name: Python-pakketten
-        run: pip install -r backend/requirements.txt pytest pytest-cov==7.1.0 diff-cover==10.6.0 ruff==0.17.6
+        # sqlmap: enkel voor de twee-listener-regressietest (PT-02, loopback).
+        run: pip install -r backend/requirements.txt pytest pytest-cov==7.1.0 diff-cover==10.6.0 ruff==0.17.6 sqlmap==1.10.12
 
       # Backlog D6: bekende kwetsbaarheden in de vastgezette Python-pakketten (ook de
       # onderliggende) kleuren de build rood. Een upgrade hoort in dezelfde PR.

@@ -109,7 +109,9 @@ def cmd_nuclei(url: str, limiet: int, via: str | None = None) -> list[str]:
         ip = f"[{via}]" if ":" in via else via
         url = d._replace(netloc=f"{ip}:{d.port}" if d.port else ip).geturl()
         extra = ["-sni", d.hostname or "", "-H", f"Host: {d.netloc}"]
-    return ["timeout", str(limiet), "nuclei", "-u", url, *extra, "-t", "/opt/nuclei-templates",
+    # -dr (PT-05): nooit een redirect volgen. Templates met 'redirects: true' volgden
+    # anders een Location naar een willekeurige host, buiten de scope-poort.
+    return ["timeout", str(limiet), "nuclei", "-u", url, *extra, "-dr", "-t", "/opt/nuclei-templates",
             "-tags", ",".join(tags), "-etags", ",".join(NUCLEI_ETAGS_HARD),
             "-pt", "http,ssl", "-rl", str(config.DIEP_NUCLEI_RATE), "-c", "5", "-bs", "5",
             "-timeout", "10", "-retries", "1", "-ni", "-duc", "-nc", "-silent", "-jsonl", "-or",
@@ -511,9 +513,11 @@ def parse_dns(uitvoer: str, domein: str) -> list[dict]:
 
 def cmd_whatweb(url: str, json_pad: str, limiet: int) -> list[str]:
     """whatweb met aggression 1 (één verzoek per doel), JSON-log naar een bestand in de
-    tmpfs, geen eigen uitvoer naar stdout. Korte time-outs, hooguit twee redirects."""
+    tmpfs, geen eigen uitvoer naar stdout. Korte time-outs.
+    PT-05: --follow-redirect=never. Vroeger volgde hij twee redirects, ook naar een
+    host buiten de scope, en kwam de fingerprint van dat andere systeem bij dit doel."""
     return ["timeout", str(limiet), "whatweb", "--aggression", "1", "--quiet", "--no-errors",
-            "--max-redirects", "2", "--open-timeout", "10", "--read-timeout", "20",
+            "--follow-redirect=never", "--open-timeout", "10", "--read-timeout", "20",
             "--user-agent", "pentest-orchestrator-diep/1.0 (eigen server-test)",
             f"--log-json={json_pad}", url]
 
