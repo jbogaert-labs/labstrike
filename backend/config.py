@@ -47,6 +47,23 @@ def _bool(naam: str, default: bool) -> bool:
     return val in ("1", "true", "ja", "yes", "y")
 
 
+def _bool_veilig(naam: str, default: bool) -> bool:
+    """PT-10 (security review 21-12): voor VEILIGHEIDSschakelaars. Een lege, getypte
+    of onbekende waarde ('ture', 'on ', '') viel bij _bool stil terug op False en zette
+    zo het vangnet uit. Hier: niet gezet = default, leesbaar = die waarde, al het
+    andere = weigeren te starten (met een duidelijke melding)."""
+    ruw = os.environ.get(naam)
+    if ruw is None:
+        return default
+    val = ruw.strip().lower()
+    if val in ("1", "true", "ja", "yes", "y", "on", "aan"):
+        return True
+    if val in ("0", "false", "nee", "no", "n", "off", "uit"):
+        return False
+    raise SystemExit(f"{naam}: onleesbare waarde {ruw!r}; gebruik true of false "
+                     "(veiligheidsschakelaar, de orchestrator start niet met een twijfelwaarde)")
+
+
 def _tls_verify(naam: str):
     """PROXMOX_VERIFY_TLS mag drie dingen zijn:
        - 'true/ja/1'   -> True  (volledige verificatie tegen de standaard trust-store)
@@ -84,16 +101,16 @@ class Config:
     # Plugin-image (13-12): ook komma's, omdat de Lokale-AI-catalogus geen spaties in een
     # waarde toelaat. Leeg = geen enkel doel in scope (fail-closed, zo levert de plugin-compose).
     SCOPE_ALLOWED_SUBNETS = [
-        s for s in os.environ.get("SCOPE_ALLOWED_SUBNETS", "192.168.0.0/16").replace(",", " ").split() if s
+        s for s in os.environ.get("SCOPE_ALLOWED_SUBNETS", "").replace(",", " ").split() if s
     ]
     # IP's/subnetten (komma-gescheiden) die NOOIT aangevallen worden, ook niet binnen de scope (bv. de AI-box). Een foute regel blokkeert alle aanvallen (fail-closed, N3).
     SCOPE_NEVER_TOUCH = [
         s.strip() for s in os.environ.get("SCOPE_NEVER_TOUCH", "").split(",") if s.strip()
     ]
     # Enkel privé-adressen (RFC 1918) toelaten als doel; vangnet tegen een typfout naar een publiek IP.
-    ONLY_PRIVATE_RANGES = _bool("ONLY_PRIVATE_RANGES", True)
+    ONLY_PRIVATE_RANGES = _bool_veilig("ONLY_PRIVATE_RANGES", True)
     # De eigen adressen van de orchestrator-machine zijn nooit een doel (harde lijst, samen met de AI-server uit OLLAMA_URL). Enkel uitzetten om te testen.
-    SCOPE_EIGEN_ADRESSEN_BLOKKEREN = _bool("SCOPE_EIGEN_ADRESSEN_BLOKKEREN", True)
+    SCOPE_EIGEN_ADRESSEN_BLOKKEREN = _bool_veilig("SCOPE_EIGEN_ADRESSEN_BLOKKEREN", True)
     # Naam van wie de scope bevestigde; komt in de homelab-opdracht en het rapport.
     SCOPE_CONFIRMED_BY = os.environ.get("SCOPE_CONFIRMED_BY", "")
 
@@ -368,7 +385,7 @@ class Config:
     # WAAROM standaard aan: met AUTH_ENABLED=false is er geen cookie en dus geen
     # SameSite-bescherming; elke webpagina kon anders een aanval laten starten.
     # Enkel uitzetten als een vreemde reverse proxy de Host-header herschrijft.
-    WEB_CSRF_CHECK = os.environ.get("WEB_CSRF_CHECK", "true").lower() in ("1", "true", "yes", "ja")
+    WEB_CSRF_CHECK = _bool_veilig("WEB_CSRF_CHECK", True)   # PT-10: typfout = niet starten
     # Backlog M8: grootste request-body (bytes) die de webserver aanneemt. Groter =
     # 413 vóór er iets geparst of op schijf gezet wordt. WAAROM: Starlette zet een
     # upload eerst volledig in een tijdelijk bestand; zonder grens vult één upload

@@ -127,6 +127,26 @@ as release notes; the app shows them on *About & updates*.
   `SCOPE_EIGEN_ADRESSEN_BLOKKEREN`, on by default), and the list now also applies to
   catalogue attacks, not only to the web, database and infra modules. The effective list
   is logged at start-up, with a warning when it is empty. *(PT-08, Medium)*
+- **The source install starts closed.** `config/config.env.example` now ships with an empty
+  `SCOPE_ALLOWED_SUBNETS`, never-touch list, web allow-list and `SCOPE_CONFIRMED_BY`, and
+  the built-in default scope is empty instead of `192.168.0.0/16`. The automatic "Homelab"
+  engagement is only activated on an existing install that already has runs and a
+  `SCOPE_CONFIRMED_BY`; a fresh install gets it as an inactive draft, and it never names a
+  person the installer did not enter. **Existing installs:** make sure `config.env` sets
+  `SCOPE_ALLOWED_SUBNETS` explicitly. *(Security review PT-09, Low)*
+- **Safety switches refuse unreadable values.** `ONLY_PRIVATE_RANGES` and `WEB_CSRF_CHECK`
+  used to switch off on an empty or mistyped value (`ture`). The orchestrator now refuses to
+  start with a clear message; `on`/`off` and `ja`/`nee` are accepted too. *(PT-10, Low)*
+- **The built-in web client connects to the address it checked.** It resolved the host for
+  the scope check and then let the HTTP library resolve it again, so a DNS answer that
+  changed in between could reach an unchecked address. Every request and the TLS check now
+  connect to the checked address, with the host name as SNI and `Host` header. *(PT-11, Low)*
+- **Traffic capture accepts local interface names only.** The interface field allowed
+  `TCP@host:port`, which makes dumpcap open a remote capture connection outside the scope
+  gate. *(PT-12, Low)*
+- **Loopback, link-local, multicast and reserved addresses are never a target**, whatever
+  the configuration says (Python's `is_private` counts loopback and link-local as private).
+  *(PT-20, Info)*
 - **Content-Security-Policy now sets `form-action`.** Forms may only post to the app itself
   (plus the Authentik host when OIDC login is configured, for the logout redirect). Before,
   `default-src` did not cover form targets, so injected markup could post data to any site.

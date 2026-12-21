@@ -241,11 +241,11 @@ def test_ntfy_cors_reflectie_wordt_info():
 
 def test_self_signed_op_interne_vip_is_info():
     c = webpentest.Client("https://10.0.250.60", oplosser=lambda h: ["10.0.250.60"])
-    r = webpentest.Run(c, "10.0.250.60", tls=lambda h, p: {"verify_fout": "self signed", "zelfondertekend": True})
+    r = webpentest.Run(c, "10.0.250.60", tls=lambda h, p, adres=None: {"verify_fout": "self signed", "zelfondertekend": True})
     webpentest.check_tls(r)
     assert r.bevindingen[0]["check"] == "tls-cert-ongeldig" and r.bevindingen[0]["ernst"] == "info"
     c2 = webpentest.Client("https://app.example.com", oplosser=lambda h: ["104.21.1.1"])
-    r2 = webpentest.Run(c2, "app.example.com", tls=lambda h, p: {"verify_fout": "self signed", "zelfondertekend": True})
+    r2 = webpentest.Run(c2, "app.example.com", tls=lambda h, p, adres=None: {"verify_fout": "self signed", "zelfondertekend": True})
     webpentest.check_tls(r2)
     assert r2.bevindingen[0]["ernst"] == "middel"
 
