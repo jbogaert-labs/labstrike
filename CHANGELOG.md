@@ -7,6 +7,10 @@ as release notes; the app shows them on *About & updates*.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Self-update: a tag moved upstream no longer blocks the update.** `deploy/self-update.sh` now fetches with `git fetch --force --tags`. Before, Git refused to overwrite a local tag that had moved upstream ("would clobber existing tag"), so the update stopped with "git fetch failed".
+
 ## [0.11.0] - 2026-12-21
 
 Security release. An independent review of v0.10.0 reported 22 findings; this release fixes
