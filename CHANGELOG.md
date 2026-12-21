@@ -7,6 +7,32 @@ as release notes; the app shows them on *About & updates*.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-21
+
+Security release. An independent review of v0.10.0 reported 22 findings; this release fixes
+them in order of severity, starting with the two high ones: unauthenticated read access in
+locked mode (findings, reports, the action log and a stored Nginx Proxy Manager login) and
+sqlmap following a redirect from the target to a host outside the scope. STOP now also stops
+manual runs and attacks that are already running. Local sign-in and standalone operation are
+unchanged.
+
+**Upgrade notes.** Several defaults are now closed; check these before upgrading:
+
+- If an Nginx Proxy Manager login was ever stored in this installation, rotate that password:
+  it may have been readable without signing in.
+- `SCOPE_ALLOWED_SUBNETS` has no default any more. Set it explicitly in `config/config.env`,
+  otherwise every target is refused.
+- Single sign-on users are read-only unless their group is listed in `AUTH_BEHEER_GROUPS`.
+- The ClusterForge inventory URL must use `https://` (or set `CLUSTERFORGE_HTTP_TOESTAAN=true`).
+- The Nginx Proxy Manager API checks need `INFRA_NPM_HTTP_LOGIN=true` when the admin API is
+  plain HTTP; the PostgreSQL audit login requires TLS (`DBPENTEST_PG_SSLMODE=prefer` restores
+  the old behaviour).
+- Snapshots are only taken when the VM's address can be confirmed (static IP in the guest
+  config or the QEMU guest agent); the Proxmox token needs `VM.Audit` and
+  `VM.GuestAgent.Audit`. `PROXMOX_VMID_RANGE` can limit which VM IDs are touched.
+- Database: `db/schema.sql` adds the column `targets.cf_voorstel` and the table
+  `ingetrokken_sessies` (both idempotent).
+
 ### Added
 - **Code scan of own repositories and images** (`/codescan`, `python -m backend.codescan`):
   runs Semgrep, gitleaks, Trivy, Grype, pip-audit, npm audit, govulncheck and OpenSSF Scorecard
