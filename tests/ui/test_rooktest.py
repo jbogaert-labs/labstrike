@@ -2,10 +2,14 @@
 # tests/ui/test_rooktest.py  -  UI-rooktest in een echte browser (backlog B10)
 # =============================================================================
 # WAT:   start de orchestrator (uvicorn) in de STANDAARD login-stand (auto, zonder
-#        Authentik-config = vergrendeld) en klikt met Playwright/Chromium door:
-#        dashboard zonder JS-/CSP-fouten, elke tab toont zijn eigen paneel, de
-#        vergrendelde stand weigert een wijziging, STOP werkt wél (met bevestiging),
-#        en /runs + een doelpagina laden zonder fouten.
+#        Authentik-config) met één lokaal account, en klikt met Playwright/Chromium
+#        door, ingelogd via een API-token van dat account: dashboard zonder
+#        JS-/CSP-fouten, elke tab toont zijn eigen paneel, zonder login wordt een
+#        wijziging geweigerd, STOP werkt (met bevestiging), en /runs + een
+#        doelpagina laden zonder fouten.
+#        PT-01 (security review 21-12): de vergrendelde stand (geen enkel account)
+#        toont geen dashboard meer, dus de rooktest logt in. Die stand zelf wordt
+#        getest in tests/test_security_toegang.py.
 # WAAROM: de unit-tests zien enkel HTML. Een kapotte app.js (tabs, bevestigingen)
 #        of een CSP die een script blokkeert merk je pas in een browser, en dan is
 #        de STOP-knop net het ding dat moet werken.
@@ -44,11 +48,14 @@ def basis():
     # Standaardstand: AUTH_ENABLED niet gezet = 'auto'; zonder OIDC-config vergrendeld.
     for k in ("AUTH_ENABLED", "AUTH_OIDC_ISSUER", "AUTH_OIDC_CLIENT_ID", "AUTH_PROXY_IPS"):
         env.pop(k, None)
-    # V3: met een actief lokaal account is het dashboard niet vergrendeld maar vraagt
-    # het een login. Deze rooktest test de vergrendelde stand, dus: lokale accounts uit
-    # (andere tests in dezelfde wegwerp-DB maken er aan).
-    from backend import db
-    db.execute("UPDATE lokale_gebruikers SET uitgeschakeld = TRUE")
+    # PT-01: zonder account is er enkel een instelpagina. Eén lokaal beheeraccount
+    # (in de wegwerp-test-DB) met een API-token; de browser stuurt dat token mee.
+    import secrets
+    from backend import db, lokale_accounts
+    db.execute("DELETE FROM lokale_gebruikers WHERE naam = 'rooktest'")
+    lokale_accounts.aanmaken("rooktest", secrets.token_urlsafe(24), "beheer")
+    global _TOKEN
+    _TOKEN = lokale_accounts.token_maken("rooktest", "ui-rooktest")["token"]
     env.update(SCHEDULER_ENABLED="false", AI_SWEEP_INTERVAL_MIN="0", CF_SYNC_INTERVAL_MIN="0",
                WEEKOVERZICHT_ENABLED="false", CVE_ENRICH_ENABLED="false", RESULTS_BEWAAR_DAGEN="0",
                # Meertaligheid (13-12): de app staat standaard op Engels; deze rooktest
@@ -74,8 +81,9 @@ def basis():
         proc.terminate()
         proc.wait(timeout=10)
         # Kill-switch terug uit in de test-DB, zodat andere tests niet stilvallen.
-        from backend import scheduler
+        from backend import db, scheduler
         scheduler.set_killswitch(False, door="ui-rooktest")
+        db.execute("UPDATE lokale_gebruikers SET uitgeschakeld = TRUE WHERE naam = 'rooktest'")
 
 
 @pytest.fixture(scope="module")
@@ -88,11 +96,15 @@ def browser():
         b.close()
 
 
+_TOKEN = ""
+
+
 @pytest.fixture
 def pagina(browser):
     """Nieuwe pagina die elke console-fout en elke JS-fout verzamelt. Een CSP-
-    overtreding verschijnt als console-fout ('Refused to execute ...')."""
-    ctx = browser.new_context()
+    overtreding verschijnt als console-fout ('Refused to execute ...').
+    Ingelogd via het API-token van het rooktest-account (PT-01)."""
+    ctx = browser.new_context(extra_http_headers={"Authorization": f"Bearer {_TOKEN}"})
     p = ctx.new_page()
     p.fouten = []
     # 'Failed to load resource' zegt niet WELKE; die vangen we via 'response' met URL.
@@ -106,10 +118,9 @@ def pagina(browser):
     ctx.close()
 
 
-def test_dashboard_vergrendeld_zonder_fouten(basis, pagina):
+def test_dashboard_zonder_fouten(basis, pagina):
     r = pagina.goto(basis + "/")
     assert r.status == 200
-    assert pagina.get_by_text("vergrendeld", exact=False).first.is_visible()
     assert pagina.locator("button.stopbtn").is_visible()
     assert pagina.fouten == []
 
@@ -137,10 +148,17 @@ def test_kpi_tegel_wisselt_van_tab(basis, pagina):
     assert pagina.fouten == []
 
 
-def test_vergrendeld_weigert_wijziging(basis, pagina):
-    # Een gewone wijziging (CVE-verrijking starten) moet in de vergrendelde stand 403 geven.
-    r = pagina.request.post(basis + "/cve/verrijk", form={"terug": "/"}, max_redirects=0)
-    assert r.status == 403
+def test_zonder_login_geweigerd(basis, browser):
+    # Zonder token: een wijziging (CVE-verrijking starten) is 401 en het dashboard
+    # stuurt naar de login (PT-01: niets zichtbaar zonder sessie).
+    ctx = browser.new_context()
+    try:
+        r = ctx.request.post(basis + "/cve/verrijk", form={"terug": "/"}, max_redirects=0)
+        assert r.status == 401
+        r = ctx.request.get(basis + "/", max_redirects=0)
+        assert r.status == 302 and "/auth/" in r.headers["location"]
+    finally:
+        ctx.close()
 
 
 def test_stop_werkt_met_bevestiging(basis, pagina):
@@ -172,9 +190,9 @@ def test_stop_annuleren_doet_niets(basis, pagina):
 
 def test_runs_doelpagina_en_ik(basis, pagina):
     assert pagina.goto(basis + "/runs").status == 200
-    # /ik (B11) in de vergrendelde stand: legt uit waarom alles alleen-lezen is.
+    # /ik (B11): toont het ingelogde account.
     assert pagina.goto(basis + "/ik").status == 200
-    assert pagina.get_by_text("Vergrendeld", exact=False).first.is_visible()
+    assert pagina.get_by_text("rooktest", exact=False).first.is_visible()
     from backend import db
     doel = db.query("SELECT id FROM targets ORDER BY id LIMIT 1")
     if doel:

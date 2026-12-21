@@ -16,8 +16,8 @@ leeg = de meldpagina op GitHub van `BRONCODE_URL`.
 - **Login**: maak een lokaal account met MFA aan voor je het dashboard openzet
   (`docker compose exec orchestrator python -m backend.lokale_accounts aanmaken <naam>`).
   Authentik/OIDC is optioneel en komt erbovenop; het vervangt de lokale login nooit.
-  Zonder login is het dashboard vergrendeld (alleen-lezen), maar het toont nog steeds je
-  doelen en bevindingen: zet het in die toestand nooit op internet.
+  Zonder login is het dashboard vergrendeld: het toont enkel een instelpagina en de
+  STOP-knop, geen doelen, bevindingen, rapporten of logboek.
 - **API-documentatie**: `/docs`, `/redoc` en `/openapi.json` staan standaard uit (`API_DOCS=false`).
 - **Scope**: `SCOPE_ALLOWED_SUBNETS` en `SCOPE_NEVER_TOUCH` worden in code afgedwongen vóór
   elke actie; productiedoelen worden enkel gescand.

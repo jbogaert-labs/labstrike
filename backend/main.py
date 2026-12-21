@@ -1687,7 +1687,12 @@ def cleanup_snapshots():
 # welke vm_id's beschikbaar zijn.
 # -----------------------------------------------------------------------------
 @app.get("/proxmox/test")
-def proxmox_test(node: str = ""):
+def proxmox_test(request: Request, node: str = ""):
+    # PT-01: deze GET gebruikt het bewaarde Proxmox-token en toont de VM-lijst van
+    # de node. Dat is beheerinformatie: enkel voor beheerders, nooit voor een
+    # alleen-lezen-account of een bezoeker zonder sessie.
+    if not auth.mag_beheren_request(request):
+        return JSONResponse({"ok": False, "fout": "alleen beheerders"}, status_code=403)
     node = node or config.PROXMOX_NODE
     try:
         versie = proxmox.test_connection()

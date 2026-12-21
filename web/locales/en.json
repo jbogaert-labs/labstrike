@@ -2300,7 +2300,7 @@
   "auth.dicht_tot": "<p>The dashboard stays closed until this is filled in or a local account exists (<code>python -m backend.lokale_accounts aanmaken</code>).</p>",
   "auth.niet_geconfigureerd": "Sign-in not configured",
   "auth.vergrendeld": "Locked",
-  "auth.vergrendeld_uitleg": "<p>The dashboard is <b>read-only</b>: sign-in via Authentik is not set up yet. Buttons only work after signing in (see <code>docs/runbook.md</code> §4).</p>",
+  "auth.vergrendeld_uitleg": "<p>The dashboard is <b>locked</b>: there is no way to sign in yet (no local account and Authentik not configured). Until then it shows no targets, findings, reports or logs.</p><p>Create the first account on the server:</p><p><code>docker compose exec orchestrator python -m backend.lokale_accounts aanmaken &lt;name&gt;</code></p><p>After that this page asks you to sign in (see <code>docs/runbook.md</code> §4). <b>STOP</b> always works, also without signing in.</p>",
   "auth.niet_ingesteld": "Sign-in not set up",
   "auth.niet_ingesteld_uitleg": "<p>Sign-in via Authentik is not set up yet. Missing:</p>",
   "auth.zie_runbook": "<p>See <code>docs/runbook.md</code> §4.</p>",

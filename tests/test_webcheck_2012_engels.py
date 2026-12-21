@@ -40,9 +40,11 @@ def test_scope_reden_vertaald():
 def test_rapport_volgt_de_taal_van_de_bezoeker(monkeypatch, cookie, query, verwacht):
     from fastapi.testclient import TestClient
     from backend import actielog, rapport
-    from backend.config import config
     from backend.main import app
-    monkeypatch.setattr(config, "AUTH_ENABLED", False)
+    # PT-01: zonder login is er niets te lezen. Op het config-object dat de
+    # middleware gebruikt (een andere test kan backend.config herladen).
+    from backend import auth as _auth
+    monkeypatch.setattr(_auth.config, "AUTH_ENABLED", False)
     monkeypatch.setattr(actielog, "log_actie", lambda *a, **k: None)
     gezien = {}
     monkeypatch.setattr(rapport, "laad_opdracht", lambda oid: {"id": oid, "naam": "x"})

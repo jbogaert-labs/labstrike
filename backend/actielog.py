@@ -560,6 +560,34 @@ def _actor_uit_scope(scope, headers: dict) -> str:
     return "ui"
 
 
+# PT-03 (security review 21-12): redactie op veldnaam alleen ving het NPM-veld
+# "login" (inhoud "e-mail:wachtwoord") niet, en dat kwam leesbaar in dit append-only
+# logboek. Velden die een module zelf als geheim markeert (infrakern.Veld met
+# soort "geheim") worden nu altijd verborgen, wat hun naam ook is. Lui opgebouwd
+# (kringimport: de infra-modules importeren dit logboek indirect).
+_GEHEIME_VELDEN: frozenset[str] | None = None
+
+
+def _geheime_veldnamen() -> frozenset[str]:
+    global _GEHEIME_VELDEN
+    if _GEHEIME_VELDEN is None:
+        try:
+            from . import infrakern
+            namen = {v.sleutel for m in infrakern.registreer_alle().values()
+                     for v in m.velden if v.soort == "geheim"}
+        except Exception as e:  # nooit-fataal, maar dan ook niet cachen
+            _log.warning("geheime veldnamen niet geladen: %s", e)
+            return frozenset({"login"})
+        # "login" blijft er altijd in: dat is de naam die PT-03 liet lekken.
+        _GEHEIME_VELDEN = frozenset(namen | {"login"})
+    return _GEHEIME_VELDEN
+
+
+def _veld_geheim(naam: str) -> bool:
+    """Moet de waarde van dit formulierveld verborgen worden?"""
+    return naam in _geheime_veldnamen() or _is_geheime_sleutel(naam)
+
+
 def _formvelden(body: bytes, content_type: str) -> dict | None:
     """Formulier-/JSON-velden voor in het logboek (geredigeerd door log_actie).
     Multipart (bestanden) loggen we niet veld-per-veld: enkel dát er een upload was."""
@@ -570,12 +598,12 @@ def _formvelden(body: bytes, content_type: str) -> dict | None:
             velden: dict = {}
             for k, v in parse_qsl(body.decode("utf-8", "replace"), keep_blank_values=True):
                 # Geheime veldnamen (wachtwoord, token) nooit loggen, ook niet half.
-                velden[k] = "***" if _is_geheime_sleutel(k) else v[:500]
+                velden[k] = "***" if _veld_geheim(k) else v[:500]
             return velden
         if content_type.startswith("application/json"):
             data = json.loads(body)
             if isinstance(data, dict):
-                return {k: ("***" if _is_geheime_sleutel(str(k)) else data[k]) for k in data}
+                return {k: ("***" if _veld_geheim(str(k)) else data[k]) for k in data}
             return {"json": "(geen object)"}
     except Exception:
         return {"body": "(niet leesbaar)"}

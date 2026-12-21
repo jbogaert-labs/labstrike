@@ -12,8 +12,9 @@
 #        meetpunt) en POST /infra/segmentatie/doelen/{id}/meetpunt (resultaat plakken).
 # WAAROM: één set routes en templates voor zeven modules (zie backend/infrakern.py).
 # VEILIG: elke POST vraagt beheerrechten als login aan staat (middleware + tweede slot
-#        hier) en komt in het actielogboek (zonder formulierwaarden). Geheimen worden
-#        nooit teruggetoond; de pagina toont enkel de laatste 4 tekens.
+#        hier) en komt in het actielogboek. Dat bewaart formuliervelden, maar velden
+#        met soort "geheim" worden altijd als *** gelogd (actielog._veld_geheim, PT-03).
+#        Geheimen worden nooit teruggetoond; de pagina toont enkel de laatste 4 tekens.
 # =============================================================================
 from __future__ import annotations
 

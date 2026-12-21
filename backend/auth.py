@@ -536,7 +536,12 @@ def mag_beheren(gebruiker: dict | None) -> bool:
     if not config.AUTH_ENABLED:
         return True
     # V2: een lokaal account draagt zijn rol zelf (beheer/lezen), los van Authentik-groepen.
-    if (gebruiker or {}).get("via") == "lokaal":
+    # PT-01: een bezoeker zonder sessie is NOOIT beheerder. Vroeger gaf "geen
+    # AUTH_BEHEER_GROUPS" ook hem beheerrechten, zodat de tweede slot van de routes
+    # (_mag_beheren) open stond precies wanneer de eerste (de login) dat ook deed.
+    if gebruiker is None:
+        return False
+    if gebruiker.get("via") == "lokaal":
         return gebruiker.get("rol") == "beheer"
     if not config.AUTH_BEHEER_GROUPS:
         return True
@@ -644,6 +649,9 @@ def wie_ben_ik(request: Request) -> dict:
 # Over & updates (13-12): je eigen taal kiezen (enkel een cookie) en "Nu controleren"
 # (leest enkel GitHub Releases) wijzigen niets aan de app, dus ook voor alleen-lezen.
 TAAL_PAD = "/taal"
+# PT-01: in de vergrendelde stand blijven enkel statische bestanden (CSS/JS, geen
+# gegevens) open naast OPEN_PADEN, STOP en de taalkeuze.
+_STATIC_PREFIX = "/static/"
 _ALLEEN_LEZEN_TOEGELATEN = {"/auth/logout", "/scheduler/killswitch", STOP_PAD,
                             "/ik/koppelen", "/ik/ontkoppelen", "/ik/tokens", "/ik/tokens/intrekken",
                             TAAL_PAD, "/beheer/over/controleer"}
@@ -830,16 +838,26 @@ class AuthMiddleware:
             await _pagina(_tt(taal, "auth.niet_geconfigureerd"), body, 503, taal)(scope, receive, send)
             return
         if mist and not lokaal:
-            # Stand auto zonder (volledige) login: VERGRENDELD. Kijken mag, wijzigen
-            # niet. WAAROM niet alles dicht: dan zou je ook niet meer zien wat er
-            # draait; de STOP-knop hierboven blijft bruikbaar.
-            # De taal kiezen zet enkel een cookie: ook in de vergrendelde stand, zodat
-            # een nieuwe installatie meteen in de eigen taal te lezen is.
-            if methode in ("GET", "HEAD", "OPTIONS") or (pad == TAAL_PAD and methode == "POST"):
+            # Stand auto zonder (volledige) login: VERGRENDELD.
+            # PT-01 (security review 21-12): vroeger was "vergrendeld" = alles lezen
+            # zonder login (bevindingen, rapporten, actielogboek, archief, een live
+            # Proxmox-call). Nu toont deze stand enkel de instelpagina: hoe je het
+            # eerste account maakt, plus de STOP-knop. Statische bestanden (CSS/JS,
+            # geen gegevens) en de taalkeuze (enkel een cookie) blijven open, zodat
+            # die pagina in de eigen taal te lezen is.
+            if methode in ("GET", "HEAD") and pad.startswith(_STATIC_PREFIX):
                 await self.app(scope, receive, send)
                 return
-            await run_in_threadpool(_log_vergrendeld, scope)
+            if pad == TAAL_PAD and methode == "POST":
+                await self.app(scope, receive, send)
+                return
             taal = _taal_scope(scope)
+            if methode in ("GET", "HEAD", "OPTIONS"):
+                # Lezen geeft niets prijs: geen log-rij (PT-14), enkel de uitleg.
+                await _pagina(_tt(taal, "auth.vergrendeld"), _tt(taal, "auth.vergrendeld_uitleg")
+                              + _STOP_FORM, 403, taal)(scope, receive, send)
+                return
+            await run_in_threadpool(_log_vergrendeld, scope)
             await _pagina(_tt(taal, "auth.vergrendeld"), _tt(taal, "auth.vergrendeld_uitleg") + _STOP_FORM
                           + _terug(taal), 403, taal)(scope, receive, send)
             return

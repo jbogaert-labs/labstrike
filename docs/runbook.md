@@ -91,7 +91,7 @@ Sign-in has three modes (`AUTH_ENABLED` in `config/config.env`):
 
 | Mode | Behaviour |
 |---|---|
-| `auto` (default) | Sign-in required. As long as Authentik is not configured **and** no local account exists: **locked**, so you can look but buttons do nothing; STOP still works (amber bar at the top). With a local account: sign in at `/auth/aanmelden`. |
+| `auto` (default) | Sign-in required. As long as Authentik is not configured **and** no local account exists: **locked**: only a set-up page that explains how to create the first account, plus STOP. No targets, findings, reports or logs are shown. With a local account: sign in at `/auth/aanmelden`. |
 | `true` | Sign-in required. Authentik incomplete and no local account = everything closed (503); STOP still works. |
 | `false` | No sign-in. Only as an emergency valve: everyone on the LAN may do everything (red bar). |
 
@@ -127,7 +127,7 @@ or the reverse proxy is down.
 
 | What you see | Cause | Fix |
 |---|---|---|
-| Amber bar "Dashboard locked" | Mode `auto`, Authentik not configured and no local account | Create a local account (`python -m backend.lokale_accounts aanmaken <name>` in the container) or set up OIDC/forward auth (above) |
+| Page "Locked" instead of the dashboard | Mode `auto`, Authentik not configured and no local account | Create a local account (`python -m backend.lokale_accounts aanmaken <name>` in the container) or set up OIDC/forward auth (above) |
 | 503 "Sign-in not configured" | `AUTH_ENABLED=true` but the issuer, client id, redirect URL or `config/authentik_client_secret` is missing, and there is no local account | Add the missing value and restart the orchestrator, or create a local account |
 | "No access" after signing in | You are not in `AUTH_ALLOWED_GROUPS`, or the Authentik application has no group binding for you | Add the group in Authentik |
 | Signed in but "read-only" | `AUTH_BEHEER_GROUPS` is set and you are not in that group | Add the group in Authentik, sign out and in again |
