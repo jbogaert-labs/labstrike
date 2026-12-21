@@ -70,6 +70,9 @@ def keten(tmp_path, monkeypatch):
     stand = {"geval": None, "aanval": [], "sql": [], "log": [], "blok": []}
 
     def api(req: httpx.Request) -> httpx.Response:
+        # PT-07: vóór de snapshot leest de client het adres van de gast; dat klopt hier.
+        if req.method == "GET" and req.url.path.endswith("/config"):
+            return httpx.Response(200, json={"data": {"net0": "name=eth0,ip=10.0.250.20/24"}})
         post, taak, _ = GEVALLEN[stand["geval"]]
         antwoord = taak if "/tasks/" in req.url.path else post
         if isinstance(antwoord, Exception):

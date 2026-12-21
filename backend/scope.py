@@ -60,6 +60,14 @@ def check_in_scope(ip_str: str) -> None:
             # beschermde toestel stil onbeschermd laten. Liever niets aanvallen.
             raise ScopeError(f"foute regel in SCOPE_NEVER_TOUCH ({net!r}): alles geblokkeerd")
 
+    # 3b. PT-08 (security review 21-12): de harde lijst (AI-server + eigen adressen
+    #     van de orchestrator) gold enkel voor de web-, db- en infra-poorten, niet voor
+    #     catalogusaanvallen. Nu voor elke poort, los van SCOPE_NEVER_TOUCH.
+    from .webscope import harde_nooit
+    for net in harde_nooit():
+        if ip in ipaddress.ip_network(net, strict=False):
+            raise ScopeError(f"{ip} is de AI-server of de orchestrator zelf (harde nooit-aanraken-lijst)")
+
     # 4. Moet binnen minstens één toegestaan subnet vallen.
     for net in config.SCOPE_ALLOWED_SUBNETS:
         try:

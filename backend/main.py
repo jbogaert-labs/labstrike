@@ -267,6 +267,15 @@ def _startup():
     # Luid melden of de login aan/uit/onvolledig is (zie auth.py).
     auth.log_status_bij_opstart()
     _meld_ongeldige_config()
+    # PT-08: toon de effectieve harde nooit-aanraken-lijst (AI-server + eigen adressen);
+    # leeg = waarschuwen, want dan hangt alles af van SCOPE_NEVER_TOUCH.
+    from .webscope import harde_nooit
+    harde = harde_nooit()
+    if harde:
+        _log.info("harde nooit-aanraken-lijst (AI-server + orchestrator): %s", ", ".join(harde))
+    else:
+        _log.warning("harde nooit-aanraken-lijst is LEEG (OLLAMA_URL niet op te lossen, eigen "
+                     "adressen niet leesbaar): zet de AI-server en deze host in SCOPE_NEVER_TOUCH")
     # Wacht tot de database klaar is voor we requests afhandelen.
     db.wait_until_ready()
     # Eenmalige migratie: de homelab wordt opdracht 'Homelab' (idempotent, niet-fataal).

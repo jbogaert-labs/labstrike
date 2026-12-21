@@ -96,6 +96,12 @@
       {% if dekking is defined %} · {{ _t('doel.dekking') }} <span class="muted" title="{{ _t('doel.dekking_uitleg') }}">{{ dekking.getest }}/{{ dekking.noemer }}</span>{% endif %}
       {% if t.notes %}<br>{{ t.notes }}{% endif %}
     </p>
+    {# PT-06: ClusterForge stelt meer rechten of een andere gast voor; niet toegepast. #}
+    {% if t.cf_voorstel %}
+    <p class="warn">⚠ {{ _t('doel.cf_voorstel') }}:
+      {% for k, v in t.cf_voorstel.items() %}<code>{{ k }} = {{ v }}</code>{% if not loop.last %}, {% endif %}{% endfor %}.
+      {{ _t('doel.cf_voorstel_uitleg') }}</p>
+    {% endif %}
     {# Gearchiveerd doel: duidelijk melden + terugzetten; anders de knop om het uit
        de lijst te halen (testronde 30/11: Plex-media2 bestaat niet meer). #}
     {% if t.gearchiveerd %}

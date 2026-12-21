@@ -2706,5 +2706,7 @@
   "w.geen CODESCAN_GITHUB_TOKEN_FILE": "geen CODESCAN_GITHUB_TOKEN_FILE",
   "w.geen enkele scanner kon draaien": "geen enkele scanner kon draaien",
   "run.afbreken_knop": "Run afbreken",
-  "run.afbreken_bevestig": "Deze aanval nu stoppen? Het commando in de attacker-container wordt gestopt; de rollback loopt zoals altijd."
+  "run.afbreken_bevestig": "Deze aanval nu stoppen? Het commando in de attacker-container wordt gestopt; de rollback loopt zoals altijd.",
+  "doel.cf_voorstel": "ClusterForge stelt voor (niet toegepast)",
+  "doel.cf_voorstel_uitleg": "Rechten toekennen of de VM wijzigen gebeurt nooit automatisch: controleer het en pas het doel zelf aan als het klopt."
 }

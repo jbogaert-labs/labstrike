@@ -70,6 +70,21 @@ def _auth_headers() -> dict:
     return {"Authorization": f"Bearer {token}"}
 
 
+def _alleen_https(request: httpx.Request) -> None:
+    """PT-06 (security review 21-12): elke CF-call draagt een sleutel (cfi_/cfa_). Over
+    http:// gaat die leesbaar over het netwerk, en kan wie meeluistert ook de inventaris
+    (doeltype, toestemmingen, vm_id) vervalsen. Enkel https, tenzij bewust anders."""
+    if request.url.scheme != "https" and not config.CLUSTERFORGE_HTTP_TOESTAAN:
+        raise ClusterForgeError(
+            f"ClusterForge-URL gebruikt {request.url.scheme}:// - sleutel niet verstuurd. "
+            "Gebruik https:// (of zet CLUSTERFORGE_HTTP_TOESTAAN=true, enkel in een vertrouwd LAN).")
+
+
+def _cf_client() -> httpx.Client:
+    return httpx.Client(timeout=config.CLUSTERFORGE_TIMEOUT,
+                        event_hooks={"request": [_alleen_https]})
+
+
 def enabled() -> bool:
     """Alleen uploaden als het aanstaat, er een URL is én het token-bestand bestaat."""
     return bool(
@@ -103,7 +118,7 @@ def upload_nmap_xml(xml_paths: list[str]) -> dict:
         raise ClusterForgeError("geen (niet-lege) XML-bestanden om te uploaden")
 
     try:
-        with httpx.Client(timeout=config.CLUSTERFORGE_TIMEOUT) as c:
+        with _cf_client() as c:
             r = c.post(config.CLUSTERFORGE_URL, headers=headers, files=files)
             r.raise_for_status()
     except httpx.HTTPStatusError as e:
@@ -161,7 +176,7 @@ def run_status(cf_run_id) -> dict:
         raise ClusterForgeError(f"ongeldige CF-run-id {run_id[:40]!r}")
     url = url_sjabloon.replace("{id}", run_id)
     try:
-        with httpx.Client(timeout=config.CLUSTERFORGE_TIMEOUT) as c:
+        with _cf_client() as c:
             r = c.get(url, headers=headers)
             r.raise_for_status()
             data = r.json()
@@ -286,9 +301,11 @@ def normaliseer_cf_status(raw: dict | None) -> dict:
 #      handmatige keuze (toggle in de UI). Een verkeerde CF-respons kan dus geen
 #      doel 'live' zetten.
 #   2. Doeltype fail-safe: alleen een expliciet als kloon gemarkeerde node wordt
-#      'wegwerp'; elke andere of onbekende node_type wordt 'productie'. De runner,
-#      scheduler én DB-trigger weigeren daarbovenop nog steeds destructief op niet-
-#      wegwerp, dus de sync kan productie niet aanvalbaar maken.
+#      'wegwerp'; elke andere of onbekende node_type wordt 'productie'.
+#   3. PT-06: voor een BESTAAND doel trekt de sync rechten enkel IN. Meer rechten
+#      (wegwerp, aanval, rollback) of een andere vm_id/node komen in cf_voorstel; de
+#      beheerder beslist. Zo kan een CF-antwoord een productiedoel niet aanvalbaar
+#      maken en niet kiezen welke gast teruggerold wordt.
 # =============================================================================
 
 def _inventory_auth_headers() -> dict:
@@ -320,6 +337,8 @@ def inventory_enabled() -> bool:
 # inclusief 'unknown' en 'production', -> productie. Tolerant (extra synoniemen),
 # want het CF-schema is nog in ontwerp.
 _CF_KLOON_WOORDEN = ("template-clone", "clone", "kloon", "wegwerp", "disposable", "ephemeral")
+# PT-06: exact vergelijken. Vroeger telde een deelstring, zodat ook 'clone-source' of
+# 'non-ephemeral' als wegwerp-kloon doorging.
 
 
 def _cf_vlag(node: dict, *sleutels: str) -> tuple[bool, str]:
@@ -352,7 +371,7 @@ def haal_inventory() -> dict:
     except OSError as e:
         raise ClusterForgeError(f"CF-leestoken niet leesbaar: {e}")
     try:
-        with httpx.Client(timeout=config.CLUSTERFORGE_TIMEOUT) as c:
+        with _cf_client() as c:
             r = c.get(config.CLUSTERFORGE_INVENTORY_URL, headers=headers)
             r.raise_for_status()
             data = r.json()
@@ -424,8 +443,8 @@ def normaliseer_inventory(raw: dict | None) -> list[dict]:
         node_type = str(n.get("node_type") or n.get("kind") or "unknown").lower()
         rauwe_tags = n.get("tags")
         tags = [str(t).lower() for t in rauwe_tags] if isinstance(rauwe_tags, list) else []
-        wegwerp = (any(w in node_type for w in _CF_KLOON_WOORDEN)
-                   or any(t in _CF_KLOON_WOORDEN for t in tags))
+        wegwerp = (node_type.strip() in _CF_KLOON_WOORDEN
+                   or any(t.strip() in _CF_KLOON_WOORDEN for t in tags))
         prox = n.get("proxmox") if isinstance(n.get("proxmox"), dict) else {}
         # Echte NodeProxmox: 'type' (qemu/lxc), 'vmid', 'host'. Oudere vormen ook.
         vm_type_ruw = str(prox.get("type") or prox.get("vm_type") or n.get("vm_type") or "").lower()
@@ -515,31 +534,55 @@ def sync_targets_vanuit_cf() -> dict:
             n_wegwerp += 1
         else:
             n_productie += 1
-        bestaat = db.query("SELECT id FROM targets WHERE ip = %s", (d["ip"],))
+        bestaat = db.query("""SELECT id, doeltype, pentest_allowed, rollback_allowed,
+                                     vm_id, proxmox_node FROM targets WHERE ip = %s""", (d["ip"],))
         if bestaat:
-            # Bestaand doel: metadata + doeltype + CF-toestemmingen bijwerken, in_scope
-            # ONGEMOEID laten (Jonas' keuze). De toestemmingen worden ALTIJD overschreven
-            # met wat CF nu zegt — zo trekt een node die van kloon naar productie gaat
-            # zijn pentest/rollback-recht fail-safe weer in.
+            # PT-06 (security review 21-12): CF STELT VOOR, de beheerder BESLIST.
+            # Vroeger overschreef de sync doeltype, aanval- en rollbackrecht, vm_id en
+            # node van een bestaand doel (ook een doel dat al in scope stond). Nu:
+            #   - INTREKKEN mag automatisch (kloon -> productie, recht aan -> uit);
+            #   - TOEKENNEN nooit: dat komt in cf_voorstel en de beheerder zet het zelf
+            #     aan op de doelpagina (komt dan in het actielogboek);
+            #   - vm_id en proxmox_node enkel invullen als ze nog leeg zijn (die kiezen
+            #     welke gast snapshot en rollback raken, zie PT-07).
+            oud = bestaat[0]
+            oud_wegwerp = (oud.get("doeltype") or "productie") == "wegwerp"
+            doeltype = "wegwerp" if (oud_wegwerp and d["doeltype"] == "wegwerp") else "productie"
+            pentest = bool(oud.get("pentest_allowed")) and d["pentest_allowed"] and doeltype == "wegwerp"
+            rollback = bool(oud.get("rollback_allowed")) and d["rollback_allowed"] and doeltype == "wegwerp"
+            voorstel = {}
+            if d["doeltype"] == "wegwerp" and doeltype != "wegwerp":
+                voorstel["doeltype"] = "wegwerp"
+            if d["pentest_allowed"] and not pentest:
+                voorstel["pentest_allowed"] = True
+            if d["rollback_allowed"] and not rollback:
+                voorstel["rollback_allowed"] = True
+            for veld in ("vm_id", "proxmox_node"):
+                if d[veld] and oud.get(veld) and str(d[veld]) != str(oud.get(veld)):
+                    voorstel[veld] = d[veld]
             db.execute(
                 """UPDATE targets
                    SET hostname = COALESCE(NULLIF(%s,''), hostname),
                        vlan = COALESCE(%s, vlan),
                        rol = COALESCE(NULLIF(%s,''), rol),
-                       proxmox_node = COALESCE(NULLIF(%s,''), proxmox_node),
-                       vm_id = COALESCE(%s, vm_id),
+                       proxmox_node = COALESCE(proxmox_node, NULLIF(%s,'')),
+                       vm_id = COALESCE(vm_id, %s),
                        vm_type = %s,
                        doeltype = %s,
                        pentest_allowed = %s,
                        pentest_venster = NULLIF(%s,''),
                        rollback_allowed = %s,
-                       cf_node_id = COALESCE(NULLIF(%s,''), cf_node_id)
+                       cf_node_id = COALESCE(NULLIF(%s,''), cf_node_id),
+                       cf_voorstel = %s
                    WHERE ip = %s""",
                 (d["hostname"], d["vlan"], d["rol"], d["proxmox_node"],
-                 d["vm_id"], d["vm_type"], d["doeltype"],
-                 d["pentest_allowed"], d["pentest_venster"], d["rollback_allowed"],
-                 d["cf_node_id"], d["ip"]),
+                 d["vm_id"], d["vm_type"], doeltype,
+                 pentest, d["pentest_venster"], rollback,
+                 d["cf_node_id"], json.dumps(voorstel) if voorstel else None, d["ip"]),
             )
+            if voorstel:
+                _log.info("CF stelt voor doel %s meer rechten of een andere gast voor (%s); niet "
+                          "toegepast, beheerder beslist", oud["id"], ", ".join(sorted(voorstel)))
             bijgewerkt += 1
         else:
             # Nieuw doel: toevoegen, maar NOOIT auto-in_scope (fail-safe).
@@ -662,7 +705,7 @@ def push_findings(target: dict, finding_ids: list[str], xml_pad: str | None = No
             files.append(("file", (pad.name, pad.read_bytes(), "application/xml")))
 
     try:
-        with httpx.Client(timeout=config.CLUSTERFORGE_TIMEOUT) as c:
+        with _cf_client() as c:
             r = c.post(config.CLUSTERFORGE_FINDINGS_URL, headers=headers,
                        data=data, files=files or None)
             r.raise_for_status()
