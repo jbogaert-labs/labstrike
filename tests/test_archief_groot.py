@@ -103,7 +103,7 @@ def test_grens_voor_pdf(monkeypatch):
     monkeypatch.setattr(archief.db, "query", lambda *a, **k: [])
     monkeypatch.setattr(rapport, "laad_opdracht", lambda oid: {"id": oid, "naam": "k"})
     monkeypatch.setattr(actielog, "verifieer_keten", lambda: {"ok": True})
-    monkeypatch.setattr(rapport, "genereer", lambda oid, taal, f: gevraagd.append(f) or (
+    monkeypatch.setattr(rapport, "genereer", lambda oid, taal, f, **_: gevraagd.append(f) or (
         ("<h1>r</h1>", "r") if f == "html" else (b"%PDF", "r")))
     for n, pdf in ((3, True), (4, False)):
         gevraagd.clear()

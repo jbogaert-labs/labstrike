@@ -29,7 +29,7 @@ def nep(tmp_path, monkeypatch):
     monkeypatch.setattr(archief.db, "query", query)
     monkeypatch.setattr(rapport, "laad_opdracht", lambda oid: {"id": oid, "naam": "Klant"})
     monkeypatch.setattr(rapport, "laad_gegevens", lambda o: {"doelen": [], "bevindingen": []})
-    monkeypatch.setattr(rapport, "genereer", lambda oid, taal, f: ("<h1>r</h1>", "r") if f == "html" else (b"%PDF", "r"))
+    monkeypatch.setattr(rapport, "genereer", lambda oid, taal, f, **_: ("<h1>r</h1>", "r") if f == "html" else (b"%PDF", "r"))
     monkeypatch.setattr(actielog, "verifieer_keten", lambda: {"ok": True})
     return stand
 

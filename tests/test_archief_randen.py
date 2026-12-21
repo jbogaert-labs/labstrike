@@ -45,7 +45,7 @@ def nep(tmp_path, monkeypatch):
     monkeypatch.setattr(rapport, "laad_opdracht", lambda oid: {"id": oid, "naam": "Klant/Z"})
     monkeypatch.setattr(rapport, "laad_gegevens", lambda o: {"doelen": [], "bevindingen": []})
 
-    def genereer(oid, taal, formaat):
+    def genereer(oid, taal, formaat, **_):
         if formaat == "pdf" and stand["pdf_stuk"]:
             raise rapport.RapportFout("PDF-motor niet beschikbaar")
         return ("<h1>r</h1>", "r.html") if formaat == "html" else (b"%PDF", "r.pdf")
@@ -102,3 +102,24 @@ def test_manifest_klopt_en_commando_geredigeerd(nep):
     runs = z.read("data/runs.json").decode()
     assert "Geheim77" not in runs and "FOUTEN.txt" not in z.namelist()
     assert "toestemming_bestand" not in z.read("opdracht/opdracht.json").decode()
+
+
+def test_keten_een_keer_gecontroleerd(monkeypatch):
+    # Het archief controleert de hash-keten één keer en geeft die uitkomst door aan
+    # beide rapporten en aan logboek/keten.json (elke controle loopt alle regels af).
+    from backend import actielog, archief, rapport
+    tellingen = []
+    keten = {"ok": True, "aantal": 1, "laatste_id": 1, "laatste_hash": "h"}
+    monkeypatch.setattr(actielog, "verifieer_keten", lambda *a, **k: tellingen.append(1) or keten)
+    gekregen = []
+    monkeypatch.setattr(rapport, "genereer",
+                        lambda oid, taal, f, keten=None: gekregen.append(keten) or ("<h1>r</h1>", "r"))
+    monkeypatch.setattr(rapport, "laad_opdracht", lambda oid: {"id": oid, "naam": "x"})
+    monkeypatch.setattr(archief.db, "query", lambda *a, **k: [])
+    monkeypatch.setattr(archief, "_actielog_regels", lambda oid: [])
+    try:
+        archief.bouw(1)
+    except Exception:
+        pass   # onderdelen zonder echte DB mogen falen; het gaat om de ketencontrole
+    assert len(tellingen) == 1
+    assert gekregen and all(k is keten for k in gekregen)

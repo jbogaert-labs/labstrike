@@ -37,7 +37,7 @@ def nep(tmp_path, monkeypatch):
     monkeypatch.setattr(archief.db, "query", query)
     monkeypatch.setattr(rapport, "laad_opdracht", lambda oid: {"id": oid, "naam": stand["naam"]})
     monkeypatch.setattr(rapport, "laad_gegevens", lambda o: {"doelen": [], "bevindingen": []})
-    monkeypatch.setattr(rapport, "genereer", lambda oid, taal, f: ("<h1>r</h1>", "r") if f == "html"
+    monkeypatch.setattr(rapport, "genereer", lambda oid, taal, f, **_: ("<h1>r</h1>", "r") if f == "html"
                         else (_ for _ in ()).throw(rapport.RapportFout(
                             "PDF-motor niet beschikbaar: cannot load /usr/lib/libpango.so")))
     monkeypatch.setattr(actielog, "verifieer_keten", lambda: {"ok": True})

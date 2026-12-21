@@ -96,17 +96,26 @@ def bouw(opdracht_id: int) -> tuple[bytes, str]:
                       f"(grens {config.ARCHIEF_PDF_MAX_BEVINDINGEN}). De HTML-rapporten zitten er wel "
                       "in; maak de PDF apart via Rapport.")
 
+    # De hele hash-keten één keer controleren en die uitkomst overal gebruiken (rapport-
+    # anker NL, EN en logboek/keten.json). WAAROM: elke controle loopt ALLE logregels af;
+    # drie keer na elkaar maakte een groot archief merkbaar trager, zonder meerwaarde.
+    try:
+        keten = actielog.verifieer_keten()
+    except Exception as e:
+        keten = None
+        fouten.append(_fout("actielogboek (keten)", e))
+
     # 1. Rapporten. HTML altijd; PDF enkel als WeasyPrint er is en de opdracht niet te groot is.
     for taal in ("nl", "en"):
         try:
-            html, _ = rapport.genereer(opdracht_id, taal, "html")
+            html, _ = rapport.genereer(opdracht_id, taal, "html", keten=keten)
             bestanden[f"rapport/rapport-{taal}.html"] = html.encode("utf-8")
         except Exception as e:
             fouten.append(_fout(f"rapport {taal} (html)", e))
         if not pdf_mag:
             continue
         try:
-            pdf, _ = rapport.genereer(opdracht_id, taal, "pdf")
+            pdf, _ = rapport.genereer(opdracht_id, taal, "pdf", keten=keten)
             bestanden[f"rapport/rapport-{taal}.pdf"] = pdf
         except Exception as e:
             fouten.append(_fout(f"rapport {taal} (pdf)", e))
@@ -172,7 +181,7 @@ def bouw(opdracht_id: int) -> tuple[bytes, str]:
         bestanden["logboek/actielog.jsonl"] = "".join(
             jsonveilig.dumps(dict(r)) + "\n" for r in regels
         ).encode("utf-8")
-        bestanden["logboek/keten.json"] = _json(actielog.verifieer_keten())
+        bestanden["logboek/keten.json"] = _json(keten if keten is not None else actielog.verifieer_keten())
     except Exception as e:
         fouten.append(_fout("actielogboek", e))
 
