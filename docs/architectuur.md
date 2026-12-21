@@ -130,8 +130,10 @@ The layers, from outside to inside (see the `add_middleware` order in `backend/m
    starts with `https://`. An expired, revoked, forged or oddly filled session means
    logging in again, never a 500 (#245).
 3. `backend/auth.py`: login through Authentik. `AUTH_ENABLED=auto` (default) means: without
-   a complete Authentik configuration the dashboard is locked (viewing is allowed, changing
-   is not, STOP still works). Admin actions require a group from `AUTH_BEHEER_GROUPS`.
+   a complete Authentik configuration and without a local account the dashboard is locked:
+   it serves only a set-up page (how to create the first account), `/health`, static
+   files and STOP. No targets, findings, reports or logs are shown until someone can sign
+   in. A visitor without a session is never treated as an administrator. Admin actions require a group from `AUTH_BEHEER_GROUPS`.
    Sessions can be revoked all at once (table `auth_status`).
    Besides Authentik there are **local accounts** (table `lokale_gebruikers`, managed with
    `backend/lokale_accounts.py` inside the container): password only as a scrypt hash, a

@@ -112,5 +112,6 @@ def test_zonder_lokaal_bij_db_fout_oude_stand(geen_oidc, modus):  # noqa: F811
     geen_oidc.setattr(la, "aantal_actief", _ECHT_AANTAL)
     geen_oidc.setattr(db, "query", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("db weg")))
     c = TestClient(_app(), follow_redirects=False)
-    assert c.get("/").status_code == (200 if modus == "auto" else 503)
+    # auto: vergrendeld = enkel de instelpagina (PT-01: 403); aan: fail-closed 503.
+    assert c.get("/").status_code == (403 if modus == "auto" else 503)
     assert config.AUTH_ENABLED is True

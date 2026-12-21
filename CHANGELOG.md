@@ -65,6 +65,23 @@ as release notes; the app shows them on *About & updates*.
   a cycle that hangs, every target unreachable, or no cycle for two hours.
 
 ### Security
+- **Locked mode no longer shows any data.** Without a way to sign in (login mode `auto`, no
+  complete OIDC configuration and no local account) the dashboard used to serve every read:
+  findings, raw tool output, reports, CSV/JSON exports, the action log, the engagement archive
+  with client contact details, and a live Proxmox call with the stored token. Locked mode now
+  serves only a set-up page that explains how to create the first account, plus `/health`,
+  static files, the language switch and STOP. Reading a page in this state no longer writes
+  to the action log. *(Security review PT-01, High)*
+- **A visitor without a session is never an administrator.** With `AUTH_BEHEER_GROUPS` empty,
+  the administrator check also passed a request without any session, so the second lock in
+  the route handlers was open exactly when the login was. *(PT-01)*
+- **`GET /proxmox/test` requires an administrator.** It uses the stored Proxmox token and
+  lists the node's guests. *(PT-01)*
+- **Secret form fields never reach the action log.** Redaction worked on field names only,
+  so the Nginx Proxy Manager field `login` (`e-mail:password`) was stored in clear text in
+  the append-only action log. Every field that a module marks as secret is now redacted,
+  whatever its name. **Action for existing installs:** change the NPM password of every
+  target that was saved with a login; the old log rows cannot be edited. *(PT-03, Medium)*
 - **Content-Security-Policy now sets `form-action`.** Forms may only post to the app itself
   (plus the Authentik host when OIDC login is configured, for the logout redirect). Before,
   `default-src` did not cover form targets, so injected markup could post data to any site.

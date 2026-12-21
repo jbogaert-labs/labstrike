@@ -216,6 +216,17 @@ def health(max_age: int = _HEALTH_TTL) -> dict:
     return snapshot
 
 
+def list_nodes() -> list[str]:
+    """Read-only: de namen van de nodes van dit cluster (GET /nodes, vast pad)."""
+    try:
+        with _client() as c:
+            r = c.get("/nodes")
+            r.raise_for_status()
+            return [str(n["node"]) for n in _data(r, []) if isinstance(n, dict) and n.get("node")]
+    except httpx.HTTPError as e:
+        raise ProxmoxError(f"nodes opvragen mislukt: {e}")
+
+
 def list_vms(node: str) -> list[dict]:
     """Read-only: alle VM's én containers op een node (handig om vm_id's te vinden)."""
     _controleer_pad(node)

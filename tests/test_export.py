@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from fastapi.testclient import TestClient
 
 from backend import export, main, rapport
+from backend.config import config
 
 NU = datetime(2026, 11, 30, tzinfo=timezone.utc)
 OPDRACHT = rapport.normaliseer_opdracht({"id": 9, "naam": "Klant Z", "klant": "Z BV"})
@@ -57,6 +58,8 @@ def test_csv_redactie_en_injectie(monkeypatch):
 
 def test_json_en_route(monkeypatch):
     _nep(monkeypatch)
+    # PT-01: zonder login is er niets te lezen; deze test gaat over de export zelf.
+    monkeypatch.setattr(config, "AUTH_ENABLED", False)
     c = TestClient(main.app)
     r = c.get("/opdrachten/9/bevindingen.json")
     assert r.status_code == 200 and "bevindingen-Klant-Z.json" in r.headers["content-disposition"]

@@ -62,9 +62,11 @@ def test_rapport_laat_buiten_scope_en_zonder_doel_weg(monkeypatch):
 def test_dashboard_en_rapport_tellen_hetzelfde(monkeypatch):
     from fastapi.testclient import TestClient
     from backend import actielog, db
-    from backend.config import config
     from backend.main import app
-    monkeypatch.setattr(config, "AUTH_ENABLED", False)
+    # PT-01: zonder login is er niets te lezen. Op het config-object dat de
+    # middleware gebruikt (een andere test kan backend.config herladen).
+    from backend import auth as _auth
+    monkeypatch.setattr(_auth.config, "AUTH_ENABLED", False)
     monkeypatch.setattr(actielog, "log_actie", lambda *a, **k: None)
     naam = "telling-" + uuid.uuid4().hex[:8]
     eid = db.execute("INSERT INTO engagements (naam, klant) VALUES (%s, 'test') RETURNING id", (naam,))["id"]

@@ -84,13 +84,15 @@ def test_terugval_en_invulling(monkeypatch):
     assert i18n.taal_van(object()) == "en"                           # geen cookies
 
 
-def test_taalkeuze_cookie_en_geen_open_redirect():
+def test_taalkeuze_cookie_en_geen_open_redirect(monkeypatch):
     c = TestClient(main.app)
     r = c.post("/taal", data={"taal": "nl", "terug": "//evil.example"}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/"
     assert "taal=nl" in r.headers.get("set-cookie", "")
     r = c.post("/taal", data={"taal": "../x", "terug": "/beheer/over"}, follow_redirects=False)
     assert r.headers["location"] == "/beheer/over" and "set-cookie" not in r.headers
+    # PT-01: de pagina zelf lezen vraagt een login; hier login uit om de taal te zien.
+    monkeypatch.setattr(config, "AUTH_ENABLED", False)
     c.cookies.set("taal", "nl")
     assert "Over &amp; updates" in c.get("/beheer/over").text
     c.cookies.set("taal", "en")

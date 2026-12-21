@@ -17,6 +17,13 @@ db_nodig = pytest.mark.skipif(os.environ.get("ORCH_TEST_DB") != "1",
 IP = "10.0.250.95"
 
 
+@pytest.fixture(autouse=True)
+def _login_uit(monkeypatch):
+    # PT-01: zonder login is er niets te lezen; deze tests gaan over de runlijst zelf.
+    from backend.config import config
+    monkeypatch.setattr(config, "AUTH_ENABLED", False)
+
+
 @pytest.fixture(scope="module")
 def client_en_doel():
     from fastapi.testclient import TestClient

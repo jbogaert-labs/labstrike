@@ -16,8 +16,8 @@ empty means the GitHub reporting page of `BRONCODE_URL`.
 - **Login**: create a local account with MFA before you expose the dashboard
   (`docker compose exec orchestrator python -m backend.lokale_accounts aanmaken <name>`).
   Authentik/OIDC is optional and comes on top; it never replaces the local login.
-  Without any login the dashboard is locked (read-only), but it still shows your
-  targets and findings: never put it on the internet in that state.
+  Without any login the dashboard is locked: it shows only a set-up page and the STOP
+  button, no targets, findings, reports or logs.
 - **API docs**: `/docs`, `/redoc` and `/openapi.json` are off by default (`API_DOCS=false`).
 - **Scope**: `SCOPE_ALLOWED_SUBNETS` and `SCOPE_NEVER_TOUCH` are enforced in code before
   every action; production targets are scan-only.

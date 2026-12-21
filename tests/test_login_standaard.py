@@ -74,7 +74,9 @@ def _modus(mp, modus):
 def test_auto_zonder_login_is_vergrendeld(geen_oidc):
     _modus(geen_oidc, "auto")
     c = TestClient(_app())
-    assert c.get("/").status_code == 200            # kijken mag
+    # PT-01: vergrendeld = enkel de instelpagina, geen dashboard-inhoud meer.
+    r = c.get("/")
+    assert r.status_code == 403 and "lokale_accounts aanmaken" in r.text and "ok" != r.text
     r = c.post("/run")
     assert r.status_code == 403 and "Vergrendeld" in r.text
     assert "/scheduler/stop" in r.text              # STOP-knop op de weigerpagina
@@ -106,8 +108,9 @@ def test_forward_auth_van_vertrouwde_proxy(geen_oidc):
     assert proxy.get("/wie", headers=h).json()["actor"] == "ui:jonas"
     # Zonder header via de proxy: nog steeds vergrendeld.
     assert proxy.post("/run").status_code == 403
-    # Geen cookie met de login: een volgende request zonder header is niet ingelogd.
-    assert proxy.get("/wie").json()["actor"] == "ui"
+    # Geen cookie met de login: een volgende request zonder header is niet ingelogd
+    # (PT-01: en krijgt dus enkel de instelpagina, niet de route zelf).
+    assert proxy.get("/wie").status_code == 403
 
 
 def test_forward_auth_header_van_elders_genegeerd(geen_oidc):
