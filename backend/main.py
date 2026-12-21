@@ -1696,14 +1696,15 @@ def proxmox_test(request: Request, node: str = ""):
     node = node or config.PROXMOX_NODE
     try:
         versie = proxmox.test_connection()
+        vms = []
         if node:
             # Een node uit de URL gaat nooit zelf in een API-pad: eerst de vorm (H10),
             # dan enkel een naam die Proxmox zelf als node van dit cluster noemt.
             proxmox._controleer_pad(node)
-            node = next((n for n in proxmox.list_nodes() if n == node), "")
-            if not node:
+            bekend = next((n for n in proxmox.list_nodes() if n == node), "")
+            if not bekend:
                 return {"ok": False, "fout": "onbekende Proxmox-node"}
-        vms = proxmox.list_vms(node) if node else []
+            vms = proxmox.list_vms(bekend)
         return {
             "ok": True,
             "proxmox_versie": versie,
