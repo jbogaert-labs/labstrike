@@ -38,6 +38,8 @@ def px(tmp_path, monkeypatch):
         paden.append(req.url.path)
         if req.url.path.endswith("/version"):
             return httpx.Response(200, json={"data": {"version": "8.3.1"}})
+        if req.url.path.endswith("/nodes"):
+            return httpx.Response(200, json={"data": [{"node": "I9"}]})
         if req.url.path.endswith("/status"):
             return httpx.Response(200, json={"data": {"status": "stopped", "exitstatus": "OK"}})
         if req.method == "GET":
@@ -97,6 +99,7 @@ def test_proxmox_test_route(px, c):
     r = c.get("/proxmox/test", params={"node": "../access/acl"})
     assert r.json()["ok"] is False and "ongeldige Proxmox-node" in r.json()["fout"]
     assert all("access" not in p for p in paden)
+    assert c.get("/proxmox/test", params={"node": "pve-elders"}).json()["fout"] == "onbekende Proxmox-node"
     r = c.get("/proxmox/test", params={"node": "I9"}).json()
     assert r["ok"] and r["proxmox_versie"]["version"] == "8.3.1"
     assert {"vmid": 101, "naam": "kloon", "type": "qemu", "status": "running"} in r["vms"]
