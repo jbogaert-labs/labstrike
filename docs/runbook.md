@@ -533,10 +533,16 @@ nothing changes or it becomes stricter. A ClusterForge failure never opens up a 
   from `_CF_KLOON_WOORDEN` in `backend/clusterforge.py`) becomes **disposable**.
   `production`, `unknown`, a missing or unknown `node_type`: all **production**, and
   production only gets scans.
-- `pentest_allowed` and `rollback_allowed` are overwritten on every sync with what
-  ClusterForge says **now**. Anything unclear counts as no. On a production target they are
-  always off, whatever ClusterForge sends. A node that moves from clone to production
-  therefore loses its attack permission on the next sync.
+- For a target that already exists, the sync only **withdraws**: a node that moves from
+  clone to production, or loses `pentest_allowed` or `rollback_allowed` in ClusterForge,
+  loses it here on the next sync. Granting is never automatic: if ClusterForge proposes
+  more (disposable, attack or rollback permission) or a different `vm_id` or Proxmox node,
+  the target page shows "ClusterForge proposes (not applied)" and an administrator applies
+  it by editing the target. `vm_id` and the node of an existing target are only filled in
+  when they are empty.
+- `node_type` and tags are compared exactly (`clone-source` is not a clone).
+- The ClusterForge URLs must use `https://`; over `http://` no key is sent and the sync
+  fails, unless `CLUSTERFORGE_HTTP_TOESTAAN=true` (trusted LAN only).
 
 **What to check:**
 
@@ -555,8 +561,8 @@ nothing changes or it becomes stricter. A ClusterForge failure never opens up a 
    is the cause, not the orchestrator. Change it there and click
    **⟳ Sync from ClusterForge**.
 6. Never set a target to disposable by hand to work around a ClusterForge error. The next
-   sync sets it back to what ClusterForge says anyway, and until then a production target
-   could be attacked.
+   sync withdraws it again when ClusterForge says production, and until then a production
+   target could be attacked.
 
 ## 17. Proxmox unreachable or snapshot failed
 
@@ -576,6 +582,21 @@ Read-only scans do not need Proxmox and keep running. In short: when Proxmox has
 | Run blocked: `Proxmox task ended with an error: …` | Proxmox refused the snapshot (node disk full, lock, …) | No attack. |
 | Run blocked: `previous rollback on this target failed …` | See the red bar on the target page | No destructive run on this target until **Checked**. Read-only runs are still allowed. |
 | Target page: red bar **⚠ Rollback failed** | Rolling back after the attack failed | The target may still be half attacked. The rollback point stays; the clean-up skips it. |
+
+**Which guest is touched.** Before the snapshot the orchestrator reads the guest's own
+address from Proxmox (the static `ip=` of a container or of cloud-init, otherwise the
+container's interfaces or the QEMU guest agent) and refuses when it is not the target
+address, or when no address can be determined. With `PROXMOX_VMID_RANGE` (for example
+`9100-9199`) every snapshot, start, rollback and delete outside that range is refused as
+well. Recommended on the Proxmox side: a token with privilege separation, limited to a pool
+that holds only disposable guests, with `VM.Audit` (read the configuration) and, for VMs
+with DHCP, `VM.Monitor` or `VM.GuestAgent.Audit` (read the guest agent).
+
+| What you see | Cause | What the orchestrator does |
+|---|---|---|
+| Run blocked: `… does not have the target address …` | The `vm_id` of the target belongs to another guest | No snapshot, no attack. Correct the `vm_id` on the target page. |
+| Run blocked: `address of vm … cannot be determined` | DHCP guest without a running guest agent, or the token may not read the configuration | No attack. Give the guest a static address or install the guest agent; check the token privileges. |
+| Run blocked: `vm_id … outside PROXMOX_VMID_RANGE` | The target's `vm_id` is outside the configured range | No attack. |
 
 Every snapshot attempt, successful or not, is in `/logboek` as `proxmox.snapshot.start` and
 `proxmox.snapshot.einde`. On an error the result is `FOUT: …` (error). The token never

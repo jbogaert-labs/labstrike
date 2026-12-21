@@ -92,6 +92,8 @@ class Config:
     ]
     # Enkel privé-adressen (RFC 1918) toelaten als doel; vangnet tegen een typfout naar een publiek IP.
     ONLY_PRIVATE_RANGES = _bool("ONLY_PRIVATE_RANGES", True)
+    # De eigen adressen van de orchestrator-machine zijn nooit een doel (harde lijst, samen met de AI-server uit OLLAMA_URL). Enkel uitzetten om te testen.
+    SCOPE_EIGEN_ADRESSEN_BLOKKEREN = _bool("SCOPE_EIGEN_ADRESSEN_BLOKKEREN", True)
     # Naam van wie de scope bevestigde; komt in de homelab-opdracht en het rapport.
     SCOPE_CONFIRMED_BY = os.environ.get("SCOPE_CONFIRMED_BY", "")
 
@@ -124,6 +126,8 @@ class Config:
     PROXMOX_VERIFY_TLS = _tls_verify("PROXMOX_VERIFY_TLS")  # True | False | pad-naar-CA-bundle
     PROXMOX_TIMEOUT = _int("PROXMOX_TIMEOUT", "30")        # per HTTP-call
     PROXMOX_TASK_TIMEOUT = _int("PROXMOX_TASK_TIMEOUT", "120")  # wachten op een snapshot-taak
+    # Bereik van vm_id's (bv. 9100-9199) waarop snapshot, start, rollback en verwijderen mogen; leeg = geen bereik (enkel de adrescontrole). Aanbevolen: enkel de wegwerp-klonen.
+    PROXMOX_VMID_RANGE = os.environ.get("PROXMOX_VMID_RANGE", "")
     # Rollback-beleid na een destructieve aanval: always | never | ask
     ROLLBACK_POLICY = os.environ.get("ROLLBACK_POLICY", "always").strip().lower()
     # Snapshot-opruiming (fase 5): verlaten orchestrator-snapshots (naam 'preattack-*')
@@ -144,6 +148,8 @@ class Config:
     CLUSTERFORGE_TOKEN_FILE = os.environ.get("CLUSTERFORGE_TOKEN_FILE", "/app/config/clusterforge_token")
     # Time-out per HTTP-call naar ClusterForge (s).
     CLUSTERFORGE_TIMEOUT = _int("CLUSTERFORGE_TIMEOUT", "30")
+    # ClusterForge-URL's over gewoon http:// toestaan (de sleutel gaat dan leesbaar over het netwerk). Standaard uit: enkel https://.
+    CLUSTERFORGE_HTTP_TOESTAAN = _bool("CLUSTERFORGE_HTTP_TOESTAAN", False)
     # Patch-status / terug-lezen. ClusterForge kent GÉÉN apart enrollment-endpoint:
     # de importsleutel (cfi_…, in het token-bestand) IS de aanmelding. Na een import
     # geeft CF een run_id terug; met die id lezen we later terug wat CF automatisch

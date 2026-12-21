@@ -31,27 +31,105 @@ from urllib.parse import urlsplit
 
 from .config import config
 
+# PT-08 (security review 21-12): de harde nooit-aanraken-lijst was leeg met de
+# standaard OLLAMA_URL (een hostnaam: host.docker.internal) en bevatte nooit de eigen
+# adressen van de orchestrator. Nu: de host van OLLAMA_URL wordt opgelost (elk adres
+# telt), plus de lokale adressen van deze machine. Beide kort gecachet (DNS en
+# /proc lezen bij elke scope-check zou te duur zijn).
+_CACHE_SEC = 60.0
+_cache: dict[str, tuple[float, tuple[str, ...]]] = {}
+
+
+def _gecachet(sleutel: str, maak) -> tuple[str, ...]:
+    import time
+    nu = time.monotonic()
+    hit = _cache.get(sleutel)
+    if hit and nu - hit[0] < _CACHE_SEC:
+        return hit[1]
+    waarde = tuple(maak())
+    _cache[sleutel] = (nu, waarde)
+    return waarde
+
+
+def _als_net(adres: str) -> str:
+    return adres + ("/128" if ":" in adres else "/32")
+
+
 def _ai_hosts() -> list[str]:
-    """IP-adres van de AI-server (host van OLLAMA_URL als dat een letterlijk IP is). WAAROM: de machine waarop het taalmodel draait mag nooit een doel zijn, ook
-    niet als SCOPE_NEVER_TOUCH leeg of fout is. Publieke release (13-12): dit vervangt het
-    vroegere hardgecodeerde adres van één installatie."""
-    uit = []
+    """Adressen van de AI-server (host van OLLAMA_URL; een naam wordt opgelost). WAAROM:
+    de machine waarop het taalmodel draait mag nooit een doel zijn, ook niet als
+    SCOPE_NEVER_TOUCH leeg of fout is."""
     host = urlsplit(str(getattr(config, "OLLAMA_URL", "") or "")).hostname or ""
+    if not host:
+        return []
     try:
         ipaddress.ip_address(host)
+        return [_als_net(host)]
     except ValueError:
-        return uit
-    uit.append(host + ("/128" if ":" in host else "/32"))
-    return uit
+        pass
+
+    def los_op():
+        try:
+            infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
+        except (OSError, UnicodeError):
+            return ()
+        return sorted({_als_net(i[4][0].split("%")[0]) for i in infos})
+    return list(_gecachet("ai:" + host, los_op))
+
+
+def _eigen_adressen() -> list[str]:
+    """Lokale adressen van deze machine (de orchestrator; in de bronstack met host-
+    netwerk dus de host zelf). Uit /proc (geen extra pakket); loopback telt niet mee
+    (die weigeren de poorten al apart). Leeg als /proc niet leesbaar is."""
+    if not getattr(config, "SCOPE_EIGEN_ADRESSEN_BLOKKEREN", True):
+        return []
+
+    def lees():
+        uit: set[str] = set()
+        try:   # IPv4: in fib_trie staat elk lokaal adres als "|-- a.b.c.d" + "/32 host LOCAL"
+            vorige = ""
+            with open("/proc/net/fib_trie") as f:
+                for regel in f:
+                    r = regel.strip()
+                    if r.startswith("|--"):
+                        vorige = r[3:].strip()
+                    elif "/32 host LOCAL" in r and vorige:
+                        uit.add(vorige)
+        except OSError:
+            pass
+        try:   # IPv6: 32 hex-tekens per regel
+            with open("/proc/net/if_inet6") as f:
+                for regel in f:
+                    hexa = regel.split()[0]
+                    uit.add(str(ipaddress.ip_address(int(hexa, 16))))
+        except (OSError, ValueError, IndexError):
+            pass
+        goed = set()
+        for a in uit:
+            try:
+                ip = ipaddress.ip_address(a)
+            except ValueError:
+                continue
+            if not (ip.is_loopback or ip.is_link_local or ip.is_unspecified):
+                goed.add(_als_net(str(ip)))
+        return sorted(goed)
+    return list(_gecachet("eigen", lees))
+
+
+def harde_nooit() -> list[str]:
+    """PT-08: de ene harde nooit-aanraken-lijst voor ELKE poort (catalogus, web, db,
+    infra): AI-server + eigen adressen. Komt bovenop SCOPE_NEVER_TOUCH."""
+    return _ai_hosts() + [a for a in _eigen_adressen() if a not in _ai_hosts()]
 
 
 class _AltijdNooit:
-    """Harde nooit-aanraken-lijst van de web- en db-modules: de AI-server (zie _ai_hosts).
+    """Harde nooit-aanraken-lijst van alle poorten: de AI-server en de eigen adressen
+    (zie harde_nooit).
     De aanroepers voegen SCOPE_NEVER_TOUCH er altijd aan toe. Wordt bij elk gebruik opnieuw opgebouwd, zodat een
     test of herladen config meteen geldt. Gedraagt zich als een tuple (list(...), in)."""
 
     def _lijst(self) -> tuple[str, ...]:
-        return tuple(_ai_hosts())
+        return tuple(harde_nooit())
 
     def __iter__(self):
         return iter(self._lijst())

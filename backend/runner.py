@@ -228,9 +228,12 @@ def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
             )
         snapname = "preattack-" + datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
         try:
+            # PT-07: de gast moet zelf het doeladres dragen, anders geen snapshot
+            # (en dus geen aanval): nooit een andere VM terugrollen.
             proxmox.create_snapshot(
                 node, int(vm_id), target.get("vm_type"), snapname,
                 beschrijving=f"orchestrator: vóór {exploit_id}",
+                verwacht_ip=str(target["ip"]),
             )
         except proxmox.ProxmoxError as e:
             return _blokkeer(target_id, exploit_id, f"GEBLOKKEERD: snapshot mislukt ({e})")

@@ -32,13 +32,17 @@ def test_standaarden_leeg():
 
 
 def test_ai_server_uit_ollama_url(monkeypatch):
+    # PT-08: de harde lijst bevat ook de eigen adressen; hier enkel de AI-server.
+    monkeypatch.setattr(webscope, "_eigen_adressen", lambda: [])
+    webscope._cache.clear()
     monkeypatch.setattr(config, "SCOPE_NEVER_TOUCH", [])
     monkeypatch.setattr(config, "WEBPENTEST_LAN_VIPS", ["10.20.30.0/24"])
     monkeypatch.setattr(config, "OLLAMA_URL", "http://10.20.30.7:11434")
     assert list(webscope._ALTIJD_NOOIT) == ["10.20.30.7/32"] and "10.20.30.7/32" in webscope._ALTIJD_NOOIT
     with pytest.raises(webscope.WebScopeError, match="nooit-aanraken"):
         webscope.controleer_host("10.20.30.7")
-    monkeypatch.setattr(config, "OLLAMA_URL", "http://host.docker.internal:11434")
+    # PT-08: een hostnaam wordt nu opgelost; onoplosbaar = leeg (geen fout).
+    monkeypatch.setattr(config, "OLLAMA_URL", "http://bestaat-niet.invalid:11434")
     assert len(webscope._ALTIJD_NOOIT) == 0
 
 

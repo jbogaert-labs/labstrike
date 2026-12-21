@@ -8,7 +8,7 @@ Elke sleutel die de orchestrator uit de omgeving leest (op de box: `config/confi
 Secrets staan **nooit** in `config.env`: daar staat enkel het pad naar een 600-bestand
 (sleutels die eindigen op `_FILE`).
 
-Aantal sleutels: **191**.
+Aantal sleutels: **194**.
 
 ## Database
 
@@ -28,6 +28,7 @@ Aantal sleutels: **191**.
 | `SCOPE_ALLOWED_SUBNETS` | `"192.168.0.0/16"` | Subnetten (CIDR, spatie- of komma-gescheiden) waarbinnen een doel mag liggen. Buiten = geweigerd. Plugin-image (13-12): ook komma's, omdat de Lokale-AI-catalogus geen spaties in een waarde toelaat. Leeg = geen enkel doel in scope (fail-closed, zo levert de plugin-compose). |
 | `SCOPE_NEVER_TOUCH` | `""` | IP's/subnetten (komma-gescheiden) die NOOIT aangevallen worden, ook niet binnen de scope (bv. de AI-box). Een foute regel blokkeert alle aanvallen (fail-closed, N3). |
 | `ONLY_PRIVATE_RANGES` | `True` | Enkel privé-adressen (RFC 1918) toelaten als doel; vangnet tegen een typfout naar een publiek IP. |
+| `SCOPE_EIGEN_ADRESSEN_BLOKKEREN` | `True` | De eigen adressen van de orchestrator-machine zijn nooit een doel (harde lijst, samen met de AI-server uit OLLAMA_URL). Enkel uitzetten om te testen. |
 | `SCOPE_CONFIRMED_BY` | `""` | Naam van wie de scope bevestigde; komt in de homelab-opdracht en het rapport. |
 
 ## Aanval-engine (fase 1: Kali-docker-container)
@@ -56,6 +57,7 @@ Aantal sleutels: **191**.
 | `PROXMOX_VERIFY_TLS` | `"true"` | True \| False \| pad-naar-CA-bundle |
 | `PROXMOX_TIMEOUT` | `"30"` | per HTTP-call |
 | `PROXMOX_TASK_TIMEOUT` | `"120"` | wachten op een snapshot-taak |
+| `PROXMOX_VMID_RANGE` | `""` | Bereik van vm_id's (bv. 9100-9199) waarop snapshot, start, rollback en verwijderen mogen; leeg = geen bereik (enkel de adrescontrole). Aanbevolen: enkel de wegwerp-klonen. |
 | `ROLLBACK_POLICY` | `"always"` | Rollback-beleid na een destructieve aanval: always \| never \| ask |
 | `SNAPSHOT_CLEANUP_ENABLED` | `True` | Snapshot-opruiming (fase 5): verlaten orchestrator-snapshots (naam 'preattack-*') ouder dan X uur opruimen. WAAROM: als een rollback faalde blijft er een snapshot staan; die stapelen anders op en vreten schijfruimte. We raken ALLEEN onze eigen 'preattack-*'-snapshots aan, nooit die van jou. |
 | `SNAPSHOT_MAX_AGE_HOURS` | `"24"` | Verlaten 'preattack-*'-snapshots ouder dan zoveel uur worden opgeruimd. |
@@ -69,6 +71,7 @@ Aantal sleutels: **191**.
 | `CLUSTERFORGE_URL` | `""` | import-endpoint (nmap) |
 | `CLUSTERFORGE_TOKEN_FILE` | `"/app/config/clusterforge_token"` | 600-bestand met de cfi_-importsleutel van ClusterForge. |
 | `CLUSTERFORGE_TIMEOUT` | `"30"` | Time-out per HTTP-call naar ClusterForge (s). |
+| `CLUSTERFORGE_HTTP_TOESTAAN` | `False` | ClusterForge-URL's over gewoon http:// toestaan (de sleutel gaat dan leesbaar over het netwerk). Standaard uit: enkel https://. |
 | `CLUSTERFORGE_RUN_STATUS_URL` | `""` | Patch-status / terug-lezen. ClusterForge kent GÉÉN apart enrollment-endpoint: de importsleutel (cfi_…, in het token-bestand) IS de aanmelding. Na een import geeft CF een run_id terug; met die id lezen we later terug wat CF automatisch gefixt heeft, via GET op deze URL ({id} wordt ingevuld). Dezelfde sleutel. WAAROM configureerbaar: dit endpoint wordt nog opgeleverd — laat leeg om het terug-lezen uit te zetten (de hertest-lus werkt óók zonder, via zelf-herscan). Auth-stijl: 'bearer' (Authorization: Bearer cfi_…) of 'apikey' (X-API-Key). Publieke release (13-12): geen eigen adres meer als standaard; leeg = uit. |
 | `CLUSTERFORGE_AUTH_STYLE` | `"bearer"` | Hoe de sleutel meegaat: 'bearer' (Authorization: Bearer) of 'apikey' (X-API-Key). |
 | `CLUSTERFORGE_INVENTORY_URL` | `""` | Inventaris-sync. CF levert de cluster-topologie op de IMPORT-ingang: GET /api/import/v1/nodes, achter de cfi_-importsleutel die de orchestrator al heeft. Zet deze URL om de doelen + doeltype + pentest/rollback eruit bij te werken. WAAROM standaard LEEG: aanzetten is een bewuste stap. Leeg = sync uit. Zie /mnt/project-files/clusterforge-integratie/integratie-ontwerp.md. |

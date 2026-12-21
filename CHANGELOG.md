@@ -109,6 +109,24 @@ as release notes; the app shows them on *About & updates*.
     the scheduler and the web, database and infra modules.
   - The STOP button also writes `results/SCHEDULER_STOP`, so a stop survives a database
     outage; releasing STOP removes it.
+- **ClusterForge proposes, the operator decides.** For a target that already exists, the
+  inventory sync used to overwrite the target type, the attack and rollback permissions and
+  the Proxmox VM ID and node, also for targets already in scope. It now only withdraws
+  permissions automatically; anything that grants more, or a different VM ID or node, is
+  stored as a proposal and shown on the target page for an administrator to apply. Clone
+  markers are compared exactly instead of by substring, and the ClusterForge key is only
+  sent over `https://` (new opt-out `CLUSTERFORGE_HTTP_TOESTAAN` for a trusted LAN).
+  *(Security review PT-06, Medium)*
+- **Snapshot and rollback are tied to the target address.** Before the first snapshot the
+  orchestrator reads the guest's own address from Proxmox and refuses when it differs from
+  the target address or cannot be determined. New setting `PROXMOX_VMID_RANGE` limits every
+  snapshot, start, rollback and delete to a range of VM IDs. *(PT-07, Medium)*
+- **The hard never-touch list works with the default configuration.** The host of
+  `OLLAMA_URL` is now resolved (a host name used to leave the list empty), the
+  orchestrator's own addresses are always included (new switch
+  `SCOPE_EIGEN_ADRESSEN_BLOKKEREN`, on by default), and the list now also applies to
+  catalogue attacks, not only to the web, database and infra modules. The effective list
+  is logged at start-up, with a warning when it is empty. *(PT-08, Medium)*
 - **Content-Security-Policy now sets `form-action`.** Forms may only post to the app itself
   (plus the Authentik host when OIDC login is configured, for the logout redirect). Before,
   `default-src` did not cover form targets, so injected markup could post data to any site.

@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import functools
+import ipaddress
 import re
 import threading
 import time
@@ -302,6 +303,103 @@ def _doel_voor_vm(node: str, vm_id: int) -> tuple[int | None, str | None]:
     return None, None
 
 
+# -----------------------------------------------------------------------------
+# PT-07 (security review 21-12): snapshot en rollback werkten op een opgeslagen vm_id
+# die nooit met het doeladres vergeleken werd. Een tikfout, een verschoven import of
+# een waarde uit ClusterForge was genoeg om een ANDERE gast terug te rollen.
+#   1. PROXMOX_VMID_RANGE: buiten dit bereik geen enkele schrijfactie (alle callers).
+#   2. Vóór de snapshot: het adres van de gast zelf (LXC-config/interfaces, QEMU-
+#      guest-agent of cloud-init) moet het doeladres zijn. Niet te bepalen = weigeren.
+# -----------------------------------------------------------------------------
+def _vmid_bereik() -> tuple[int, int] | None:
+    ruw = str(getattr(config, "PROXMOX_VMID_RANGE", "") or "").strip()
+    if not ruw:
+        return None
+    try:
+        lo, hi = (int(x) for x in ruw.split("-", 1))
+    except ValueError:
+        # Fail-closed: een onleesbaar bereik laat niets door.
+        raise ProxmoxError(f"PROXMOX_VMID_RANGE onleesbaar ({ruw[:30]!r}); verwacht bv. 9100-9199")
+    return (lo, hi) if lo <= hi else (hi, lo)
+
+
+def _controleer_bereik(vm_id) -> None:
+    bereik = _vmid_bereik()
+    if bereik and not (bereik[0] <= int(vm_id) <= bereik[1]):
+        raise ProxmoxError(f"vm_id {vm_id} ligt buiten PROXMOX_VMID_RANGE {bereik[0]}-{bereik[1]}")
+
+
+_IP_IN_NET = re.compile(r"(?:^|,)ip6?=([0-9A-Fa-f.:]+)(?:/\d+)?(?:,|$)")
+
+
+def _adressen_uit_tekst(waarde) -> set[str]:
+    """'name=eth0,bridge=vmbr0,ip=10.0.250.9/24' of 'ip=10.0.250.9/24,gw=...' -> {ip}."""
+    uit: set[str] = set()
+    for m in _IP_IN_NET.finditer(str(waarde or "")):
+        try:
+            uit.add(str(ipaddress.ip_address(m.group(1))))
+        except ValueError:
+            pass
+    return uit
+
+
+def adressen_van(node: str, vm_id: int, vm_type: str | None) -> set[str]:
+    """Read-only: de IP-adressen die Proxmox van deze gast kent. Leeg = onbekend."""
+    _controleer_pad(node, vm_id)
+    kind = _kind_path(vm_type)
+    uit: set[str] = set()
+    try:
+        with _client() as c:
+            r = c.get(f"/nodes/{node}/{kind}/{vm_id}/config")
+            r.raise_for_status()
+            conf = _data(r, {})
+            for k, v in conf.items():
+                if re.fullmatch(r"(net|ipconfig)\d+", str(k)):
+                    uit |= _adressen_uit_tekst(v)
+            if uit:
+                return uit
+            # DHCP of geen statisch adres: vraag het de draaiende gast.
+            if kind == "lxc":
+                r = c.get(f"/nodes/{node}/lxc/{vm_id}/interfaces")
+                if r.status_code == 200:
+                    for nic in _data(r, []):
+                        if isinstance(nic, dict):
+                            for veld in ("inet", "inet6"):
+                                adres = str(nic.get(veld) or "").split("/")[0]
+                                try:
+                                    uit.add(str(ipaddress.ip_address(adres)))
+                                except ValueError:
+                                    pass
+            else:
+                r = c.get(f"/nodes/{node}/qemu/{vm_id}/agent/network-get-interfaces")
+                if r.status_code == 200:
+                    res = _data(r, {}).get("result") or []
+                    for nic in res if isinstance(res, list) else []:
+                        for a in (nic.get("ip-addresses") or []) if isinstance(nic, dict) else []:
+                            try:
+                                uit.add(str(ipaddress.ip_address(str(a.get("ip-address", "")))))
+                            except ValueError:
+                                pass
+    except httpx.HTTPError as e:
+        raise ProxmoxError(f"adres van {kind} {vm_id} op '{node}' niet leesbaar: {e}")
+    return {a for a in uit if not ipaddress.ip_address(a).is_loopback}
+
+
+def controleer_vm(node: str, vm_id: int, vm_type: str | None, verwacht_ip: str) -> None:
+    """PT-07: gooit ProxmoxError als de gast buiten PROXMOX_VMID_RANGE valt of het
+    doeladres niet zelf draagt. Onbepaalbaar adres = weigeren (fail-closed)."""
+    _controleer_pad(node, vm_id)
+    _controleer_bereik(vm_id)
+    verwacht = str(ipaddress.ip_address(str(verwacht_ip)))
+    adressen = adressen_van(node, vm_id, vm_type)
+    if not adressen:
+        raise ProxmoxError(f"adres van vm {vm_id} niet te bepalen (geen statisch IP en geen "
+                           "guest-agent/interfaces): snapshot geweigerd")
+    if verwacht not in adressen:
+        raise ProxmoxError(f"vm {vm_id} op '{node}' heeft niet het doeladres {verwacht} "
+                           f"(wel: {', '.join(sorted(adressen))[:120]}): snapshot geweigerd")
+
+
 def _gelogd(actie: str):
     """Decorator: logt start (streng) + einde rond een Proxmox-schrijfactie."""
     def deco(fn):
@@ -312,6 +410,8 @@ def _gelogd(actie: str):
             # Eerst de padstukken (H10): een ongeldige node of naam bereikt Proxmox
             # nooit. ProxmoxError = zelfde pad als een mislukte call (aanval geblokkeerd).
             _controleer_pad(node, vm_id, snap if actie != "proxmox.start" else None)
+            # PT-07: elke schrijfactie enkel binnen PROXMOX_VMID_RANGE (als ingesteld).
+            _controleer_bereik(vm_id)
             commando = _API_SJABLONEN[actie].format(node=node, kind=kind, vm_id=vm_id, snap=snap)
             target_id, ip = _doel_voor_vm(node, vm_id)
             doel = f"{ip} ({kind} {vm_id} op {node})" if ip else f"{kind} {vm_id} op {node}"
@@ -358,9 +458,12 @@ def _wait_for_task(client: httpx.Client, node: str, upid: str) -> None:
 # -----------------------------------------------------------------------------
 @_gelogd("proxmox.snapshot")
 def create_snapshot(node: str, vm_id: int, vm_type: str | None, snapname: str,
-                    beschrijving: str = "") -> str:
+                    beschrijving: str = "", verwacht_ip: str | None = None) -> str:
     """Maakt een snapshot en wacht tot hij klaar is. Geeft de snapshotnaam terug
-    bij succes; gooit ProxmoxError als er ook maar iets misgaat (= geen aanval)."""
+    bij succes; gooit ProxmoxError als er ook maar iets misgaat (= geen aanval).
+    verwacht_ip (PT-07): eerst controleren dat de gast dit adres draagt."""
+    if verwacht_ip is not None:
+        controleer_vm(node, vm_id, vm_type, verwacht_ip)
     kind = _kind_path(vm_type)
     # WAAROM vmstate alleen voor QEMU: bij een VM bepaalt vmstate of ook het RAM
     # mee in de snapshot gaat (0 = enkel schijf). LXC-containers kennen die

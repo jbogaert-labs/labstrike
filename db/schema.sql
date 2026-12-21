@@ -972,6 +972,10 @@ CREATE TABLE IF NOT EXISTS weekoverzichten (
 -- het doel te archiveren. Er wordt NOOIT iets automatisch weggehaald. Idempotent.
 -- -----------------------------------------------------------------------------
 ALTER TABLE targets ADD COLUMN IF NOT EXISTS cf_verdwenen_sinds TIMESTAMPTZ;
+-- PT-06 (security review 21-12): wat ClusterForge voor een BESTAAND doel voorstelt
+-- maar niet automatisch toegepast wordt (wegwerp, aanval-/rollbackrecht, andere
+-- vm_id of node). De beheerder beslist op de doelpagina. NULL = geen voorstel.
+ALTER TABLE targets ADD COLUMN IF NOT EXISTS cf_voorstel JSONB;
 
 -- -----------------------------------------------------------------------------
 -- CF-patchstatus per doel (backlog D10). Elke keer dat we bij ClusterForge
