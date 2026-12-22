@@ -30,6 +30,7 @@
     th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #262b35; vertical-align: top; }
     th { color: #9aa4b2; font-weight: 600; }
     input, select, button { font: inherit; padding: 6px 8px; background: #0f1115; color: #e6e6e6; border: 1px solid #2a2f3a; border-radius: 6px; }
+    select, input { max-width: 100%; box-sizing: border-box; }
     button { background: #1f6feb; border-color: #1f6feb; cursor: pointer; }
     button.secondary { background: #0f1115; border-color: #2a2f3a; }
     code { background: #262b35; padding: 1px 6px; border-radius: 5px; font-size: 12px; }
@@ -341,7 +342,7 @@
         </tr>
         {% endfor %}
       </table>
-      <p class="muted">{{ _th('doel.triage_noot') }}</p>
+      <p class="muted">{{ _th('doel.triage_noot', venster=venster_tekst) }}</p>
       {% else %}<p class="muted">{{ _t('doel.geen_bev') }}</p>{% endif %}
     </section>
 

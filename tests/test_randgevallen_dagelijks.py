@@ -60,6 +60,7 @@ def oud_doel():
     sid = db.execute("INSERT INTO snapshots (target_id, proxmox_snapname) VALUES (%s, 'preattack-eigen') "
                      "RETURNING id", (tid,))["id"]
     yield SimpleNamespace(id=tid, ip=ip, snap=sid)
+    db.execute("DELETE FROM findings WHERE target_id = %s", (tid,))
     db.execute("DELETE FROM snapshots WHERE target_id = %s", (tid,))
     db.execute("DELETE FROM targets WHERE id = %s", (tid,))
 
@@ -88,7 +89,11 @@ def test_doelpagina_toont_opgeruimd(oud_doel, monkeypatch):
     from fastapi.testclient import TestClient
     monkeypatch.setattr(config, "AUTH_ENABLED", False)
     c = TestClient(main.app)
-    assert "opgeruimd</span>" not in c.get(f"/targets/{oud_doel.id}").text
+    monkeypatch.setattr(config, "SCHEDULER_WINDOW_START_MIN", 30)
+    db.execute("INSERT INTO findings (id, target_id, host, port, severity, title) "
+               "VALUES (%s, %s, %s, 80, 'LAAG', 'proef')", ("F-" + uuid.uuid4().hex[:8], oud_doel.id, oud_doel.ip))
+    pagina = c.get(f"/targets/{oud_doel.id}").text
+    assert "opgeruimd</span>" not in pagina and "(:30–:00)" in pagina and "{venster}" not in pagina
     cleanup.boek_opgeruimd(oud_doel.snap)
     assert "opgeruimd</span>" in c.get(f"/targets/{oud_doel.id}").text
 
@@ -202,3 +207,95 @@ def test_export_volgt_de_taal_van_het_scherm(monkeypatch, kop, taal):
 def test_melding_na_hervatten_van_de_ai_sweep():
     m = main._dashboard_melding(SimpleNamespace(query_params={"ai": "hervat"}, cookies={}, headers={}))
     assert m["soort"] == "ok" and "hervat" in str(m["tekst"]).lower()
+
+
+# ---------------------------------------------------------------- (7) meldingen en tellingen
+def test_opdrachtmelding_overleeft_een_ntfy_storing(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from backend import engagements, ntfy, opdrachtwacht as w
+    nu = datetime.now(timezone.utc)
+    events, stuk = [], [True]
+    monkeypatch.setattr(engagements, "actief", lambda: {"id": 987, "actief": True, "venster_eind": nu - timedelta(hours=1)})
+    monkeypatch.setattr(engagements, "_event", lambda *a: events.append(a))
+    monkeypatch.setattr(w, "_al_gemeld", lambda *a: bool(events))
+    monkeypatch.setattr(ntfy, "enabled", lambda: True)
+
+    def verstuur(*a, **k):
+        if stuk[0]:
+            raise ntfy.NtfyError("weg")
+    monkeypatch.setattr(ntfy, "verstuur", verstuur)
+    monkeypatch.setattr(w, "_pogingen", {})
+    assert w._controleer(nu) is None and events == []          # nog niet afgeschreven
+    stuk[0] = False
+    assert w._controleer(nu) == "verlopen" and "ntfy=ja" in events[0][2]
+    # Blijft ntfy weg, dan stopt het na MAX_POGINGEN met een regel in de historiek.
+    events.clear()
+    stuk[0] = True
+    uit = [w._controleer(nu) for _ in range(w.MAX_POGINGEN)]
+    assert uit == [None] * (w.MAX_POGINGEN - 1) + ["verlopen"] and "ntfy=nee" in events[0][2]
+
+
+@pytest.mark.parametrize("dag, uur, eerder, verwacht", [
+    (2, 10, True, True), (2, 10, False, False), (0, 7, True, False)])
+def test_gemist_weekoverzicht_komt_later_die_week(monkeypatch, dag, uur, eerder, verwacht):
+    from datetime import date, datetime
+    from backend import weekoverzicht as w
+    monkeypatch.setattr(config, "WEEKOVERZICHT_DAG", 0)
+    monkeypatch.setattr(config, "WEEKOVERZICHT_UUR", 8)
+    monkeypatch.setattr(w.db, "query", lambda *a: [{"?": 1}] if eerder else [])
+    assert w._gemist(datetime(2026, 12, 7 + dag, uur, tzinfo=w._BE_TZ), date(2026, 12, 7)) is verwacht
+
+
+def test_import_telt_enkel_wat_echt_toegevoegd_is(monkeypatch):
+    from backend import doelimport as d
+    basis = {"hostname": "", "rol": "", "proxmox_node": "", "vm_id": "", "vm_type": "", "target_id": 4}
+    monkeypatch.setattr(d, "lees", lambda t: ([1], None))
+    monkeypatch.setattr(d, "beoordeel", lambda r, e: [
+        {**basis, "ip": "10.0.20.1", "status": "nieuw"}, {**basis, "ip": "10.0.20.2", "status": "nieuw"},
+        {**basis, "ip": "10.0.20.3", "status": "koppelen"}])
+    # 10.0.20.2 kwam intussen via de sync binnen; het derde werd intussen gekoppeld.
+    monkeypatch.setattr(d.db, "execute", lambda sql, p: {"id": 1} if p[0] == "10.0.20.1" else None)
+    logs = []
+    monkeypatch.setattr(d.engagements, "_event", lambda *a: logs.append(a[2]))
+    t = d.importeer("x", 1, False, "ik")
+    assert (t["nieuw"], t["koppelen"]) == (1, 0) and logs[0].startswith("1 nieuw, 0 gekoppeld")
+
+
+def test_redirect_buiten_scope_geeft_geen_csp_bevinding(monkeypatch):
+    import httpx
+    r = web_run(monkeypatch)
+    r.basis_antw = webpentest.Antwoord(302, httpx.Headers({}), b"", "https://app.example.com/",
+                                       redirect_buiten_scope="login.example.org")
+    webpentest.check_headers(r)
+    assert [b["check"] for b in r.bevindingen] == ["hsts-ontbreekt"]
+    assert any("Paginaheaders niet beoordeeld" in n for n in r.notities)
+
+
+@db_nodig
+def test_trend_vergelijkt_niet_met_de_andere_taal_van_hetzelfde_rapport():
+    from backend import rapport
+    oid = db.execute("INSERT INTO engagements (naam, scope_subnets, max_destructiveness) "
+                     "VALUES (%s, ARRAY['10.0.99.0/24'], 'read-only') RETURNING id", (uuid.uuid4().hex,))["id"]
+    for taal, n, uren in (("nl", 5, 48), ("nl", 2, 0)):
+        db.execute("INSERT INTO rapport_momenten (opdracht_id, taal, open_per_ernst, aantal_open, gemaakt_op) "
+                   "VALUES (%s, %s, '{}'::jsonb, %s, now() - make_interval(hours => %s))", (oid, taal, n, uren))
+    assert rapport.vorig_moment(oid, "en")["aantal_open"] == 5
+    assert rapport.vorig_moment(oid, "nl")["aantal_open"] == 2
+
+
+@pytest.mark.parametrize("sjabloon, verwacht", [
+    ("nikto -h {ip} -p 80 -nointeractive", (80, "http")), ("nikto -h {ip} -p 8443 -ssl", (8443, "https")),
+    ("sqlmap -u http://{ip}:8080/ --batch", (8080, "http")), ("sqlmap -u https://{ip}/", (443, "https")),
+    (None, (80, "http"))])
+def test_webbevinding_krijgt_de_poort_van_de_check(sjabloon, verwacht):
+    from backend import findings
+    assert findings._webpoort(sjabloon) == verwacht
+
+
+def test_lege_schakelaar_blijft_uit_maar_wordt_gemeld(monkeypatch):
+    from backend import config as cfg
+    monkeypatch.setattr(cfg, "ONGELDIGE_WAARDEN", [])
+    monkeypatch.setenv("PROEF_SCHAKELAAR", "")
+    assert cfg._bool("PROEF_SCHAKELAAR", True) is False and "PROEF_SCHAKELAAR" in cfg.ONGELDIGE_WAARDEN[0]
+    monkeypatch.setenv("PROEF_SCHAKELAAR", "false")
+    assert cfg._bool("PROEF_SCHAKELAAR", True) is False and len(cfg.ONGELDIGE_WAARDEN) == 1

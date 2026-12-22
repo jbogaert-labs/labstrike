@@ -1928,6 +1928,7 @@ def view_target(request: Request, target_id: int):
             "request": request,
             "t": t,
             "poort": _poort_status(t),
+            "venster_tekst": scheduler.venster_tekst(),
             "bevindingen": bevindingen,
             "herstel_per": herstel_per,
             "runs": runs,

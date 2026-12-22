@@ -362,7 +362,8 @@ An exploit is one row in `exploit_catalog`. The gates decide based on the
      `--os-*`, `--file-*` or `--passwords`.
    - Another tool without a parser produces no findings; add a parser first.
 4. **Put it in a seed file** (`db/seed.sql`, `db/seed_web.sql` or `db/seed_hardening.sql`)
-   with `ON CONFLICT (id) DO NOTHING`, id `EXP-<group>-<name>`, a name, a description (what,
+   with the same `ON CONFLICT (id) DO UPDATE` clause as the other rows (a change then also
+   reaches existing installations; `enabled` stays as the user set it), id `EXP-<group>-<name>`, a name, a description (what,
    why it is dangerous, fix) and a score from 0 to 10. If the tool is missing in the attack
    container, add it to `Dockerfile.attacker`.
 5. **Test.** Run `pytest tests/test_catalogus.py` locally with the seeds loaded. After

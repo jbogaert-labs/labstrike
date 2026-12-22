@@ -24,7 +24,7 @@ GEHEIM = ('connection to server at "10.20.30.40", port 5432 failed: FATAL: passw
 VERBODEN = ("10.20.30.40", "Geheim99", "/var/lib", "password", "orch\"", "FATAL")
 SLEUTELS = {"versie", "database", "threads", "killswitch", "ai_gepauzeerd", "dode_threads", "ok",
             "schijf", "fout", "vrij_procent", "laag"}
-THREADS = {"scheduler", "watchdog", "lichtescans", "ai_sweep", "cf_sync", "weekoverzicht", "opruimen", "risico",
+THREADS = {"scheduler", "watchdog", "lichtescans", "ai_sweep", "cf_sync", "weekoverzicht", "meldingen", "opruimen", "risico",
            "cve", "rapport_pdf"}
 WOORDEN = {"ok", "fout", "onbekend"}
 VERSIE = re.compile(r"^[A-Za-z0-9._-]{1,40}$")

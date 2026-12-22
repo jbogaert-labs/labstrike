@@ -597,13 +597,17 @@ def _logboek_anker(opdracht_id: int, keten: dict | None = None) -> dict | None:
 # =============================================================================
 # Backlog E10: trend t.o.v. het vorige rapport (rapport_momenten in schema.sql)
 # =============================================================================
-def vorig_moment(opdracht_id: int) -> dict | None:
+def vorig_moment(opdracht_id: int, taal: str | None = None) -> dict | None:
     """Het laatst bewaarde rapportmoment van deze opdracht, of None. Nooit-fataal:
-    zonder tabel (oud schema) gewoon geen trend."""
+    zonder tabel (oud schema) gewoon geen trend.
+    Met taal: een pdf in de andere taal van minder dan een uur oud is hetzelfde rapport
+    (het archief maakt ze na elkaar) en telt niet als vorig."""
     try:
         r = db.query("""SELECT open_per_ernst, aantal_open, gemaakt_op FROM rapport_momenten
-                        WHERE opdracht_id = %s ORDER BY gemaakt_op DESC, id DESC LIMIT 1""",
-                     (opdracht_id,))
+                        WHERE opdracht_id = %s
+                          AND (%s::text IS NULL OR taal = %s OR gemaakt_op < now() - interval '1 hour')
+                        ORDER BY gemaakt_op DESC, id DESC LIMIT 1""",
+                     (opdracht_id, taal, taal))
         return r[0] if r else None
     except Exception as e:
         _log.warning("vorig rapportmoment niet geladen: %s", e)
@@ -645,7 +649,7 @@ def genereer(opdracht_id: int, taal: str = "nl", formaat: str = "html",
     ctx = bouw_context(opdracht, laad_gegevens(opdracht), taal)
     ctx["integriteit"] = _logboek_anker(opdracht_id, keten)
     # Backlog E10: vergelijken met het vorige (PDF-)rapport van deze opdracht.
-    ctx["trend"] = bereken_trend(ctx["telling"], vorig_moment(opdracht_id), ctx["taal"])
+    ctx["trend"] = bereken_trend(ctx["telling"], vorig_moment(opdracht_id, ctx["taal"]), ctx["taal"])
     veilig = "".join(c if c.isalnum() or c in "-_" else "-" for c in opdracht["naam"]).strip("-")
     naam = f"rapport-{veilig or opdracht_id}-{ctx['taal']}-{datetime.now(_BE_TZ):%Y%m%d}"
     # Loggen wat er gemaakt werd (geen inhoud, enkel tellingen) = audit-spoor.
