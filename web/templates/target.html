@@ -11,76 +11,76 @@
          als het dashboard (met 'terug' zodat je hier terugkomt); deze pagina
          omzeilt dus geen enkele poort.
 #}
-<html lang="{{ ui_taal() }}">
+<html lang="{{ ui_taal() }}" data-thema="{{ ui_thema() }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {# Live-status: ververs zolang er op dit doel een run 'bezig' is. #}
   {% if live_actief %}<meta http-equiv="refresh" content="8">{% endif %}
   <title>{{ t.ip }} · LabStrike</title>
+  {{ thema_kop() }}
   <style>
-    :root { color-scheme: dark; }
-    body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: var(--pagina); color: var(--tekst); }
     main { max-width: 1100px; margin: 0 auto; padding: 16px; }
-    a { color: #9ecbff; text-decoration: none; } a:hover { text-decoration: underline; }
-    section { background: #171a21; border: 1px solid #2a2f3a; border-radius: 8px; padding: 14px 16px; margin: 14px 0; }
+    a { color: var(--link); text-decoration: none; } a:hover { text-decoration: underline; }
+    section { background: var(--grijs-vlak-4); border: 1px solid var(--rand); border-radius: 8px; padding: 14px 16px; margin: 14px 0; }
     h1 { font-size: 20px; margin: 6px 0; }
-    h2 { font-size: 15px; margin: 0 0 10px; color: #9ecbff; }
+    h2 { font-size: 15px; margin: 0 0 10px; color: var(--link); }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #262b35; vertical-align: top; }
-    th { color: #9aa4b2; font-weight: 600; }
-    input, select, button { font: inherit; padding: 6px 8px; background: #0f1115; color: #e6e6e6; border: 1px solid #2a2f3a; border-radius: 6px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--rand-zacht); vertical-align: top; }
+    th { color: var(--gedempt); font-weight: 600; }
+    input, select, button { font: inherit; padding: 6px 8px; background: var(--pagina); color: var(--tekst); border: 1px solid var(--rand); border-radius: 6px; }
     select, input { max-width: 100%; box-sizing: border-box; }
-    button { background: #1f6feb; border-color: #1f6feb; cursor: pointer; }
-    button.secondary { background: #0f1115; border-color: #2a2f3a; }
-    code { background: #262b35; padding: 1px 6px; border-radius: 5px; font-size: 12px; }
+    button { background: var(--accent); border-color: var(--accent-rand); color: var(--accent-op); cursor: pointer; }
+    button.secondary { background: var(--pagina); border-color: var(--rand); color: var(--tekst); }
+    code { background: var(--knop); padding: 1px 6px; border-radius: 5px; font-size: 12px; }
     .banner { padding: 8px 12px; border-radius: 6px; font-size: 13px; border: 1px solid; }
-    .ok { color: #57d977; } .bad { color: #ff7b72; } .warn { color: #ffcf5a; }
-    .muted { color: #9aa4b2; font-size: 12px; }
-    .pill { padding: 1px 7px; border-radius: 10px; font-size: 12px; background: #262b35; }
+    .ok { color: var(--groen-tekst-3); } .bad { color: var(--rood-tekst-2); } .warn { color: var(--geel-tekst-4); }
+    .muted { color: var(--gedempt); font-size: 12px; }
+    .pill { padding: 1px 7px; border-radius: 10px; font-size: 12px; background: var(--knop); }
     .score { font-weight: 700; }
     .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     form.inline { display: inline; }
-    .sev-KRITIEK { color: #ff7b72; font-weight: 700; } .sev-HOOG { color: #ffa657; font-weight: 600; }
-    .sev-MIDDEL { color: #ffcf5a; } .sev-LAAG { color: #9ecbff; } .sev-INFO { color: #9aa4b2; }
-    .oordeel-kwetsbaar { color: #ff7b72; } .oordeel-niet-kwetsbaar { color: #57d977; }
-    .oordeel-onzeker { color: #ffcf5a; } .oordeel-nog-niet-beoordeeld { color: #9aa4b2; }
+    .sev-KRITIEK { color: var(--rood-tekst-2); font-weight: 700; } .sev-HOOG { color: var(--geel-tekst-5); font-weight: 600; }
+    .sev-MIDDEL { color: var(--geel-tekst-4); } .sev-LAAG { color: var(--link); } .sev-INFO { color: var(--gedempt); }
+    .oordeel-kwetsbaar { color: var(--rood-tekst-2); } .oordeel-niet-kwetsbaar { color: var(--groen-tekst-3); }
+    .oordeel-onzeker { color: var(--geel-tekst-4); } .oordeel-nog-niet-beoordeeld { color: var(--gedempt); }
     /* Poort-niveau: kleur van de grote statusregel bovenaan. */
-    .niv-geblokkeerd { background:#22252c; color:#c9d1d9; border-color:#3a3f4a; }
-    .niv-scans { background:#163016; color:#9ae6a0; border-color:#2f6a33; }
-    .niv-aanvalbaar { background:#2a2412; color:#ffdf8a; border-color:#6a5a20; }
+    .niv-geblokkeerd { background:var(--grijs-vlak-8); color:var(--tekst-2); border-color:var(--grijs-rand-3); }
+    .niv-scans { background:var(--groen-vlak-3); color:var(--groen-tekst-4); border-color:var(--groen-rand); }
+    .niv-aanvalbaar { background:var(--geel-vlak-4); color:var(--geel-tekst-7); border-color:var(--geel-rand-3); }
     /* Poort-keten: één chip per poort, groen = doorgelaten, grijs = hier stopt het. */
     .keten { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; }
-    .stap { border:1px solid #2a2f3a; border-radius:6px; padding:4px 8px; font-size:12px; }
-    .stap.door { border-color:#2f6a33; color:#9ae6a0; } .stap.stop { border-color:#803030; color:#ff9a9a; }
-    .fase { display:inline-block; min-width:94px; padding:3px 8px; border-radius:6px; font-size:12px; border:1px solid #2a2f3a; }
-    .fase-leeg { color:#9aa4b2; } .fase-bezig { background:#20304a; color:#9ac4ff; border-color:#30567f; }
-    .fase-schoon { background:#163016; color:#9ae6a0; border-color:#2f6a33; }
-    .fase-kwetsbaar { background:#3a1d1d; color:#ff9a9a; border-color:#803030; }
+    .stap { border:1px solid var(--rand); border-radius:6px; padding:4px 8px; font-size:12px; }
+    .stap.door { border-color:var(--groen-rand); color:var(--groen-tekst-4); } .stap.stop { border-color:var(--rood-rand-2); color:var(--rood-tekst-4); }
+    .fase { display:inline-block; min-width:94px; padding:3px 8px; border-radius:6px; font-size:12px; border:1px solid var(--rand); }
+    .fase-leeg { color:var(--gedempt); } .fase-bezig { background:var(--blauw-vlak-2); color:var(--blauw-tekst); border-color:var(--blauw-rand); }
+    .fase-schoon { background:var(--groen-vlak-3); color:var(--groen-tekst-4); border-color:var(--groen-rand); }
+    .fase-kwetsbaar { background:var(--rood-vlak-3); color:var(--rood-tekst-4); border-color:var(--rood-rand-2); }
     tr.gesloten td { opacity: .6; }
-    .live-row { background:#161f2e; }
+    .live-row { background:var(--blauw-vlak-3); }
     /* Compacte triage-knoppen in de bevindingen-tabel. */
     td form select, td form input[name="notitie"] { padding: 3px 6px; font-size: 12px; }
     td form button { padding: 3px 8px; }
     .triage-hist { margin-top: 4px; } .triage-hist > summary { cursor: pointer; }
     /* Opvolgen: opvolgstatus-badges, verlopen deadline en hertest-resultaat. */
-    .ov-open { border-color:#30567f; color:#9ac4ff; }
-    .ov-aanvaard-risico { border-color:#7f6a30; color:#e6cf9a; }
-    .ov-opgelost { border-color:#2f6a33; color:#9ae6a0; }
-    .ov-buiten-scope, .ov-vals-positief { color:#9aa4b2; }
-    input.verlopen { border-color:#803030; }
-    .verlopen-tekst { color:#ff7b72; font-size:12px; font-weight:600; }
-    .ht-opgelost { color:#9ae6a0; } .ht-nog-aanwezig, .ht-mislukt { color:#ff9a9a; }
-    .ht-geblokkeerd, .ht-onbeslist { color:#e6cf9a; }
+    .ov-open { border-color:var(--blauw-rand); color:var(--blauw-tekst); }
+    .ov-aanvaard-risico { border-color:var(--geel-rand-2); color:var(--geel-tekst-2); }
+    .ov-opgelost { border-color:var(--groen-rand); color:var(--groen-tekst-4); }
+    .ov-buiten-scope, .ov-vals-positief { color:var(--gedempt); }
+    input.verlopen { border-color:var(--rood-rand-2); }
+    .verlopen-tekst { color:var(--rood-tekst-2); font-size:12px; font-weight:600; }
+    .ht-opgelost { color:var(--groen-tekst-4); } .ht-nog-aanwezig, .ht-mislukt { color:var(--rood-tekst-4); }
+    .ht-geblokkeerd, .ht-onbeslist { color:var(--geel-tekst-2); }
     td form input[name="eigenaar"], td form input[type="date"] { padding: 3px 6px; font-size: 12px; }
     /* CVE-paneel: KEV-label (bewezen misbruik) en EPSS-kleur per drempel. */
-    .kev { background:#3a1d1d; color:#ff9a9a; border:1px solid #803030; padding:0 5px; border-radius:5px; font-size:11px; }
-    .epss-hoog { color:#ff7b72; font-weight:700; } .epss-mid { color:#ffcf5a; } .epss-laag { color:#9aa4b2; }
+    .kev { background:var(--rood-vlak-3); color:var(--rood-tekst-4); border:1px solid var(--rood-rand-2); padding:0 5px; border-radius:5px; font-size:11px; }
+    .epss-hoog { color:var(--rood-tekst-2); font-weight:700; } .epss-mid { color:var(--geel-tekst-4); } .epss-laag { color:var(--gedempt); }
       /* Backlog A3: prioriteit van het herstelvoorstel. */
-    .prio-nu { background:#5c1d1d; color:#ffb4ab; } .prio-week { background:#4a3a12; color:#f2cc60; } .prio-gepland { color:#9aa4b2; }
+    .prio-nu { background:var(--rood-vlak-6); color:var(--rood-tekst-5); } .prio-week { background:var(--geel-vlak-6); color:var(--geel-tekst-8); } .prio-gepland { color:var(--gedempt); }
     /* Backlog D10: CF claimt gefixt maar wij hebben het nog niet bevestigd. */
     .bulkbalk { margin: 6px 0; gap: 6px; }
-    .cf-claim { background:#123a4a; color:#8fd3f0; }
+    .cf-claim { background:var(--blauw-vlak-6); color:var(--blauw-tekst-2); }
     /* Smal scherm: brede tabellen schuiven binnen hun kader, niet de hele pagina. */
     @media (max-width: 700px) { section { overflow-x: auto; } }
   </style>
@@ -108,7 +108,7 @@
     {# Gearchiveerd doel: duidelijk melden + terugzetten; anders de knop om het uit
        de lijst te halen (testronde 30/11: Plex-media2 bestaat niet meer). #}
     {% if t.gearchiveerd %}
-    <div class="banner" style="background:#2a2a2a;border:1px solid #555;padding:8px 12px;border-radius:8px">
+    <div class="banner" style="background:var(--grijs-vlak-9);border:1px solid var(--grijs-rand-4);padding:8px 12px;border-radius:8px">
       🗄 {{ _t('doel.gearch', wanneer=t.gearchiveerd_op|bt) }}{% if t.gearchiveerd_door %} {{ _t('doel.door', wie=t.gearchiveerd_door) }}{% endif %}: {{ _t('doel.gearch_uitleg') }}
       <form class="inline" action="/targets/{{ t.id }}/herstel" method="post" style="display:inline">
         <input type="hidden" name="terug" value="/targets/{{ t.id }}">
@@ -124,14 +124,14 @@
     {% endif %}
 
     {% if melding %}
-    <div class="banner" style="{% if melding.soort == 'fout' %}background:#3a1d1d;color:#ff9a9a;border-color:#803030{% elif melding.soort == 'ok' %}background:#163016;color:#9ae6a0;border-color:#2f6a33{% else %}background:#1d2a3a;color:#9ac4ff;border-color:#30567f{% endif %}">
+    <div class="banner" style="{% if melding.soort == 'fout' %}background:var(--rood-vlak-3);color:var(--rood-tekst-4);border-color:var(--rood-rand-2){% elif melding.soort == 'ok' %}background:var(--groen-vlak-3);color:var(--groen-tekst-4);border-color:var(--groen-rand){% else %}background:var(--blauw-vlak-5);color:var(--blauw-tekst);border-color:var(--blauw-rand){% endif %}">
       {{ melding.tekst }}
     </div>
     {% endif %}
 
     {# U2: mislukte rollback. Tot "Nagekeken" weigert de runner destructieve runs. #}
     {% if t.rollback_fout %}
-    <div class="banner" style="background:#3a1d1d;color:#ff9a9a;border-color:#803030">
+    <div class="banner" style="background:var(--rood-vlak-3);color:var(--rood-tekst-4);border-color:var(--rood-rand-2)">
       <b>{% if 'ROLLBACK_POLICY=ask' in t.rollback_fout %}⚠ {{ _t('doel.rb_ask') }}{% else %}⚠ {{ _t('doel.rb_mislukt') }}{% endif %}</b> ({{ t.rollback_fout_at|bt }}): {{ t.rollback_fout|_w }}.
       {{ _th('doel.rb_uitleg', snap=t.rollback_fout_snap) }}
       <form class="inline" action="/targets/{{ t.id }}/rollback_nagekeken" method="post"
@@ -450,7 +450,7 @@
             {% if r.status == 'geblokkeerd' and r.command %}<br><span class="muted">{{ r.command }}</span>{% endif %}
             {# Watchdog-reden tonen onder de aanval, net zoals een blokkeer-reden. #}
             {% if r.status == 'afgebroken' and r.afbreek_reden %}<br><span class="bad">{{ r.afbreek_reden|_w }}</span>{% endif %}</td>
-          <td><span class="pill{% if r.status == 'afgebroken' %} bad{% endif %}"{% if r.status == 'bezig' %} style="color:#9ac4ff"{% endif %}>{{ r.status|_w }}</span></td>
+          <td><span class="pill{% if r.status == 'afgebroken' %} bad{% endif %}"{% if r.status == 'bezig' %} style="color:var(--blauw-tekst)"{% endif %}>{{ r.status|_w }}</span></td>
           <td>{% if r.snapshot_id %}{% if r.rolled_back %}<span class="ok" title="{{ r.proxmox_snapname }}">↺ {{ _t('alg.teruggerold') }}</span>{% elif r.opgeruimd_at %}<span class="muted" title="{{ r.proxmox_snapname }}">{{ _t('alg.snap_weg') }}</span>{% else %}<span class="warn" title="{{ r.proxmox_snapname }}">● {{ _t('alg.staat_nog') }}</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
           <td class="oordeel-{{ r.ai_oordeel }}">{{ r.ai_oordeel|_w }}</td>
           <td class="score">{{ r.score if r.score is not none else '—' }}</td>

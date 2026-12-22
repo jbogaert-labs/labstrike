@@ -8,7 +8,8 @@
 //        (4) tabs op het dashboard (<nav id="tabs">), keuze onthouden;
 //        (5) filterbalk boven tabellen met data-filter (backlog B4);
 //        (6) bulk-triage op de doelpagina: teller, knop, "alles zichtbaar" (D11);
-//        (7) live updatelog op Beheer > Over & updates (19-12).
+//        (7) live updatelog op Beheer > Over & updates (19-12);
+//        (8) kleurkiezer op Beheer > Huisstijl: hex, RGB en een direct voorbeeld.
 // WAAROM: backlog B6. Zonder inline scripts en on*-attributen kan de CSP
 //        script-src 'self' zijn (zonder 'unsafe-inline'). Een geïnjecteerd
 //        <script> of onclick in een hostnaam/titel wordt dan door de browser
@@ -201,5 +202,39 @@
     };
     ulog.scrollTop = ulog.scrollHeight;
     if (gezienBezig) vraag();
+  }
+
+  // (8) Huisstijl: de kiezer, het hexveld en de drie RGB-velden volgen elkaar, en de
+  // pagina toont de kleur meteen. Bewaren doet pas de knop. Knoptekst: zelfde regel als
+  // backend/uiterlijk.py (luminantie boven 0,179 = bijna zwart, anders wit).
+  var kies = document.querySelector("[data-kleurkiezer]");
+  if (kies) {
+    var veld = document.getElementById("kleur"), hex = document.getElementById("kleur-hex");
+    var kanalen = kies.querySelectorAll("[data-kanaal]");
+    var toon = function (kleur, voorbeeld) {
+      var rgb = [1, 3, 5].map(function (i) { return parseInt(kleur.substr(i, 2), 16); });
+      veld.value = kleur;
+      if (document.activeElement !== hex) hex.value = kleur;
+      kanalen.forEach(function (k, i) { if (document.activeElement !== k) k.value = rgb[i]; });
+      if (!voorbeeld) return;
+      var l = rgb.map(function (v) { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+      var op = 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2] > 0.179 ? "#0b0d11" : "#ffffff";
+      var stijl = document.documentElement.style;
+      stijl.setProperty("--accent", kleur);
+      stijl.setProperty("--accent-op", op);
+    };
+    toon(veld.value, false);
+    veld.addEventListener("input", function () { toon(veld.value, true); });
+    hex.addEventListener("input", function () {
+      if (/^#[0-9a-f]{6}$/i.test(hex.value)) toon(hex.value.toLowerCase(), true);
+    });
+    kanalen.forEach(function (k) {
+      k.addEventListener("input", function () {
+        toon("#" + Array.prototype.map.call(kanalen, function (x) {
+          var n = Math.max(0, Math.min(255, parseInt(x.value, 10) || 0));
+          return ("0" + n.toString(16)).slice(-2);
+        }).join(""), true);
+      });
+    });
   }
 })();

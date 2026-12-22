@@ -27,6 +27,12 @@ as release notes; the app shows them on *About & updates*.
 - `SLEUTEL_DIR` (and `KEY_DIR` for the host folder in `.env`): where the app keeps the keys it makes
   itself, apart from the results. Existing keys are taken over at the first start. **After
   upgrading, delete the old copies**, see `docs/backup.md`.
+- **Light and dark mode**: each user chooses dark, light or system at the top of the page. Without a
+  choice the app stays dark, as before.
+- **Appearance** (*About & updates* → *Appearance*, administrators): an accent colour, a background
+  picture that can be turned off without losing it, and a logo, for everyone. Links and borders are
+  adjusted where needed so that they stay readable. PNG, JPEG or WebP; stored in the database, so
+  every node shows the same and a backup includes it. The style of client reports is separate.
 - **Getting started** on the dashboard: the first steps, until the first scan. The one-line install
   shows its three modules with their latest findings.
 - The documentation site has pages for every module and guides, a list of the settings that work

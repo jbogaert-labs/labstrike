@@ -3,31 +3,31 @@
      WAT:   alle acties (wie, wat, waarop, commando, resultaat) met de status van de
             hash-keten bovenaan. WAAROM: bewijs voor klantopdrachten dat elke actie
             vastligt en dat niemand het logboek achteraf heeft aangepast. #}
-<html lang="{{ ui_taal() }}">
+<html lang="{{ ui_taal() }}" data-thema="{{ ui_thema() }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ _t('log.titel') }} · LabStrike</title>
+  {{ thema_kop() }}
   <style>
-    :root { color-scheme: dark; }
-    body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: var(--pagina); color: var(--tekst); }
     main { max-width: 1400px; margin: 0 auto; padding: 16px; }
-    a { color: #9ecbff; }
-    .muted { color: #9aa4b2; font-size: 13px; }
-    code { background: #262b35; padding: 1px 6px; border-radius: 5px; font-size: 12px; word-break: break-all; }
+    a { color: var(--link); }
+    .muted { color: var(--gedempt); font-size: 13px; }
+    code { background: var(--knop); padding: 1px 6px; border-radius: 5px; font-size: 12px; word-break: break-all; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid #2a2f3a; vertical-align: top; }
-    th { color: #9aa4b2; font-weight: 600; }
+    th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--rand); vertical-align: top; }
+    th { color: var(--gedempt); font-weight: 600; }
     .banner { padding: 10px 12px; border-radius: 8px; border: 1px solid; margin: 12px 0; }
-    .ok  { background: #163016; color: #9ae6a0; border-color: #2f6a33; }
-    .let { background: #33290f; color: #ffd98a; border-color: #7a6220; }
-    .bad { background: #3a1d1d; color: #ff9a9a; border-color: #803030; }
-    .fout { color: #ff9a9a; }
+    .ok  { background: var(--groen-vlak-3); color: var(--groen-tekst-4); border-color: var(--groen-rand); }
+    .let { background: var(--geel-vlak-5); color: var(--geel-tekst-6); border-color: var(--geel-rand-5); }
+    .bad { background: var(--rood-vlak-3); color: var(--rood-tekst-4); border-color: var(--rood-rand-2); }
+    .fout { color: var(--rood-tekst-4); }
     form.filter { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 8px 0 12px; }
-    form.filter label { font-size: 12px; color: #9aa4b2; display: flex; flex-direction: column; gap: 2px; }
-    input { background: #1a1e26; color: #e6e6e6; border: 1px solid #2a2f3a; border-radius: 5px; padding: 4px 6px; }
-    button { background: #262b35; color: #e6e6e6; border: 1px solid #3a4150; border-radius: 5px; padding: 5px 10px; cursor: pointer; }
-    details summary { cursor: pointer; color: #9aa4b2; font-size: 12px; }
+    form.filter label { font-size: 12px; color: var(--gedempt); display: flex; flex-direction: column; gap: 2px; }
+    input { background: var(--grijs-vlak-6); color: var(--tekst); border: 1px solid var(--rand); border-radius: 5px; padding: 4px 6px; }
+    button { background: var(--knop); color: var(--tekst); border: 1px solid var(--grijs-rand-2); border-radius: 5px; padding: 5px 10px; cursor: pointer; }
+    details summary { cursor: pointer; color: var(--gedempt); font-size: 12px; }
     pre { white-space: pre-wrap; word-break: break-all; font-size: 11px; margin: 4px 0 0; }
   </style>
 </head>

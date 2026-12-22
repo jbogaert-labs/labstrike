@@ -1377,3 +1377,20 @@ CREATE TABLE IF NOT EXISTS cert_vastgelegd (
     vingerafdruk   TEXT NOT NULL,                -- SHA-256 of the DER certificate
     vastgelegd_op  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- app_uiterlijk (22-12): look of the app itself, one row, set by an administrator
+-- (backend/uiterlijk.py). Kept in the database so that every node shows the same and a
+-- backup includes it. NULL = the default. Idempotent.
+CREATE TABLE IF NOT EXISTS app_uiterlijk (
+    id                INT PRIMARY KEY CHECK (id = 1),
+    accent            TEXT CHECK (accent ~ '^#[0-9a-f]{6}$'),
+    logo              BYTEA,                     -- PNG, JPEG or WebP, at most 1 MB
+    logo_type         TEXT,
+    logo_hash         TEXT,
+    achtergrond       BYTEA,                     -- PNG, JPEG or WebP, at most 5 MB
+    achtergrond_type  TEXT,
+    achtergrond_hash  TEXT,
+    achtergrond_aan   BOOLEAN NOT NULL DEFAULT TRUE,
+    gewijzigd_op      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    gewijzigd_door    TEXT NOT NULL DEFAULT ''
+);

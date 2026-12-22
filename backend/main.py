@@ -69,6 +69,7 @@ from .dbpentest_web import router as dbpentest_router  # database-pentestmodule 
 from .codescan_web import router as codescan_router  # code-scan module: own repositories and images
 from .infra_web import router as infra_router  # infra-pentestmodules (segmentatie, Docker, SSH, ...)
 from .over_web import router as over_router
+from .uiterlijk_web import router as uiterlijk_router
 from .crashrapport_web import router as crashrapport_router
 from . import crashrapport
 from . import i18n
@@ -152,6 +153,8 @@ app.include_router(infra_router)
 # Plugin "Over & updates" (Beheer): versie, release-check, zelfupdate, koffie- en
 # docs-link, plus de taalkiezer (POST /taal). Zie backend/over_web.py.
 app.include_router(over_router)
+# Huisstijl van de app (Beheer > Huisstijl) en het thema per gebruiker (POST /thema).
+app.include_router(uiterlijk_router)
 # Crashreporter (Beheer > Crashrapporten, Jonas 19-12): onverwachte fouten lokaal
 # bewaren, exporteren en als bug melden. Zie backend/crashrapport.py. Een request die
 # crasht, komt binnen via de logregel van webbeveiliging.py (die maakt de nette 500).

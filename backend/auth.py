@@ -77,6 +77,8 @@ _log = log("auth")
 # /.well-known/security.txt + /security.txt (webcheck 13-12 punt 12): RFC 9116,
 # een melder heeft geen account; enkel contact + beleid, geen interne gegevens.
 OPEN_PADEN = {"/auth/login", "/auth/callback", "/auth/logout", "/auth/lokaal", "/auth/aanmelden",
+              # Huisstijl: de loginpagina toont de kleur, het logo en de achtergrond.
+              "/huisstijl.css", "/huisstijl/logo", "/huisstijl/achtergrond",
               "/health", "/metrics", "/.well-known/security.txt", "/security.txt"}
 # Noodrem: enkel AANzetten van de kill-switch. Mag in elke stand zonder login.
 STOP_PAD = "/scheduler/stop"
@@ -684,12 +686,13 @@ def wie_ben_ik(request: Request) -> dict:
 # Over & updates (13-12): je eigen taal kiezen (enkel een cookie) en "Nu controleren"
 # (leest enkel GitHub Releases) wijzigen niets aan de app, dus ook voor alleen-lezen.
 TAAL_PAD = "/taal"
+THEMA_PAD = "/thema"      # idem: enkel een cookie van de bezoeker zelf
 # PT-01: in de vergrendelde stand blijven enkel statische bestanden (CSS/JS, geen
 # gegevens) open naast OPEN_PADEN, STOP en de taalkeuze.
 _STATIC_PREFIX = "/static/"
 _ALLEEN_LEZEN_TOEGELATEN = {"/auth/logout", "/scheduler/killswitch", STOP_PAD,
                             "/ik/koppelen", "/ik/ontkoppelen", "/ik/tokens", "/ik/tokens/intrekken",
-                            TAAL_PAD, "/beheer/over/controleer"}
+                            TAAL_PAD, THEMA_PAD, "/beheer/over/controleer"}
 
 
 def _log_geweigerd(gebruiker: dict | None, scope) -> None:
@@ -888,10 +891,10 @@ class AuthMiddleware:
             # eerste account maakt, plus de STOP-knop. Statische bestanden (CSS/JS,
             # geen gegevens) en de taalkeuze (enkel een cookie) blijven open, zodat
             # die pagina in de eigen taal te lezen is.
-            if methode in ("GET", "HEAD") and pad.startswith(_STATIC_PREFIX):
+            if methode in ("GET", "HEAD") and (pad.startswith(_STATIC_PREFIX) or pad.startswith("/huisstijl")):
                 await self.app(scope, receive, send)
                 return
-            if pad == TAAL_PAD and methode == "POST":
+            if pad in (TAAL_PAD, THEMA_PAD) and methode == "POST":
                 await self.app(scope, receive, send)
                 return
             taal = _taal_scope(scope)

@@ -8,37 +8,37 @@
          de enige plek waar je die opdracht kiest. Ze verruimt nooit iets: de
          globale scope en alle bestaande remmen blijven gelden.
 #}
-<html lang="{{ ui_taal() }}">
+<html lang="{{ ui_taal() }}" data-thema="{{ ui_thema() }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ _t('opdr.kop') }} · LabStrike</title>
+  {{ thema_kop() }}
   <style>
-    :root { color-scheme: dark; }
-    body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: var(--pagina); color: var(--tekst); }
     main { max-width: 1100px; margin: 0 auto; padding: 16px; }
-    a { color: #9ecbff; text-decoration: none; } a:hover { text-decoration: underline; }
-    section { background: #171a21; border: 1px solid #2a2f3a; border-radius: 8px; padding: 14px 16px; margin: 14px 0; }
+    a { color: var(--link); text-decoration: none; } a:hover { text-decoration: underline; }
+    section { background: var(--grijs-vlak-4); border: 1px solid var(--rand); border-radius: 8px; padding: 14px 16px; margin: 14px 0; }
     h1 { font-size: 20px; margin: 6px 0; }
-    h2 { font-size: 15px; margin: 0 0 10px; color: #9ecbff; }
+    h2 { font-size: 15px; margin: 0 0 10px; color: var(--link); }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #262b35; vertical-align: top; }
-    th { color: #9aa4b2; font-weight: 600; }
-    input, select, textarea, button { font: inherit; padding: 6px 8px; background: #0f1115; color: #e6e6e6; border: 1px solid #2a2f3a; border-radius: 6px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--rand-zacht); vertical-align: top; }
+    th { color: var(--gedempt); font-weight: 600; }
+    input, select, textarea, button { font: inherit; padding: 6px 8px; background: var(--pagina); color: var(--tekst); border: 1px solid var(--rand); border-radius: 6px; }
     textarea { width: 100%; box-sizing: border-box; min-height: 54px; }
-    button { background: #1f6feb; border-color: #1f6feb; cursor: pointer; }
-    button.secondary { background: #0f1115; border-color: #2a2f3a; }
-    button.rood { background: #8b1d1d; border-color: #b33; }
-    code { background: #262b35; padding: 1px 6px; border-radius: 5px; font-size: 12px; }
+    button { background: var(--accent); border-color: var(--accent-rand); color: var(--accent-op); cursor: pointer; }
+    button.secondary { background: var(--pagina); border-color: var(--rand); color: var(--tekst); }
+    button.rood { background: var(--stop-3); color: var(--stop-op); border-color: var(--stop-3-rand); }
+    code { background: var(--knop); padding: 1px 6px; border-radius: 5px; font-size: 12px; }
     .banner { padding: 10px 12px; border-radius: 6px; font-size: 14px; border: 1px solid; margin: 10px 0; }
-    .b-ok { background:#163016; color:#9ae6a0; border-color:#2f6a33; }
-    .b-fout { background:#3a1d1d; color:#ff9a9a; border-color:#803030; }
-    .b-info { background:#20304a; color:#9ac4ff; border-color:#30567f; }
-    .muted { color: #9aa4b2; font-size: 12px; }
-    .pill { padding: 1px 7px; border-radius: 10px; font-size: 12px; background: #262b35; }
-    .pill.aan { background:#163016; color:#9ae6a0; }
+    .b-ok { background:var(--groen-vlak-3); color:var(--groen-tekst-4); border-color:var(--groen-rand); }
+    .b-fout { background:var(--rood-vlak-3); color:var(--rood-tekst-4); border-color:var(--rood-rand-2); }
+    .b-info { background:var(--blauw-vlak-2); color:var(--blauw-tekst); border-color:var(--blauw-rand); }
+    .muted { color: var(--gedempt); font-size: 12px; }
+    .pill { padding: 1px 7px; border-radius: 10px; font-size: 12px; background: var(--knop); }
+    .pill.aan { background:var(--groen-vlak-3); color:var(--groen-tekst-4); }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
-    .grid label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #9aa4b2; }
+    .grid label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--gedempt); }
     .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     form.inline { display: inline; }
   </style>
@@ -91,7 +91,7 @@
         <td>{% if e.toestemming_sha256 %}<a href="/opdrachten/{{ e.id }}/toestemming">{{ e.toestemming_naam }}</a>
               <br><span class="muted">sha256 {{ e.toestemming_sha256[:12] }}… · {{ e.toestemming_geupload_op | be }}</span>
             {% elif e.eigen_omgeving and e.toestemming_notitie %}<span class="muted">{{ _t('opdr.eigen_omg_kort') }}: {{ e.toestemming_notitie }}</span>
-            {% else %}<span style="color:#ff9a9a">{{ _t('opdr.ontbreekt') }}</span>{% endif %}</td>
+            {% else %}<span style="color:var(--rood-tekst-4)">{{ _t('opdr.ontbreekt') }}</span>{% endif %}</td>
         <td>{{ e.n_doelen }}<br><span class="muted">{{ _t('opdr.n_bev', n=e.n_findings) }}</span></td>
         <td>
           {% if e.actief %}

@@ -1,18 +1,18 @@
 <!doctype html>
 {# web/templates/run.html  -  Ruwe output van één aanval-run bekijken. #}
-<html lang="{{ ui_taal() }}">
+<html lang="{{ ui_taal() }}" data-thema="{{ ui_thema() }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Run #{{ run.id }} · LabStrike</title>
+  {{ thema_kop() }}
   <style>
-    :root { color-scheme: dark; }
-    body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: var(--pagina); color: var(--tekst); }
     main { max-width: 1000px; margin: 0 auto; padding: 16px; }
-    a { color: #9ecbff; }
-    pre { background: #0b0d11; border: 1px solid #2a2f3a; border-radius: 8px; padding: 12px; overflow: auto; font-size: 12px; }
-    .muted { color: #9aa4b2; font-size: 13px; }
-    code { background: #262b35; padding: 1px 6px; border-radius: 5px; }
+    a { color: var(--link); }
+    pre { background: var(--grijs-vlak-7); border: 1px solid var(--rand); border-radius: 8px; padding: 12px; overflow: auto; font-size: 12px; }
+    .muted { color: var(--gedempt); font-size: 13px; }
+    code { background: var(--knop); padding: 1px 6px; border-radius: 5px; }
   </style>
 </head>
 <body>
@@ -30,7 +30,7 @@
     </p>
     {# Watchdog: waarom deze run afgebroken werd (geen voortgang), voluit. #}
     {% if run.status == 'afgebroken' %}
-    <p style="color:#ff7b72"><b>⏹ {{ _t('run.afgebroken') }}:</b> {{ run.afbreek_reden or _t('run.geen_reden') }}</p>
+    <p style="color:var(--rood-tekst-2)"><b>⏹ {{ _t('run.afgebroken') }}:</b> {{ run.afbreek_reden or _t('run.geen_reden') }}</p>
     {% elif run.status == 'bezig' and run.voortgang_fase %}
     <p class="muted">{{ _t('run.laatste_stap') }}: {{ run.voortgang_fase|_w }}{% if run.laatste_voortgang %} ({{ run.laatste_voortgang | bt('%d-%m %H:%M:%S') }}){% endif %}</p>
     {% endif %}

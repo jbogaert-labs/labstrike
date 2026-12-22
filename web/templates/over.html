@@ -15,42 +15,42 @@
   VEILIG: release-notes als platte tekst (<pre>, Jinja escapet). Teksten met opmaak via
          _th(): die komen uit onze eigen vertaalbestanden en escapet ingevulde waarden.
 #}
-<html lang="{{ ui_taal() }}">
+<html lang="{{ ui_taal() }}" data-thema="{{ ui_thema() }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ _t('over.titel') }} · LabStrike</title>
+  {{ thema_kop() }}
   <style>
-    :root { color-scheme: dark; }
-    body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: var(--pagina); color: var(--tekst); }
     main { max-width: 860px; margin: 0 auto; padding: 16px; }
-    a { color: #9ecbff; }
-    .muted { color: #9aa4b2; font-size: 13px; }
-    .ok { color: #3fb950; } .bad { color: #ff7b72; } .warn { color: #e3b341; }
+    a { color: var(--link); }
+    .muted { color: var(--gedempt); font-size: 13px; }
+    .ok { color: var(--groen-tekst); } .bad { color: var(--rood-tekst-2); } .warn { color: var(--geel-tekst); }
     table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 6px 0 14px; }
-    th, td { text-align: left; padding: 6px; border-bottom: 1px solid #2a2f3a; vertical-align: top; }
+    th, td { text-align: left; padding: 6px; border-bottom: 1px solid var(--rand); vertical-align: top; }
     th { width: 30%; font-weight: 600; }
-    code { background: #161a22; padding: 1px 4px; border-radius: 4px; }
-    pre { background: #161a22; border: 1px solid #2a2f3a; border-radius: 6px; padding: 10px;
+    code { background: var(--kaart); padding: 1px 4px; border-radius: 4px; }
+    pre { background: var(--kaart); border: 1px solid var(--rand); border-radius: 6px; padding: 10px;
           white-space: pre-wrap; word-break: break-word; max-height: 360px; overflow: auto; font-size: 13px; }
-    button { background: #161a22; color: #e6e6e6; border: 1px solid #2a2f3a; border-radius: 6px; padding: 6px 12px; }
-    button.primair { background: #1f6feb; border-color: #1f6feb; }
-    input[type=url] { width: 100%; box-sizing: border-box; background: #161a22; color: #e6e6e6;
-                      border: 1px solid #2a2f3a; border-radius: 6px; padding: 6px; }
-    .kader { border: 1px solid #2a2f3a; border-radius: 8px; padding: 12px; margin: 10px 0 16px; }
-    .cf { border-color: #a8862b; background: #2a2210; }
-    .koffie { font-size: 13px; color: #9aa4b2; margin-top: 0; }
-    a.knop { display: inline-block; background: #161a22; color: #e6e6e6; border: 1px solid #2a2f3a;
+    button { background: var(--kaart); color: var(--tekst); border: 1px solid var(--rand); border-radius: 6px; padding: 6px 12px; }
+    button.primair { background: var(--accent); border-color: var(--accent-rand); color: var(--accent-op); }
+    input[type=url] { width: 100%; box-sizing: border-box; background: var(--kaart); color: var(--tekst);
+                      border: 1px solid var(--rand); border-radius: 6px; padding: 6px; }
+    .kader { border: 1px solid var(--rand); border-radius: 8px; padding: 12px; margin: 10px 0 16px; }
+    .cf { border-color: var(--geel-rand); background: var(--geel-vlak); }
+    .koffie { font-size: 13px; color: var(--gedempt); margin-top: 0; }
+    a.knop { display: inline-block; background: var(--kaart); color: var(--tekst); border: 1px solid var(--rand);
              border-radius: 6px; padding: 6px 12px; margin: 0 8px 4px 0; text-decoration: none; }
-    a.knop:hover { border-color: #9ecbff; }
+    a.knop:hover { border-color: var(--link); }
     .kolommen { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0 16px; }
     .kolommen .kader { margin: 0; }
     .groot { font-size: 22px; font-weight: 700; }
     .steun { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .steun .koffie { flex: 1 1 260px; margin: 0; }
-    a.knop.sponsor { border-color: #db61a2; } a.knop.bmc { border-color: #e3b341; }
+    a.knop.sponsor { border-color: var(--roze-rand); } a.knop.bmc { border-color: var(--geel-rand-4); }
     pre.log { max-height: 420px; min-height: 80px; font-family: ui-monospace, monospace; font-size: 12px; }
-    .niet { border-color: #a33; background: #2a1414; }
+    .niet { border-color: var(--rood-rand); background: var(--rood-vlak-4); }
     @media (max-width: 640px) { .kolommen { grid-template-columns: 1fr; } }
   </style>
 </head>

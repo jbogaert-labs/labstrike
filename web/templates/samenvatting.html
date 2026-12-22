@@ -4,25 +4,25 @@
   WAT:   score per doel met trend t.o.v. vorige week, nieuw/opgelost, open per ernst.
   WAAROM: Jonas wil per week de richting zien, niet enkel de stand van vandaag.
 #}
-<html lang="{{ ui_taal() }}">
+<html lang="{{ ui_taal() }}" data-thema="{{ ui_thema() }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ _t('week.titel') }} · LabStrike</title>
+  {{ thema_kop() }}
   <style>
-    :root { color-scheme: dark; }
-    body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: var(--pagina); color: var(--tekst); }
     main { max-width: 1000px; margin: 0 auto; padding: 16px; }
-    a { color: #9ecbff; }
-    .muted { color: #9aa4b2; font-size: 13px; }
-    .ok { color: #3fb950; } .bad { color: #ff7b72; } .warn { color: #e3b341; }
+    a { color: var(--link); }
+    .muted { color: var(--gedempt); font-size: 13px; }
+    .ok { color: var(--groen-tekst); } .bad { color: var(--rood-tekst-2); } .warn { color: var(--geel-tekst); }
     table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 6px 0 14px; }
-    th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #2a2f3a; }
+    th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--rand); }
     td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     .kpi { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
-    .kpi div { border: 1px solid #2a2f3a; border-radius: 8px; padding: 6px 12px; min-width: 110px; }
+    .kpi div { border: 1px solid var(--rand); border-radius: 8px; padding: 6px 12px; min-width: 110px; }
     .kpi b { display: block; font-size: 20px; }
-    button, select { background: #161a22; color: #e6e6e6; border: 1px solid #2a2f3a; border-radius: 6px; padding: 4px 8px; }
+    button, select { background: var(--kaart); color: var(--tekst); border: 1px solid var(--rand); border-radius: 6px; padding: 4px 8px; }
   </style>
 </head>
 <body>

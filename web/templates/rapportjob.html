@@ -6,20 +6,20 @@
          dus geen CSP-uitzondering nodig).
   WAAROM: de PDF wordt in de achtergrond gemaakt; zo blijft je browser niet hangen.
 #}
-<html lang="{{ ui_taal() }}">
+<html lang="{{ ui_taal() }}" data-thema="{{ ui_thema() }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {% if job.status in ('wachten', 'bezig') %}<meta http-equiv="refresh" content="3">{% endif %}
   <title>{{ _t('rjob.titel') }} · LabStrike</title>
+  {{ thema_kop() }}
   <style>
-    :root { color-scheme: dark; }
-    body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: var(--pagina); color: var(--tekst); }
     main { max-width: 760px; margin: 0 auto; padding: 16px; }
-    a { color: #9ecbff; }
-    .muted { color: #9aa4b2; font-size: 13px; }
-    .ok { color: #3fb950; } .bad { color: #ff7b72; }
-    .knop { display: inline-block; padding: 8px 14px; border-radius: 6px; background: #1f6feb; color: #fff; text-decoration: none; }
+    a { color: var(--link); }
+    .muted { color: var(--gedempt); font-size: 13px; }
+    .ok { color: var(--groen-tekst); } .bad { color: var(--rood-tekst-2); }
+    .knop { display: inline-block; padding: 8px 14px; border-radius: 6px; background: var(--accent); color: var(--accent-op); text-decoration: none; }
   </style>
 </head>
 <body>

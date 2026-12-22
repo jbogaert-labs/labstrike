@@ -5,23 +5,23 @@
   WAAROM: dashboard en doelpagina tonen enkel de laatste 25/30; oudere runs waren
          enkel bereikbaar als je het nummer al kende. Enkel lezen: start niets.
 #}
-<html lang="{{ ui_taal() }}">
+<html lang="{{ ui_taal() }}" data-thema="{{ ui_thema() }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ _t('runs.titel') }} · LabStrike</title>
+  {{ thema_kop() }}
   <style>
-    :root { color-scheme: dark; }
-    body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: var(--pagina); color: var(--tekst); }
     main { max-width: 1100px; margin: 0 auto; padding: 16px; }
-    a { color: #9ecbff; }
-    .muted { color: #9aa4b2; font-size: 13px; }
-    .ok { color: #3fb950; } .bad { color: #ff7b72; } .warn { color: #e3b341; }
-    .pill { display: inline-block; padding: 1px 7px; border-radius: 10px; background: #1f2430; font-size: 12px; }
+    a { color: var(--link); }
+    .muted { color: var(--gedempt); font-size: 13px; }
+    .ok { color: var(--groen-tekst); } .bad { color: var(--rood-tekst-2); } .warn { color: var(--geel-tekst); }
+    .pill { display: inline-block; padding: 1px 7px; border-radius: 10px; background: var(--grijs-vlak-3); font-size: 12px; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 6px 0 14px; }
-    th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #2a2f3a; }
+    th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--rand); }
     .tabel-wrap { overflow-x: auto; }
-    button, select { background: #161a22; color: #e6e6e6; border: 1px solid #2a2f3a; border-radius: 6px; padding: 4px 8px; }
+    button, select { background: var(--kaart); color: var(--tekst); border: 1px solid var(--rand); border-radius: 6px; padding: 4px 8px; }
     .bladeren { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   </style>
 </head>
