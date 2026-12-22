@@ -617,6 +617,9 @@ def _formvelden(body: bytes, content_type: str) -> dict | None:
 # geteld en in de volgende rij vermeld.
 _ANONIEM_VENSTER_SEC = 60.0
 _anoniem: dict[tuple[str, str], list] = {}      # (ip, pad) -> [start, onderdrukt]
+# En over alle adressen samen hooguit zoveel rijen per venster.
+_ANONIEM_MAX_RIJEN = 120
+_anoniem_totaal = [0.0, 0]                      # [start, aantal gelogde rijen]
 
 
 def _anoniem_toelaten(ip: str, pad: str) -> tuple[bool, int]:
@@ -630,6 +633,13 @@ def _anoniem_toelaten(ip: str, pad: str) -> tuple[bool, int]:
     if rij and nu - rij[0] < _ANONIEM_VENSTER_SEC:
         rij[1] += 1
         return False, 0
+    if nu - _anoniem_totaal[0] >= _ANONIEM_VENSTER_SEC:
+        _anoniem_totaal[:] = [nu, 0]
+    if _anoniem_totaal[1] >= _ANONIEM_MAX_RIJEN:
+        if rij:
+            rij[1] += 1
+        return False, 0
+    _anoniem_totaal[1] += 1
     onderdrukt = rij[1] if rij else 0
     _anoniem[(ip, pad)] = [nu, 0]
     return True, onderdrukt

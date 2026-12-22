@@ -706,12 +706,20 @@ def _log_geweigerd(gebruiker: dict | None, scope) -> None:
 
 
 def _log_vergrendeld(scope) -> None:
-    """Geweigerde wijziging in de vergrendelde stand -> actielogboek. Nooit-fataal."""
+    """Geweigerde wijziging in de vergrendelde stand -> actielogboek, begrensd zoals
+    andere anonieme acties: hooguit één rij per adres per minuut. Het pad telt niet mee
+    in die grens (het is vrij te kiezen). Nooit-fataal."""
     try:
         from . import actielog
+        adres = client_adres(scope)
+        loggen, onderdrukt = actielog._anoniem_toelaten(adres, "(vergrendeld)")
+        if not loggen:
+            return
         actielog.log_actie("http.geweigerd", actor="ui", doel=scope.get("path", ""),
                            commando=f"{scope.get('method')} {scope.get('path', '')}",
-                           resultaat="HTTP 403 vergrendeld (login niet ingesteld)")
+                           resultaat="HTTP 403 vergrendeld (login niet ingesteld)",
+                           details={"client_ip": adres,
+                                    **({"onderdrukt_vorige_minuut": onderdrukt} if onderdrukt else {})})
     except Exception as e:
         _log.warning("vergrendelde wijziging niet gelogd: %s", e)
 

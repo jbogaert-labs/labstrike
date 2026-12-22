@@ -26,6 +26,8 @@ as release notes; the app shows them on *About & updates*.
 - **MFA secrets** are stored encrypted with the key in `GEHEIM_SLEUTEL_FILE`, like the audit
   secrets. Existing accounts are converted at start-up and keep working. **Back up that key
   together with the database**: a restored database without the key needs `mfa-opnieuw` per account.
+- **Action log**: refused requests from one address are recorded at most once a minute, with the
+  number left out, and there is a limit on such rows for all addresses together.
 - **Sign-in** counts attempts per client address before the password check and runs a limited
   number of checks at the same time (`LOKAAL_MAX_HASHES`, default 2).
 - **Compose files**: the orchestrator and database containers have a memory and process limit
