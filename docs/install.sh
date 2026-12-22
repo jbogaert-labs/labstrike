@@ -1,37 +1,46 @@
 #!/usr/bin/env bash
 # =============================================================================
-# docs/install.sh  -  1-regel-installatie (en update) voor Linux
+# LabStrike: one-line install and update for Linux
 # =============================================================================
-# GEBRUIK:  curl -fsSL https://docs.jbogaert.be/pentest/install.sh | bash
-# WAT:   1. controleert CPU-architectuur (amd64/arm64), RAM en vrije schijfruimte tegen
-#           de minimale vereisten (zelfde waarden als README en docs/install.md);
-#        2. installeert Docker via get.docker.com als het ontbreekt (vraagt eerst via
-#           /dev/tty; NONINTERACTIVE=1 slaat de vraag over) en controleert Compose v2;
-#        3. haalt compose.yaml uit de repo (main) naar /opt/pentest;
-#        4. maakt .env met willekeurige geheimen (600). Een bestaande .env wordt NOOIT
-#           overschreven, zodat hetzelfde commando ook updatet;
-#        5. docker compose pull + up -d en toont de URL en de documentatie.
-# WAAROM: Jonas 14-12 (online zetten): installatie in één regel, zonder git-checkout of
-#        bouwstap, met dezelfde veilige stand als de plugin (scope leeg, login verplicht).
-# VEILIG: geen geheimen in de uitvoer; stopt bij de eerste fout (set -euo pipefail);
-#        de hele logica zit in main() die pas op de laatste regel draait, zodat een
-#        afgebroken download via 'curl | bash' nooit een half script uitvoert.
-# OMGEVING (optioneel):
-#        INSTALL_DIR=/opt/pentest   installatiemap
-#        COMPOSE_URL=...               andere bron voor compose.yaml (bv. een fork)
-#        NONINTERACTIVE=1              geen vragen (Docker wordt dan meteen geïnstalleerd)
-#        IGNORE_REQUIREMENTS=1         doorgaan onder de minimale vereisten (eigen risico)
-#        PORT=8090 APP_TAAL=en|nl      enkel gebruikt bij het aanmaken van een nieuwe .env
+#   curl -fsSL https://docs.jbogaert.be/pentest/install.sh | bash
+#
+# Only scan systems you own, or whose owner gave you written permission.
+#
+# What it does:
+#   1. checks CPU architecture, RAM and free disk space against the requirements
+#      in the documentation;
+#   2. offers to install Docker (get.docker.com) when it is missing;
+#   3. downloads compose.yaml and the backup script of the latest release to
+#      /opt/pentest;
+#   4. creates .env with random secrets (mode 600). An existing .env is never
+#      overwritten, only missing lines are added, so the same command also updates;
+#   5. pulls the images, starts the app and shows the address;
+#   6. on a new installation: enables a nightly database backup (systemd timer).
+#
+# Options (environment variables):
+#   INSTALL_DIR=/opt/pentest   installation folder
+#   COMPOSE_URL=...            other source for compose.yaml (for example a fork)
+#   NONINTERACTIVE=1           no questions (Docker is installed right away)
+#   IGNORE_REQUIREMENTS=1      continue below the minimum requirements
+#   BACKUP=0|1                 skip the nightly backup, or add it to an existing installation
+#   PORT=8090 APP_TAAL=en|nl   only used when a new .env is created
+#
+# No secrets are printed. All logic is in main(), called on the last line, so an
+# interrupted download never runs half a script.
 # =============================================================================
 set -euo pipefail
 
 REPO="pentest"
 INSTALL_DIR="${INSTALL_DIR:-/opt/$REPO}"
-COMPOSE_URL="${COMPOSE_URL:-https://raw.githubusercontent.com/jbogaert-labs/pentest/main/deploy/compose.yaml}"
+# Empty: compose.yaml of the latest release (see fetch_files).
+COMPOSE_URL="${COMPOSE_URL:-}"
+REPO_URL="https://github.com/jbogaert-labs/pentest"
+RAW_URL="https://raw.githubusercontent.com/jbogaert-labs/pentest"
+UNIT_DIR="${UNIT_DIR:-/etc/systemd/system}"
 DOCS_URL="https://docs.jbogaert.be/$REPO/"
 
-# Minimale en aanbevolen vereisten. WAAROM hier als constanten: README.md en
-# docs/install(.nl).md tonen exact deze waarden (tests/test_installatie_1regel.py bewaakt dat).
+# Minimum and recommended requirements. README.md and docs/install(.nl).md show the same
+# values (checked by tests/test_installatie_1regel.py).
 MIN_RAM_MB=1024
 REC_RAM_MB=2048
 MIN_DISK_GB=5
@@ -39,13 +48,13 @@ REC_DISK_GB=20
 MIN_CPUS=1
 REC_CPUS=2
 
-# Kleur enkel als stdout een terminal is (in logbestanden geen escape-codes).
+# Colour only when stdout is a terminal (no escape codes in log files).
 if [ -t 1 ]; then B=$'\e[1m'; R=$'\e[31m'; Y=$'\e[33m'; G=$'\e[32m'; N=$'\e[0m'; else B=""; R=""; Y=""; G=""; N=""; fi
 say()  { printf '%s==>%s %s\n' "$B" "$N" "$*"; }
 warn() { printf '%sWARNING:%s %s\n' "$Y" "$N" "$*" >&2; }
 fail() { printf '%sERROR:%s %s\n' "$R" "$N" "$*" >&2; exit 1; }
 
-# Root nodig voor /opt en de Docker-installatie: sudo enkel als we geen root zijn.
+# Root is needed for /opt and the Docker installation: use sudo only when not root.
 SUDO=""
 DOCKER=(docker)
 
@@ -56,20 +65,20 @@ need_root() {
     fi
 }
 
-# Vraag ja/nee via /dev/tty. WAAROM /dev/tty: bij 'curl | bash' is stdin het script zelf.
+# Ask yes/no through /dev/tty: with 'curl | bash' stdin is the script itself.
 ask_yes() {
-    local vraag="$1" antwoord=""
+    local question="$1" answer=""
     if [ "${NONINTERACTIVE:-0}" = "1" ]; then return 0; fi
     if ! { true </dev/tty; } 2>/dev/null; then
-        fail "$vraag No terminal to ask; rerun with NONINTERACTIVE=1 to accept."
+        fail "$question No terminal to ask; rerun with NONINTERACTIVE=1 to accept."
     fi
-    printf '%s [y/N] ' "$vraag" >/dev/tty
-    read -r antwoord </dev/tty || true
-    case "$antwoord" in [yYjJ]*) return 0 ;; *) return 1 ;; esac
+    printf '%s [y/N] ' "$question" >/dev/tty
+    read -r answer </dev/tty || true
+    case "$answer" in [yYjJ]*) return 0 ;; *) return 1 ;; esac
 }
 
-# Onder het minimum stoppen (tenzij IGNORE_REQUIREMENTS=1), onder aanbevolen waarschuwen.
-check_min() {  # $1 = naam, $2 = waarde, $3 = minimum, $4 = aanbevolen, $5 = eenheid
+# Stop below the minimum (unless IGNORE_REQUIREMENTS=1), warn below the recommendation.
+check_min() {  # $1 = name, $2 = value, $3 = minimum, $4 = recommended, $5 = unit
     if [ "$2" -lt "$3" ]; then
         if [ "${IGNORE_REQUIREMENTS:-0}" = "1" ]; then
             warn "$1: $2 $5 is below the minimum of $3 $5 (IGNORE_REQUIREMENTS=1, continuing)."
@@ -83,11 +92,11 @@ check_min() {  # $1 = naam, $2 = waarde, $3 = minimum, $4 = aanbevolen, $5 = een
     fi
 }
 
-# Vrije ruimte (GB) op het bestandssysteem van $1; de eerste bestaande ouder telt.
+# Free space (GB) on the file system of $1; the first existing parent counts.
 free_gb() {
-    local pad="$1"
-    while [ ! -e "$pad" ]; do pad="$(dirname "$pad")"; done
-    df -Pk "$pad" | awk 'NR==2 {print int($4 / 1048576)}'
+    local path="$1"
+    while [ ! -e "$path" ]; do path="$(dirname "$path")"; done
+    df -Pk "$path" | awk 'NR==2 {print int($4 / 1048576)}'
 }
 
 check_requirements() {
@@ -117,10 +126,10 @@ ensure_docker() {
         curl -fsSL https://get.docker.com -o "$tmp"
         $SUDO sh "$tmp"
         rm -f "$tmp"
-        # Op systemd-hosts start de installatie de daemon meestal al; anders hier.
+        # On systemd hosts the installation usually starts the daemon already.
         if command -v systemctl >/dev/null 2>&1; then $SUDO systemctl enable --now docker >/dev/null 2>&1 || true; fi
     fi
-    # Zonder lidmaatschap van de docker-groep werkt docker enkel via sudo.
+    # Without membership of the docker group, docker only works through sudo.
     if ! docker info >/dev/null 2>&1; then
         if [ -n "$SUDO" ] && $SUDO docker info >/dev/null 2>&1; then
             DOCKER=("$SUDO" docker)
@@ -133,7 +142,7 @@ ensure_docker() {
     local cv
     cv="$("${DOCKER[@]}" compose version --short 2>/dev/null || echo "?")"
     say "Docker $("${DOCKER[@]}" version --format '{{.Server.Version}}' 2>/dev/null || echo "?"), Compose $cv ${G}OK${N}"
-    # Images komen in Docker's eigen map: ook daar moet genoeg ruimte zijn.
+    # Images go to Docker's own folder, which needs enough space as well.
     local root
     root="$("${DOCKER[@]}" info --format '{{.DockerRootDir}}' 2>/dev/null || true)"
     if [ -n "$root" ]; then
@@ -141,43 +150,79 @@ ensure_docker() {
     fi
 }
 
-fetch_compose() {
-    say "Downloading compose.yaml to $INSTALL_DIR"
-    $SUDO mkdir -p "$INSTALL_DIR"
+# Tag of the latest release (vX.Y.Z): GitHub redirects /releases/latest to it.
+latest_tag() {
+    local url
+    url="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$REPO_URL/releases/latest")" || return 1
+    case "$url" in
+        */releases/tag/v[0-9]*) printf '%s' "${url##*/}" ;;
+        *) return 1 ;;
+    esac
+}
+
+# Download $1 to $INSTALL_DIR/$2 with mode $3. Replaced only after a complete download, so
+# an interrupted one keeps the previous file.
+fetch() {
     local tmp
     tmp="$(mktemp)"
-    if ! curl -fsSL "$COMPOSE_URL" -o "$tmp"; then
+    if ! curl -fsSL "$1" -o "$tmp"; then
         rm -f "$tmp"
-        fail "Could not download $COMPOSE_URL"
+        return 1
     fi
-    # Atomisch vervangen: een afgebroken download laat de vorige compose.yaml staan.
-    $SUDO install -m 0644 "$tmp" "$INSTALL_DIR/compose.yaml"
+    $SUDO install -m "$3" "$tmp" "$INSTALL_DIR/$2"
     rm -f "$tmp"
 }
 
-# Willekeurige hex (aantal bytes = $1) uit de kernel-RNG; geen openssl nodig.
+fetch_files() {
+    local tag
+    if [ -z "$COMPOSE_URL" ]; then
+        tag="$(latest_tag)" \
+            || fail "Could not find the latest release on github.com. Check that this machine can reach github.com and raw.githubusercontent.com, then run the command again."
+        say "Latest release: $tag"
+        COMPOSE_URL="$RAW_URL/$tag/deploy/compose.yaml"
+    fi
+    say "Downloading compose.yaml to $INSTALL_DIR"
+    $SUDO mkdir -p "$INSTALL_DIR"
+    fetch "$COMPOSE_URL" compose.yaml 0644 || fail "Could not download $COMPOSE_URL"
+    # The backup script is next to compose.yaml in the same release.
+    fetch "${COMPOSE_URL%/*}/db-backup.sh" db-backup.sh 0755 \
+        || warn "Could not download the backup script; the app works without it."
+}
+
+# Random hex ($1 = number of bytes) from the kernel; no openssl needed.
 rand_hex() { od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; }
+
+NEW_INSTALL=0
 
 write_env() {
     local env="$INSTALL_DIR/.env"
     if $SUDO test -f "$env"; then
         say "Keeping existing .env (never overwritten)"
-        # Wel ontbrekende geheimen aanvullen (bv. .env van een oudere versie), zonder
-        # bestaande regels te wijzigen.
-        local sleutel
-        for sleutel in SESSION_SECRET GEHEIM_SLEUTEL; do
-            if ! $SUDO grep -q "^$sleutel=" "$env"; then
-                say "Adding missing $sleutel to .env"
-                if [ "$sleutel" = SESSION_SECRET ]; then
-                    printf '%s=%s\n' "$sleutel" "$(rand_hex 48)" | $SUDO tee -a "$env" >/dev/null
+        # Only add secrets that are missing (.env of an older version); existing lines
+        # stay as they are.
+        local key
+        for key in SESSION_SECRET GEHEIM_SLEUTEL; do
+            if ! $SUDO grep -q "^$key=" "$env"; then
+                say "Adding missing $key to .env"
+                if [ "$key" = SESSION_SECRET ]; then
+                    printf '%s=%s\n' "$key" "$(rand_hex 48)" | $SUDO tee -a "$env" >/dev/null
                 else
-                    printf '%s=%s\n' "$sleutel" "$(rand_hex 32)" | $SUDO tee -a "$env" >/dev/null
+                    printf '%s=%s\n' "$key" "$(rand_hex 32)" | $SUDO tee -a "$env" >/dev/null
                 fi
             fi
         done
+        # Older versions looked up CVE details without a line in .env. Keep that on for an
+        # existing installation; only a new one starts with it off.
+        if ! $SUDO grep -Eq '^[[:space:]]*(export[[:space:]]+)?CVE_ENRICH_ENABLED[[:space:]]*=' "$env"; then
+            say "Adding CVE_ENRICH_ENABLED=true to .env (keeps the current behaviour)"
+            # The leading newline also covers a file without one at the end.
+            printf '\n# Look up CVE details at NVD and FIRST (sends product names and versions found).\nCVE_ENRICH_ENABLED=true\n' \
+                | $SUDO tee -a "$env" >/dev/null
+        fi
         $SUDO chmod 600 "$env"
         return
     fi
+    NEW_INSTALL=1
     say "Creating .env with random secrets (chmod 600)"
     local tmp
     tmp="$(mktemp)"
@@ -203,12 +248,35 @@ SCOPE_ALLOWED_SUBNETS=
 SCOPE_HOST_ADDRESSES=$(host_addresses)
 SCOPE_NEVER_TOUCH=
 
+# What is yours. Empty = nothing can be scanned. Only add systems you own.
+# Web pentest: your own host names, comma-separated, e.g. app.example.com
+WEBPENTEST_ALLOWLIST=
+# Web pentest: IP addresses or CIDRs of your own apps on the LAN, e.g. 10.0.0.5
+WEBPENTEST_LAN_VIPS=
+# Database pentest: IP addresses or CIDRs of your own database servers
+DBPENTEST_ALLOWLIST=
+
+# Optional: look up CVE details at NVD and FIRST (sends product names and versions found).
+CVE_ENRICH_ENABLED=false
+
 # Optional: local LLM (Ollama) for advisory verdicts.
 AI_ENABLED=false
 OLLAMA_URL=
 EOF
     $SUDO install -m 0600 "$tmp" "$env"
     rm -f "$tmp"
+}
+
+PULL_HINT="Could not download the images from ghcr.io. Check that this machine can reach ghcr.io and pkg-containers.githubusercontent.com (firewall, proxy, DNS), then run the command again."
+
+# Are all images of compose.yaml already on this machine?
+images_present() {
+    local image images
+    images="$("${DOCKER[@]}" compose config --images)" || return 1
+    [ -n "$images" ] || return 1
+    for image in $images; do
+        "${DOCKER[@]}" image inspect "$image" >/dev/null 2>&1 || return 1
+    done
 }
 
 # LAN addresses of this host, comma-separated (empty if they cannot be read). Docker's own
@@ -222,22 +290,70 @@ host_addresses() {
 start_stack() {
     cd "$INSTALL_DIR"
     say "Pulling images"
-    # Een mislukte pull is geen harde fout: staan de images al lokaal (update zonder
-    # internet of registry even weg), dan draait de bestaande versie verder. Ontbreken
-    # ze, dan faalt 'up' hieronder met dezelfde uitleg.
-    local hint="the images could not be downloaded from ghcr.io. If this is the first release, the packages may not be public yet; see $DOCS_URL"
     if ! "${DOCKER[@]}" compose pull; then
-        warn "Pull failed: $hint"
+        images_present || fail "$PULL_HINT"
+        warn "$PULL_HINT Continuing with the images that are already on this machine."
     fi
     say "Starting"
-    "${DOCKER[@]}" compose up -d --remove-orphans || fail "Start failed: $hint"
+    "${DOCKER[@]}" compose up -d --remove-orphans \
+        || fail "Start failed. See: cd $INSTALL_DIR && ${DOCKER[*]} compose logs"
+}
+
+# Nightly database backup: a systemd timer that runs db-backup.sh. Enabled on a new
+# installation; an existing one only gets it with BACKUP=1.
+setup_backup() {
+    local docker_bin
+    [ "${BACKUP:-}" = "0" ] && return 0
+    $SUDO test -f "$INSTALL_DIR/db-backup.sh" || return 0
+    if [ "$NEW_INSTALL" != "1" ] && [ "${BACKUP:-}" != "1" ] && [ ! -f "$UNIT_DIR/pentest-backup.timer" ]; then
+        say "No nightly backup yet. Add it by running this command again with BACKUP=1 (see ${DOCS_URL}backup/)"
+        return 0
+    fi
+    if ! systemctl show --property=Version >/dev/null 2>&1; then
+        warn "No systemd on this machine: run $INSTALL_DIR/db-backup.sh from your own scheduler (see ${DOCS_URL}backup/)."
+        return 0
+    fi
+    docker_bin="$(command -v docker)"
+    $SUDO tee "$UNIT_DIR/pentest-backup.service" >/dev/null <<EOF
+# Created by the LabStrike installer. One verified database backup.
+[Unit]
+Description=LabStrike database backup
+After=docker.service
+
+[Service]
+Type=oneshot
+Environment="STACK_DIR=$INSTALL_DIR"
+Environment="COMPOSE=$docker_bin compose"
+Environment=BACKUP_BEWAAR_DAGEN=14
+Environment=BACKUP_LOG_FILE=/var/log/pentest-backup.log
+Environment=BACKUP_LOCK_FILE=/run/pentest-backup.lock
+ExecStart="$INSTALL_DIR/db-backup.sh"
+EOF
+    $SUDO tee "$UNIT_DIR/pentest-backup.timer" >/dev/null <<EOF
+# Created by the LabStrike installer. Every night at 03:30.
+[Unit]
+Description=Nightly LabStrike database backup
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+    if $SUDO systemctl daemon-reload && $SUDO systemctl enable --now pentest-backup.timer >/dev/null 2>&1; then
+        say "Nightly backup at 03:30 to $INSTALL_DIR/backup ${G}OK${N}"
+    else
+        warn "The nightly backup could not be enabled (see ${DOCS_URL}backup/)."
+    fi
 }
 
 show_result() {
     local port ip
     port="$($SUDO sed -n 's/^PORT=//p' "$INSTALL_DIR/.env" | tail -n1)"
     port="${port:-8090}"
-    # Eerste IP-adres van deze host (runtime, geen vast adres in het script).
+    # First IP address of this host.
     ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
     ip="${ip:-localhost}"
     printf '\n%sReady.%s\n' "$G" "$N"
@@ -247,16 +363,18 @@ show_result() {
     printf '  First account:  cd %s && %s compose exec orchestrator python -m backend.lokale_accounts aanmaken <name>\n' \
         "$INSTALL_DIR" "${DOCKER[*]}"
     printf '  Update later:   run the same install command again.\n'
+    printf '\n%sOnly scan systems you own%s, or whose owner gave you written permission.\n' "$B" "$N"
 }
 
 main() {
-    command -v curl >/dev/null 2>&1 || fail "curl is required."
+    command -v curl >/dev/null 2>&1 || fail "curl is required (apt install curl)."
     need_root
     check_requirements
     ensure_docker
-    fetch_compose
+    fetch_files
     write_env
     start_stack
+    setup_backup
     show_result
 }
 
