@@ -117,7 +117,9 @@ def test_aanmaken_en_beheer(naam):
     assert la.controleer_wachtwoord(GOED + "-2", rij["wachtwoord_hash"])
     oud = rij["totp_geheim"]
     nieuw = la.nieuwe_mfa(naam)["totp_geheim"]
-    assert nieuw != oud and la.zoek(naam)["totp_geheim"] == nieuw
+    opgeslagen = la.zoek(naam)["totp_geheim"]
+    assert opgeslagen != oud and opgeslagen.startswith("v1:") and nieuw not in opgeslagen
+    assert la._lees_totp(la.zoek(naam)) == (nieuw, False)
     la.zet_uitgeschakeld(naam, True)
     assert la.zoek(naam)["uitgeschakeld"] is True
     rij = next(r for r in la.lijst() if r["naam"] == naam)

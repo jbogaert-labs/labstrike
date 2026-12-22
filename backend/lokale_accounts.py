@@ -11,6 +11,7 @@
 #          python -m backend.lokale_accounts aanmaken <naam> [--rol lezen]
 #          python -m backend.lokale_accounts wachtwoord <naam>
 #          python -m backend.lokale_accounts mfa-opnieuw <naam>
+#          python -m backend.lokale_accounts ontgrendelen <naam>
 #          python -m backend.lokale_accounts uitschakelen|inschakelen <naam>
 #          python -m backend.lokale_accounts lijst
 #
@@ -28,6 +29,9 @@
 #     kunnen verhogen zonder bestaande hashes te breken.
 #   - TOTP: venster van ±1 stap (klokverschil) en een code wordt maar één keer
 #     aanvaard (laatste_totp_stap), zodat een afgeluisterde code niet herbruikbaar is.
+#   - Het TOTP-geheim staat versleuteld in de DB (geheimkluis.py), gebonden aan de
+#     accountnaam. Een kopie van de DB alleen geeft dus geen geldige codes.
+#   - Na LOKAAL_SLOT_POGINGEN fouten gaat het account op slot, zie "Slot" hieronder.
 #   - Namen: kleine letters, [a-z0-9._-], 2-64 tekens. Dezelfde naam als een
 #     Authentik-gebruiker betekent NIETS: koppelen gebeurt enkel expliciet (V4).
 # =============================================================================
@@ -45,9 +49,12 @@ import time
 from contextlib import contextmanager
 from urllib.parse import quote
 
-from . import db, i18n
+from . import db, geheimkluis, i18n
 # Op moduleniveau, net als auth.py: zo lezen beide hetzelfde config-object.
 from .config import config
+from .logging_setup import log
+
+_log = log("lokale_accounts")
 
 MIN_WACHTWOORD = 12
 ROLLEN = ("beheer", "lezen")
@@ -211,6 +218,58 @@ def zoek(naam: str) -> dict | None:
     return rijen[0] if rijen else None
 
 
+def _versleutel_totp(naam: str, geheim: str) -> str:
+    """TOTP-geheim zoals het in de DB komt. Zonder bruikbare sleutel een AccountFout:
+    nooit een nieuw geheim in klare tekst bewaren."""
+    try:
+        return geheimkluis.versleutel(geheim, f"totp/{naam}")
+    except (geheimkluis.GeheimFout, OSError) as e:
+        _log.error("MFA-geheim niet te versleutelen: %s", type(e).__name__)
+        raise AccountFout("de sleutel van de geheimkluis is niet bruikbaar (GEHEIM_SLEUTEL_FILE)")
+
+
+def _herschrijf_totp(rij: dict, geheim: str) -> bool:
+    """Eén rij (opnieuw) versleutelen met de hoofdsleutel. Enkel als de waarde intussen
+    niet wijzigde. Niet-fataal: lukt het niet, dan blijft de oude waarde werken."""
+    try:
+        nieuw = geheimkluis.versleutel(geheim, f"totp/{rij['naam']}")
+        return bool(db.execute("""UPDATE lokale_gebruikers SET totp_geheim = %s
+                                  WHERE id = %s AND totp_geheim = %s RETURNING id""",
+                               (nieuw, rij["id"], rij["totp_geheim"])))
+    except Exception as e:
+        _log.warning("MFA-geheim van een account niet versleuteld: %s", type(e).__name__)
+        return False
+
+
+def _lees_totp(rij: dict) -> tuple[str, bool]:
+    """(geheim, moet_herschreven): een waarde van vóór de versleuteling, of een met de
+    oude automatische sleutel, werkt nog en wordt daarna herschreven. GeheimFout als
+    de sleutel niet past."""
+    waarde = str(rij["totp_geheim"] or "")
+    if not waarde.startswith("v1:"):
+        return waarde, True
+    geheim, hoofd = geheimkluis.ontsleutel(waarde, f"totp/{rij['naam']}")
+    return geheim, not hoofd
+
+
+def versleutel_bestaande() -> int:
+    """Bij het opstarten: MFA-geheimen die nog in klare tekst (of met de oude sleutel)
+    in de DB staan versleutelen. Geeft het aantal herschreven rijen. Idempotent."""
+    n = 0
+    for rij in db.query("SELECT id, naam, totp_geheim FROM lokale_gebruikers"):
+        try:
+            geheim, herschrijf = _lees_totp(rij)
+        except (geheimkluis.GeheimFout, OSError):
+            _log.error("MFA-geheim van account %s past niet bij de sleutel van de geheimkluis: zet de "
+                       "oude sleutel terug of maak een nieuw geheim met 'mfa-opnieuw'", rij["naam"])
+            continue
+        if herschrijf and _herschrijf_totp(rij, geheim):
+            n += 1
+    if n:
+        _log.info("%d MFA-geheim(en) versleuteld herschreven", n)
+    return n
+
+
 def aanmaken(naam: str, wachtwoord: str, rol: str = "beheer") -> dict:
     """Maakt het account; geeft {'naam', 'rol', 'totp_geheim', 'otpauth'} terug.
     Bestaat de naam al, dan een fout (nooit overschrijven)."""
@@ -222,7 +281,7 @@ def aanmaken(naam: str, wachtwoord: str, rol: str = "beheer") -> dict:
     rij = db.execute(
         """INSERT INTO lokale_gebruikers (naam, wachtwoord_hash, totp_geheim, rol)
            VALUES (%s, %s, %s, %s) ON CONFLICT (naam) DO NOTHING RETURNING id""",
-        (n, h, geheim, rol))
+        (n, h, _versleutel_totp(n, geheim), rol))
     if not rij:
         raise AccountFout(f"account '{n}' bestaat al")
     _vergeet_aantal()
@@ -243,12 +302,18 @@ def zet_wachtwoord(naam: str, wachtwoord: str) -> None:
                   gewijzigd_op = now() WHERE naam = %s""", (hash_wachtwoord(wachtwoord), n))
 
 
+def ontgrendel(naam: str) -> None:
+    """Slot en teller wissen, zonder het wachtwoord te wijzigen (beheerscript)."""
+    n = _moet_bestaan(naam)
+    db.execute("UPDATE lokale_gebruikers SET mislukt = 0, slot_tot = NULL WHERE naam = %s", (n,))
+
+
 def nieuwe_mfa(naam: str) -> dict:
     """Nieuw TOTP-geheim (telefoon kwijt). Het oude werkt meteen niet meer."""
     n = _moet_bestaan(naam)
     geheim = nieuw_totp_geheim()
     db.execute("""UPDATE lokale_gebruikers SET totp_geheim = %s, laatste_totp_stap = NULL,
-                  gewijzigd_op = now() WHERE naam = %s""", (geheim, n))
+                  gewijzigd_op = now() WHERE naam = %s""", (_versleutel_totp(n, geheim), n))
     return {"naam": n, "totp_geheim": geheim, "otpauth": otpauth_uri(n, geheim)}
 
 
@@ -262,7 +327,8 @@ def zet_uitgeschakeld(naam: str, uit: bool) -> None:
 def lijst() -> list[dict]:
     """Zonder hash of geheim: enkel wat een beheerder mag zien."""
     return db.query("""SELECT naam, rol, uitgeschakeld, slot_tot, laatste_login, aangemaakt_op,
-                              (oidc_sub IS NOT NULL) AS gekoppeld
+                              (oidc_sub IS NOT NULL) AS gekoppeld,
+                              (slot_tot IS NOT NULL AND slot_tot > now()) AS op_slot
                        FROM lokale_gebruikers ORDER BY naam""")
 
 
@@ -286,52 +352,114 @@ def _gelijke_tijd(wachtwoord: str) -> None:
     controleer_wachtwoord(wachtwoord, _dummy_hash)
 
 
+# --- Slot ---------------------------------------------------------------------
+# Na LOKAAL_SLOT_POGINGEN fouten op rij gaat het account LOKAAL_SLOT_MIN minuten op
+# slot. Tijdens het slot:
+#   - krijgt elk client-adres nog _SLOT_PER_ADRES controles, en alle adressen samen
+#     _SLOT_FACTOR x LOKAAL_SLOT_POGINGEN; daarna wordt er niets meer gecontroleerd,
+#     ook juiste gegevens niet;
+#   - heft een juist wachtwoord MET juiste code (binnen die controles) het slot op.
+# WAAROM nog enkele controles: wie de naam van een account kent, mag de eigenaar niet
+# buiten kunnen houden met een paar foute pogingen. WAAROM een vast aantal: raden moet
+# tijdens een slot echt stoppen. De beheerder heft het slot altijd op met
+# 'ontgrendelen' of 'wachtwoord' (beheerscript).
+_SLOT_PER_ADRES = 2
+_SLOT_FACTOR = 4
+_slot_adressen: dict[tuple, int] = {}      # (account, slot_tot, adres) -> controles
+_slot_lock = threading.Lock()
+
+
+def _slot_controle(rij: dict, adres: str) -> bool:
+    """Mag deze poging op een account op slot nog gecontroleerd worden? Boekt ze
+    vooraf, zodat gelijktijdige pogingen samen niet over de grens gaan."""
+    sleutel = (rij["id"], rij["slot_tot"], adres)
+    with _slot_lock:
+        if _slot_adressen.get(sleutel, 0) >= _SLOT_PER_ADRES:
+            return False
+        if len(_slot_adressen) > 5000:   # enkel tellers van dit slot bewaren
+            for k in [k for k in _slot_adressen if k[:2] != sleutel[:2]]:
+                del _slot_adressen[k]
+        _slot_adressen[sleutel] = _slot_adressen.get(sleutel, 0) + 1
+    # 'mislukt' staat op 0 bij het begin van een slot en telt hier de controles.
+    ok = db.execute("""UPDATE lokale_gebruikers SET mislukt = mislukt + 1
+                       WHERE id = %s AND slot_tot > now() AND mislukt < %s RETURNING id""",
+                    (rij["id"], _SLOT_FACTOR * config.LOKAAL_SLOT_POGINGEN))
+    return bool(ok)
+
+
+def _slot_controle_terug(rij: dict, adres: str) -> None:
+    """De geboekte controle ging niet door (geen rekenplaats, sleutel onbruikbaar)."""
+    sleutel = (rij["id"], rij["slot_tot"], adres)
+    with _slot_lock:
+        if _slot_adressen.get(sleutel, 0) > 0:
+            _slot_adressen[sleutel] -= 1
+    db.execute("""UPDATE lokale_gebruikers SET mislukt = greatest(mislukt - 1, 0)
+                  WHERE id = %s AND slot_tot > now()""", (rij["id"],))
+
+
 def _mislukt(account_id: int) -> None:
     """Teller +1; bij de grens: slot voor LOKAAL_SLOT_MIN minuten en teller terug op 0.
-    Eén UPDATE, dus twee gelijktijdige pogingen tellen allebei."""
-    db.execute(
-        """UPDATE lokale_gebruikers SET
-             slot_tot = CASE WHEN mislukt + 1 >= %s THEN now() + make_interval(mins => %s)
-                             ELSE slot_tot END,
-             mislukt  = CASE WHEN mislukt + 1 >= %s THEN 0 ELSE mislukt + 1 END
-           WHERE id = %s""",
+    Eén UPDATE, dus twee gelijktijdige pogingen tellen allebei. Een verlopen slot
+    begint opnieuw te tellen; een lopend slot wordt nooit verlengd."""
+    rij = db.execute(
+        """UPDATE lokale_gebruikers g SET
+             slot_tot = CASE WHEN o.actief THEN g.slot_tot
+                             WHEN o.tel + 1 >= %s THEN now() + make_interval(mins => %s) END,
+             mislukt  = CASE WHEN o.actief THEN g.mislukt
+                             WHEN o.tel + 1 >= %s THEN 0 ELSE o.tel + 1 END
+           FROM (SELECT id, coalesce(slot_tot > now(), FALSE) AS actief,
+                        CASE WHEN slot_tot <= now() THEN 0 ELSE mislukt END AS tel
+                 FROM lokale_gebruikers WHERE id = %s FOR UPDATE) o
+           WHERE g.id = o.id
+           RETURNING g.naam, (NOT o.actief AND g.slot_tot IS NOT NULL) AS nieuw_slot""",
         (config.LOKAAL_SLOT_POGINGEN, config.LOKAAL_SLOT_MIN, config.LOKAAL_SLOT_POGINGEN, account_id))
+    if rij and rij.get("nieuw_slot"):
+        _log.warning("account %s op slot (%d min) na %d mislukte aanmeldingen", rij["naam"],
+                     config.LOKAAL_SLOT_MIN, config.LOKAAL_SLOT_POGINGEN)
+        try:
+            from . import actielog
+            actielog.log_actie("account.op_slot", actor="systeem", resultaat=rij["naam"])
+        except Exception as e:
+            _log.warning("slot niet in actielog: %s", type(e).__name__)
 
 
-def inloggen(naam: str, wachtwoord: str, code: str) -> dict:
+def inloggen(naam: str, wachtwoord: str, code: str, adres: str = "") -> dict:
     """Controleer naam + wachtwoord + MFA-code. Geeft {'naam', 'rol'} terug of gooit
     LoginFout. Wachtwoord en code worden altijd SAMEN gevraagd: zo kan niemand
     eerst wachtwoorden raden en pas daarna aan de code beginnen.
 
-    - op slot: enkel juiste gegevens (wachtwoord + code samen) heffen het op (PT-13);
+    - op slot: nog een beperkt aantal controles, zie "Slot" hierboven;
     - fout wachtwoord of foute code: teller +1, bij de grens op slot;
     - elke code werkt maar één keer: de stap wordt atomair vastgelegd, dus een
-      afgeluisterde of dubbel verstuurde code geeft geen tweede sessie."""
+      afgeluisterde of dubbel verstuurde code geeft geen tweede sessie.
+    adres = het client-adres, enkel om tijdens een slot per adres te tellen."""
     wachtwoord = str(wachtwoord or "")
     try:
         n = normaliseer_naam(naam)
     except AccountFout:
         _gelijke_tijd(wachtwoord)
         raise LoginFout()
-    rijen = db.query("""SELECT id, naam, rol, wachtwoord_hash, totp_geheim, uitgeschakeld,
+    rijen = db.query("""SELECT id, naam, rol, wachtwoord_hash, totp_geheim, uitgeschakeld, slot_tot,
                                (slot_tot IS NOT NULL AND slot_tot > now()) AS op_slot
                         FROM lokale_gebruikers WHERE naam = %s""", (n,))
     if not rijen or rijen[0]["uitgeschakeld"]:
         _gelijke_tijd(wachtwoord)
         raise LoginFout()
     rij = rijen[0]
-    # PT-13 (security review 21-12): vroeger weigerde een account op slot ook het JUISTE
-    # wachtwoord + de juiste code, zodat wie de naam van de beheerder kende hem met een
-    # paar foute pogingen per kwartier kon buitensluiten. Nu heft wachtwoord EN code
-    # samen het slot op; een foute poging op slot verlengt het niet (de rem per IP in
-    # auth.py vangt het raden).
-    if not controleer_wachtwoord(wachtwoord, rij["wachtwoord_hash"]):
-        if not rij["op_slot"]:
-            _mislukt(rij["id"])
+    op_slot = rij["op_slot"]
+    if op_slot and not _slot_controle(rij, adres):
+        _gelijke_tijd(wachtwoord)
         raise LoginFout()
-    stap = totp_stap_van(rij["totp_geheim"], code)
+    try:
+        ww_ok = controleer_wachtwoord(wachtwoord, rij["wachtwoord_hash"])
+        geheim, herschrijf = _lees_totp(rij) if ww_ok else ("", False)
+    except (LoginBezet, geheimkluis.GeheimFout, OSError):
+        if op_slot:
+            _slot_controle_terug(rij, adres)
+        raise
+    stap = totp_stap_van(geheim, code) if ww_ok else None
     if stap is None:
-        if not rij["op_slot"]:
+        if not op_slot:      # op slot is de poging al geboekt
             _mislukt(rij["id"])
         raise LoginFout()
     ok = db.execute(
@@ -341,8 +469,11 @@ def inloggen(naam: str, wachtwoord: str, code: str) -> dict:
              AND (laatste_totp_stap IS NULL OR laatste_totp_stap < %s)
            RETURNING naam, rol""", (stap, rij["id"], stap))
     if not ok:
-        _mislukt(rij["id"])   # hergebruikte code telt als mislukte poging
+        if not op_slot:
+            _mislukt(rij["id"])   # hergebruikte code telt als mislukte poging
         raise LoginFout()
+    if herschrijf:
+        _herschrijf_totp(rij, geheim)
     return {"naam": ok["naam"], "rol": ok["rol"]}
 
 
@@ -418,13 +549,13 @@ def account_voor_sub(sub: str) -> str | None:
     return rijen[0]["naam"] if rijen else None
 
 
-def koppel(naam: str, wachtwoord: str, code: str, sub: str) -> str:
+def koppel(naam: str, wachtwoord: str, code: str, sub: str, adres: str = "") -> str:
     """Koppel de Authentik-identiteit 'sub' aan lokaal account 'naam', na een verse
     controle van wachtwoord + code (telt als loginpoging: slot en eenmalige code
     gelden). Geeft de accountnaam terug. LoginFout bij foute gegevens."""
     if not sub:
         raise KoppelFout("je Authentik-sessie heeft geen vaste identiteit (sub)")
-    acc = inloggen(naam, wachtwoord, code)
+    acc = inloggen(naam, wachtwoord, code, adres)
     sub = str(sub)[:255]
     al = db.query("SELECT naam FROM lokale_gebruikers WHERE oidc_sub = %s", (sub,))
     if al:
@@ -566,7 +697,7 @@ def hoofd(argv: list[str] | None = None) -> int:
     a = sub.add_parser("aanmaken")
     a.add_argument("naam")
     a.add_argument("--rol", choices=ROLLEN, default="beheer")
-    for actie in ("wachtwoord", "mfa-opnieuw", "uitschakelen", "inschakelen", "ontkoppelen"):
+    for actie in ("wachtwoord", "mfa-opnieuw", "ontgrendelen", "uitschakelen", "inschakelen", "ontkoppelen"):
         sub.add_parser(actie).add_argument("naam")
     sub.add_parser("lijst")
     # V5: API-tokens. Het token zelf wordt enkel bij het aanmaken getoond.
@@ -595,6 +726,10 @@ def hoofd(argv: list[str] | None = None) -> int:
             info = nieuwe_mfa(args.naam)
             actielog.log_actie("account.mfa_opnieuw", actor="cli", resultaat=info["naam"])
             _toon_mfa(info)
+        elif args.actie == "ontgrendelen":
+            ontgrendel(args.naam)
+            actielog.log_actie("account.ontgrendeld", actor="cli", resultaat=normaliseer_naam(args.naam))
+            print(_m("Account ontgrendeld."))
         elif args.actie in ("uitschakelen", "inschakelen"):
             zet_uitgeschakeld(args.naam, args.actie == "uitschakelen")
             actielog.log_actie(f"account.{args.actie}", actor="cli", resultaat=normaliseer_naam(args.naam))
@@ -623,7 +758,7 @@ def hoofd(argv: list[str] | None = None) -> int:
             print(_m("Token ingetrokken."))
         else:
             for r in lijst():
-                staat = _m("UIT") if r["uitgeschakeld"] else _m("aan")
+                staat = _m("UIT") if r["uitgeschakeld"] else _m("SLOT") if r["op_slot"] else _m("aan")
                 gekoppeld = _m("gekoppeld") if r["gekoppeld"] else "-"
                 print(f"{r['naam']:<24} {r['rol']:<7} {staat:<4} {gekoppeld:<10} "
                       + _m("laatste login: {wanneer}", wanneer=r["laatste_login"] or "-"))

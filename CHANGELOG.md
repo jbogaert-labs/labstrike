@@ -9,6 +9,13 @@ as release notes; the app shows them on *About & updates*.
 
 ### Changed
 
+- **Local accounts**: the lock after `LOKAAL_SLOT_POGINGEN` failed sign-ins allows a small fixed
+  number of checks until it ends; the right password and code, or the new command
+  `python -m backend.lokale_accounts ontgrendelen <name>`, lifts it. A lock is written to the
+  action log.
+- **MFA secrets** are stored encrypted with the key in `GEHEIM_SLEUTEL_FILE`, like the audit
+  secrets. Existing accounts are converted at start-up and keep working. **Back up that key
+  together with the database**: a restored database without the key needs `mfa-opnieuw` per account.
 - **Sign-in** counts attempts per client address before the password check and runs a limited
   number of checks at the same time (`LOKAAL_MAX_HASHES`, default 2).
 - **Compose files**: the orchestrator and database containers have a memory and process limit

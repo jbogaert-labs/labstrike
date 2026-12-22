@@ -3,8 +3,7 @@
 # =============================================================================
 # WAT:   met test-DB:
 #        (1) inloggen() vraagt wachtwoord én code; elk fout deel telt als mislukte
-#            poging; na LOKAAL_SLOT_POGINGEN gaat het account op slot, ook de juiste
-#            gegevens werken dan niet; een nieuw wachtwoord heft het slot op;
+#            poging (het slot zelf: tests/test_account_slot.py);
 #        (2) een code werkt maar één keer; uitgeschakeld of onbekend = geweigerd;
 #        (3) de route /auth/lokaal: werkt zonder Authentik-config, geeft bij een fout
 #            altijd dezelfde melding, zet een sessie, en de rol van het account telt
@@ -67,22 +66,6 @@ def test_fout_deel_telt(acc, deel):
     with pytest.raises(la.LoginFout):
         la.inloggen(acc["naam"], w, c)
     assert la.zoek(acc["naam"])["mislukt"] == 1
-
-
-def test_slot_na_te_veel_pogingen(acc, monkeypatch):
-    monkeypatch.setattr(config, "LOKAAL_SLOT_POGINGEN", 3)
-    for _ in range(3):
-        with pytest.raises(la.LoginFout):
-            la.inloggen(acc["naam"], "fout-fout-fout-fout", "123456")
-    rij = la.zoek(acc["naam"])
-    assert rij["slot_tot"] is not None and rij["mislukt"] == 0
-    # Foute pogingen tijdens het slot verlengen niets en tellen niet op ...
-    with pytest.raises(la.LoginFout):
-        la.inloggen(acc["naam"], "fout-fout-fout-fout", "123456")
-    assert la.zoek(acc["naam"])["mislukt"] == 0
-    # ... maar de echte eigenaar (juist wachtwoord + juiste code) komt wel binnen, zodat
-    # een aanvaller een account niet op slot kan houden (PT-14).
-    assert la.inloggen(acc["naam"], W, _code(acc))["naam"] == acc["naam"]
 
 
 def test_uitgeschakeld_en_onbekend(acc):

@@ -1,52 +1,20 @@
 # =============================================================================
-# tests/test_security_login_logboek.py  -  PT-13, PT-14, PT-16, PT-18, PT-22
+# tests/test_security_login_logboek.py  -  PT-14, PT-16, PT-18, PT-22
 # =============================================================================
-# WAT:   (PT-13) rem per client-IP op de lokale login, en juiste gegevens heffen het
-#        slot van een account op; (PT-14) anonieme POST's komen zonder velden en
-#        hooguit één keer per minuut per (IP, pad) in het logboek; (PT-16) de NPM-
-#        login gaat niet over http zonder bewuste keuze, PG-audit standaard met TLS;
-#        (PT-18) SSO-gebruikers zonder beheergroep zijn alleen-lezen; (PT-22) de
-#        PDF-motor haalt geen netwerk- of bestandsadressen op.
+# WAT:   (PT-14) anonieme POST's komen zonder velden en hooguit één keer per minuut per
+#        (IP, pad) in het logboek; (PT-16) de NPM-login gaat niet over http zonder
+#        bewuste keuze, PG-audit standaard met TLS; (PT-18) SSO-gebruikers zonder
+#        beheergroep zijn alleen-lezen; (PT-22) de PDF-motor haalt geen netwerk- of
+#        bestandsadressen op. De login zelf: test_login_belasting.py, test_account_slot.py.
 # VEILIG: nep-DB/nep-netwerk; geen echte login-server of doel.
 # =============================================================================
 import asyncio
 
 import pytest
 
-from backend import actielog, auth, infra_npm, lokale_accounts, rapport
+from backend import actielog, auth, infra_npm, rapport
 
 config = auth.config  # het object dat de middleware leest (zie test_sessiecookie: reload)
-
-
-# ------------------------------------------------- rem per adres: zie test_login_belasting.py
-class NepDB:
-    def __init__(self, op_slot):
-        self.op_slot, self.mislukt = op_slot, 0
-
-    def query(self, sql, args=()):
-        return [{"id": 1, "naam": "beheer", "rol": "beheer", "wachtwoord_hash": "h",
-                 "totp_geheim": "g", "uitgeschakeld": False, "op_slot": self.op_slot}]
-
-    def execute(self, sql, args=()):
-        if "SET mislukt" in sql or "mislukt =" in sql and "slot_tot = CASE" in sql:
-            self.mislukt += 1
-            return None
-        return {"naam": "beheer", "rol": "beheer"}
-
-
-@pytest.mark.parametrize("ww_ok, code_ok, verwacht", [(True, True, "ok"), (False, True, "fout"),
-                                                      (True, False, "fout")])
-def test_slot_opgeheven_door_juiste_gegevens(monkeypatch, ww_ok, code_ok, verwacht):
-    nep = NepDB(op_slot=True)
-    monkeypatch.setattr(lokale_accounts, "db", nep)
-    monkeypatch.setattr(lokale_accounts, "controleer_wachtwoord", lambda w, h: ww_ok)
-    monkeypatch.setattr(lokale_accounts, "totp_stap_van", lambda g, c: 123 if code_ok else None)
-    if verwacht == "ok":
-        assert lokale_accounts.inloggen("beheer", "pw", "000000")["rol"] == "beheer"
-    else:
-        with pytest.raises(lokale_accounts.LoginFout):
-            lokale_accounts.inloggen("beheer", "pw", "000000")
-        assert nep.mislukt == 0           # op slot: een foute poging verlengt het slot niet
 
 
 # ----------------------------------------------------------------------- PT-14
