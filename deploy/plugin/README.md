@@ -53,6 +53,8 @@ full stack.
 | `WEB_TOEGELATEN_ORIGINS` | *(empty)* | Extra origins (comma-separated) when behind a reverse proxy |
 | `WEB_TOEGELATEN_HOSTS` | *(empty)* | Extra host names (comma-separated, `*.domain` allowed) for opening the dashboard by a public DNS name; IP addresses and private names (.lan, .local, ...) always work |
 | `SCOPE_ALLOWED_SUBNETS` | *(empty)* | Subnets in scope, comma-separated CIDR. Empty = nothing in scope |
+| `SCOPE_HOST_ADDRESSES` | *(empty)* | LAN addresses of this host, never a target |
+| `WEB_PROXY_IPS` | *(empty)* | Address of your reverse proxy; only its `X-Forwarded-For` is trusted |
 | `SCOPE_NEVER_TOUCH` | *(empty)* | IPs/subnets never touched, e.g. this host |
 | `WEBPENTEST_ALLOWLIST` | *(empty)* | Host names/IPs the web pentest may test |
 | `WEBPENTEST_LAN_VIPS` | *(empty)* | Own LAN VIPs allowed as web targets |

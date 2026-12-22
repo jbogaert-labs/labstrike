@@ -105,6 +105,8 @@ services:
       # --- Scope: leeg = niets in scope (fail-closed). Komma-gescheiden CIDR's. ---
       SCOPE_ALLOWED_SUBNETS: ${SCOPE_ALLOWED_SUBNETS:-}
       SCOPE_NEVER_TOUCH: ${SCOPE_NEVER_TOUCH:-}
+      # LAN-adres(sen) van de host zelf: nooit een doel (de container ziet die niet).
+      SCOPE_HOST_ADDRESSES: ${SCOPE_HOST_ADDRESSES:-}
       WEBPENTEST_ALLOWLIST: ${WEBPENTEST_ALLOWLIST:-}
       WEBPENTEST_LAN_VIPS: ${WEBPENTEST_LAN_VIPS:-}
       DBPENTEST_ALLOWLIST: ${DBPENTEST_ALLOWLIST:-}

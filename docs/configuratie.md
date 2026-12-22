@@ -8,7 +8,7 @@ Elke sleutel die de orchestrator uit de omgeving leest (op de box: `config/confi
 Secrets staan **nooit** in `config.env`: daar staat enkel het pad naar een 600-bestand
 (sleutels die eindigen op `_FILE`).
 
-Aantal sleutels: **199**.
+Aantal sleutels: **200**.
 
 ## Database
 
@@ -27,6 +27,7 @@ Aantal sleutels: **199**.
 |---|---|---|
 | `SCOPE_ALLOWED_SUBNETS` | `""` | Subnetten (CIDR, spatie- of komma-gescheiden) waarbinnen een doel mag liggen. Buiten = geweigerd. Plugin-image (13-12): ook komma's, omdat de Lokale-AI-catalogus geen spaties in een waarde toelaat. Leeg = geen enkel doel in scope (fail-closed, zo levert de plugin-compose). |
 | `SCOPE_NEVER_TOUCH` | `""` | IP's/subnetten (komma-gescheiden) die NOOIT aangevallen worden, ook niet binnen de scope (bv. de AI-box). Een foute regel blokkeert alle aanvallen (fail-closed, N3). |
+| `SCOPE_HOST_ADDRESSES` | `""` | Adressen van de HOST waarop de orchestrator draait (IP's of CIDR's, komma's of spaties). In een container ziet de app enkel zijn eigen containeradres; deze adressen komen in dezelfde harde lijst: nooit een doel, voor geen enkele module. Een foute regel blokkeert alles (fail-closed). |
 | `ONLY_PRIVATE_RANGES` | `True` | Enkel privé-adressen (RFC 1918) toelaten als doel; vangnet tegen een typfout naar een publiek IP. |
 | `SCOPE_EIGEN_ADRESSEN_BLOKKEREN` | `True` | De eigen adressen van de orchestrator-machine zijn nooit een doel (harde lijst, samen met de AI-server uit OLLAMA_URL). Enkel uitzetten om te testen. |
 | `SCOPE_CONFIRMED_BY` | `""` | Naam van wie de scope bevestigde; komt in de homelab-opdracht en het rapport. |

@@ -54,6 +54,7 @@ from . import clusterforge
 from . import cfpatch
 from . import rapportjob
 from . import webbeveiliging
+from . import webscope
 from . import cve
 from . import findings as findings_mod
 from . import ontdubbel
@@ -269,13 +270,16 @@ def _startup():
     _meld_ongeldige_config()
     # PT-08: toon de effectieve harde nooit-aanraken-lijst (AI-server + eigen adressen);
     # leeg = waarschuwen, want dan hangt alles af van SCOPE_NEVER_TOUCH.
-    from .webscope import harde_nooit
-    harde = harde_nooit()
+    harde = webscope.harde_nooit()
     if harde:
         _log.info("harde nooit-aanraken-lijst (AI-server + orchestrator): %s", ", ".join(harde))
     else:
         _log.warning("harde nooit-aanraken-lijst is LEEG (OLLAMA_URL niet op te lossen, eigen "
                      "adressen niet leesbaar): zet de AI-server en deze host in SCOPE_NEVER_TOUCH")
+    if webscope.host_onbeschermd():
+        _log.error("LET OP: de harde nooit-aanraken-lijst bevat geen enkel adres binnen "
+                   "SCOPE_ALLOWED_SUBNETS. De host waarop de orchestrator draait is dan niet "
+                   "beschermd: zet zijn LAN-adres(sen) in SCOPE_HOST_ADDRESSES.")
     # PT-22: bevindingen gaan naar het taalmodel; over gewoon http naar een andere host
     # gaan ze leesbaar over het netwerk.
     from urllib.parse import urlsplit as _us
@@ -953,6 +957,7 @@ def dashboard(request: Request):
             # Doelen die in_scope staan maar door de scope-poort geweigerd worden
             # (veiligheidsbanner). Leeg = geen mismatch.
             "scope_mismatches": scope_mismatches,
+            "host_onbeschermd": webscope.host_onbeschermd(),
             # Kill-switch: ligt de scheduler per direct stil (bestand óf DB-vlag)?
             "killswitch_aan": scheduler.killswitch_actief(),
             # Wegwerp-VLAN('s) waarbinnen autonoom destructief überhaupt mag.
