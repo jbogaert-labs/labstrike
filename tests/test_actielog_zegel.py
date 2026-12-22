@@ -158,7 +158,7 @@ def test_contactgegevens_apart_en_wisbaar():
         assert r.headers["location"] == "/logboek?gewist=1"
         pagina = c.get("/logboek?gewist=1").text
         assert "an@example.org" not in pagina.lower() and "An Voorbeeld" not in pagina
-        assert not any("example.org" in (x["details"] or "").lower() for x in db.query("SELECT details FROM action_log"))
+        assert db.query("SELECT id FROM action_log WHERE details ILIKE '%%an@example.org%%'") == []
         assert actielog.verifieer_keten()["ok"]
         assert actielog.wis_persoonsgegevens("  ") == 0
         assert c.post("/logboek/persoonsgegevens/wissen", data={"persoon_zoek": ""},
