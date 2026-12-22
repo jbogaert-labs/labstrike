@@ -1,10 +1,11 @@
 # Documentatiesite (MkDocs Material + mkdocs-static-i18n), vaste regel publieke release
 # (Jonas 14-12): Engels = pagina.md, Nederlands = pagina.nl.md in docs/. Publiceren naar
 # Pages gebeurt centraal via de org-workflow; deze repo bouwt enkel (mkdocs build --strict).
-# De overige docs/*.md zijn interne (Nederlandstalige) ontwikkeldocs: niet op de site.
-site_name: AI pentest orchestrator
+# De overige docs/*.md zijn voor ontwikkelaars: niet op de site (zie exclude_docs).
+site_name: LabStrike
 site_url: https://docs.jbogaert.be/pentest/
 repo_url: https://github.com/jbogaert-labs/pentest
+site_description: Security testing for your own homelab
 docs_dir: docs
 site_dir: site
 theme:
@@ -16,6 +17,9 @@ theme:
     - search.suggest
     - content.code.copy
     # GEEN navigation.instant: dat botst met de taalwissel van mkdocs-static-i18n.
+# Zet bovenaan elke pagina de uitleg voor wie met één regel installeerde.
+hooks:
+  - scripts/docs_hook.py
 plugins:
   - search
   - i18n:
@@ -35,6 +39,16 @@ plugins:
             Backup & restore: Back-up en herstel
             Updating: Updaten
             Security: Beveiliging
+            Guides: Handleidingen
+            Web pentest: Webpentest
+            Infra pentest: Infrapentest
+            Database pentest: Databasepentest
+            Light scans: Lichte scans
+            Code scan: Codescan
+            Client engagement: Klantopdracht
+            Disputing a finding: Een bevinding betwisten
+            Architecture: Architectuur
+            Runbook: Draaiboek
 # Waarschuwingskaders (!!! danger) in updating.md (ClusterForge, 19-12).
 markdown_extensions:
   - admonition
@@ -45,6 +59,17 @@ nav:
   - Backup & restore: backup.md
   - Updating: updating.md
   - Security: security.md
+  - Modules:
+      - Web pentest: webpentest.md
+      - Infra pentest: infra-pentest.md
+      - Database pentest: dbpentest.md
+      - Light scans: lichte-scans.md
+      - Code scan: codescan.md
+  - Guides:
+      - Client engagement: klantopdracht.md
+      - Disputing a finding: bevinding-betwisten.md
+      - Architecture: architectuur.md
+      - Runbook: runbook.md
   - FAQ: faq.md
 # Internal developer docs (they point into the code) are not part of the published site.
 exclude_docs: |
@@ -56,4 +81,13 @@ exclude_docs: |
   !/updating*.md
   !/security*.md
   !/faq*.md
+  !/webpentest.md
+  !/infra-pentest.md
+  !/dbpentest.md
+  !/lichte-scans.md
+  !/codescan.md
+  !/klantopdracht.md
+  !/bevinding-betwisten.md
+  !/architectuur.md
+  !/runbook.md
   /publiek/

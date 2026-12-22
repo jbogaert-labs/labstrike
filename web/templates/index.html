@@ -14,7 +14,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {# Live-status: ververs de pagina vanzelf zolang er een aanval 'bezig' is. #}
   {% if live_actief %}<meta http-equiv="refresh" content="8">{% endif %}
-  <title>AI-pentest-orchestrator</title>
+  <title>LabStrike</title>
   <style>
     :root { color-scheme: dark; }
     body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
@@ -83,6 +83,11 @@
     .kpi .kpi-geel b { color:#ffcf5a; }
     .niv-geblokkeerd { color:#9aa4b2; } .niv-scans { color:#57d977; } .niv-aanvalbaar { color:#ffcf5a; }
     .tegel.niv-aanvalbaar { border-color:#6a5a20; background:#2a2412; }
+    /* Kaart met de eerste stappen (tot de eerste scan). */
+    .start { border-color:#30567f; background:#142032; }
+    .start ol { margin:8px 0; padding-left:22px; line-height:1.6; }
+    .start code { overflow-wrap:anywhere; }
+    .knop { display:inline-block; background:#1f6feb; color:#fff; border-radius:6px; padding:8px 14px; font-weight:600; }
     a { color:#9ecbff; text-decoration:none; } a:hover { text-decoration:underline; }
     /* Compacte inline triage-knoppen in de open-bevindingen-tabel. */
     form.triage { display:flex; gap:4px; align-items:center; flex-wrap:nowrap; }
@@ -99,10 +104,12 @@
     details.beheer > summary { cursor:pointer; color:#9ecbff; }
     .beheer-body { padding:8px 0 2px; }
     .beheer-body select, .beheer-body button, .beheer-body input { padding:4px 8px; font-size:12px; }
+    /* Smal scherm: brede tabellen schuiven binnen hun kader, niet de hele pagina. */
+    @media (max-width: 700px) { section { overflow-x: auto; } }
   </style>
 </head>
 <body>
-  <header><h1>AI-pentest-orchestrator <span class="muted">· {{ _t('idx.ondertitel') }}</span></h1>
+  <header><h1>LabStrike <span class="muted">· {{ _t('idx.ondertitel') }}</span></h1>
     {# Link naar het onveranderlijke actielogboek (wie deed wat, wanneer, waarop). #}
     <a href="/logboek" style="font-size:13px">📜 {{ _t('idx.nav_log') }}</a>
     <a href="/samenvatting" style="font-size:13px">📈 {{ _t('idx.nav_week') }}</a>
@@ -113,13 +120,34 @@
     {# 13-12: database-pentest van de eigen PostgreSQL-/MariaDB-clusters. #}
     <a href="/dbpentest" style="font-size:13px">🗄️ {{ _t('idx.nav_db') }}</a>
     {# 20-12: code-scan van de eigen repo's en images (Semgrep, gitleaks, Trivy, ...). #}
-    <a href="/codescan" style="font-size:13px">🔎 {{ _t('idx.nav_code') }}</a>
+    {% if not licht %}<a href="/codescan" style="font-size:13px">🔎 {{ _t('idx.nav_code') }}</a>{% endif %}
     {# 13-12: infra-pentestmodules (segmentatie, Docker, SSH, Proxmox, Authentik, NPM). #}
     <a href="/infra" style="font-size:13px">🧱 {{ _t('idx.nav_infra') }}</a>
     {# 19-12: Beheer (Over & updates, Crashrapporten, Meldingen). #}
     <a href="/beheer/over" style="font-size:13px">🛠️ {{ _t('idx.nav_beheer') }}</a></header>
   <main>
     {% include "_gebruiker.html" %}
+
+    {# Nog nooit gescand: de eerste stappen, passend bij deze editie. #}
+    {% if aan_de_slag %}
+    <section class="start" id="aan-de-slag">
+      <h2>{{ _t('start.kop') }}</h2>
+      {% if licht %}
+      <ol>
+        <li>{% if aan_de_slag.web_ok %}<span class="ok">✓</span> {% endif %}{{ _th('start.licht1') }}</li>
+        <li>{{ _th('start.licht2') }}</li>
+        <li>{{ _th('start.licht3') }}</li>
+      </ol>
+      {% else %}
+      <ol>
+        <li>{% if aan_de_slag.scope_ok %}<span class="ok">✓</span> {% endif %}{{ _th('start.vol1') }}</li>
+        <li>{% if aan_de_slag.opdracht_ok %}<span class="ok">✓</span> {% endif %}{{ _th('start.vol2') }}</li>
+        <li>{{ _th('start.vol3') }}</li>
+      </ol>
+      {% endif %}
+      <a class="knop" href="/webpentest">{{ _t('start.knop') }}</a>
+    </section>
+    {% endif %}
 
     {# ---- Veiligheidsbanner (#2): de belangrijkste veiligheidsstatus bovenaan, in
        één oogopslag. Rood = autonome destructieve modus bewapend, geel = scheduler
@@ -133,6 +161,11 @@
     {% elif scheduler_aan %}{% set niveau = 'letop' %}
     {% else %}{% set niveau = 'veilig' %}{% endif %}
     <div class="safety safety-{{ niveau }}">
+      {# Installatie met één regel: één neutrale regel in plaats van rode lampjes voor
+         onderdelen die er in deze editie niet zijn. #}
+      {% if licht %}
+      <div id="editie-licht">{{ _t('idx.licht') }} {% if docs_url() %}<a href="{{ docs_url() }}{{ 'nl/' if ui_taal() == 'nl' else '' }}install/#{{ _t('idx.licht_anker') }}" target="_blank" rel="noopener noreferrer">{{ _t('idx.licht_meer') }}</a>{% endif %}</div>
+      {% else %}
       <div class="safety-kop">
         {% if niveau == 'gevaar' %}{{ _th('idx.gevaar') }}
         {% elif niveau == 'letop' %}{{ _th('idx.letop') }}
@@ -145,6 +178,7 @@
         <span class="spill">{{ _t('opdr.th_inscope') }}: {% if insc_count %}<span class="warn">{{ insc_count }}</span>{% else %}<span class="ok">0</span>{% endif %} <span class="muted">· {{ _t('idx.n_buiten', n=buiten_count) }}</span>{% if insc_wegwerp %} · <span class="bad">{{ _t('idx.n_wegwerp', n=insc_wegwerp|length) }}</span>{% endif %}</span>
         <span class="spill">Attacker: {% if attacker_ok %}<span class="ok">● {{ _t('idx.actief') }}</span>{% else %}<span class="bad">● {{ _t('idx.weg') }}</span>{% endif %}</span>
       </div>
+      {% endif %}
       {# Webcheck 20-12 point 3: the scheduler is on but does nothing useful; say why. #}
       {% if scheduler_stil %}{% set st = scheduler_stil %}
       <div class="safety-mismatch" id="scheduler-stil">
@@ -176,8 +210,8 @@
       {% endif %}
     </div>
 
-    <div class="banner">
-      {{ _th('idx.juridisch') }}
+    <div class="banner"{% if licht %} style="background:#161a21;color:#c9d1d9;border-color:#2a2f3a"{% endif %}>
+      {{ _th('idx.juridisch_licht' if licht else 'idx.juridisch') }}
     </div>
 
     {# Actieve opdracht (engagement). WAAROM bovenaan: de scope-poort gebruikt de
@@ -194,7 +228,7 @@
         <span class="muted">({{ _t('idx.poorten') }})</span>{% else %}<span class="bad">● {{ _t('idx.nu_dicht') }}</span>: {{ nu.reden|_w }}{% if nu.opent_om %}
         · {{ _th('idx.opent', tijd=nu.opent_om|bt) }}{% else %} · {{ _t('idx.niet_meer') }}{% endif %}{% endif %}</span>
     </div>
-    {% else %}
+    {% elif not licht %}{# de modules van de lichte editie hebben geen opdracht nodig #}
     <div class="banner" style="background:#3a1d1d;color:#ff9a9a;border-color:#803030">
       {{ _th('idx.geen_opdr') }} <a href="/opdrachten">{{ _t('idx.activeer') }}</a>.
     </div>
@@ -215,28 +249,28 @@
       <div class="row">
         <div>
           {% if killswitch_aan %}
-            <span class="bad" style="font-size:15px;font-weight:700">■ {{ _t('idx.stop_actief') }}</span>
+            <span class="bad" style="font-size:15px;font-weight:700">■ {{ _t('idx.stop_actief_licht' if licht else 'idx.stop_actief') }}</span>
           {% else %}
-            <b>{{ _t('idx.noodrem') }}</b> <span class="muted">— {{ _t('idx.noodrem_uitleg') }}</span>
+            <b>{{ _t('idx.noodrem') }}</b> <span class="muted">— {{ _t('idx.noodrem_licht' if licht else 'idx.noodrem_uitleg') }}</span>
           {% endif %}
         </div>
         <div style="margin-left:auto" class="row">
           {% if killswitch_aan %}
           <form class="inline" action="/scheduler/killswitch" method="post"
-                data-bevestig="{{ _t('idx.ks_uit_bev') }}">
+                data-bevestig="{{ _t('idx.ks_uit_licht' if licht else 'idx.ks_uit_bev') }}">
             <input type="hidden" name="aan" value="uit">
             <button type="submit" class="secondary" title="{{ _t('idx.vrijgeven_title') }}">▶ {{ _t('idx.vrijgeven') }}</button>
           </form>
           {% else %}
           {# /scheduler/stop: werkt ook zonder login (vergrendeld dashboard). #}
           <form class="inline" action="/scheduler/stop" method="post"
-                data-bevestig="{{ _t('idx.ks_aan_bev') }}">
-            <button type="submit" class="stopbtn" title="{{ _t('idx.stop_title') }}">■ STOP scheduler</button>
+                data-bevestig="{{ _t('idx.ks_aan_licht' if licht else 'idx.ks_aan_bev') }}">
+            <button type="submit" class="stopbtn" title="{{ _t('idx.noodrem_licht' if licht else 'idx.stop_title') }}">■ {{ _t('idx.stop_licht') if licht else 'STOP scheduler' }}</button>
           </form>
           {% endif %}
         </div>
       </div>
-      <p class="muted" style="margin:8px 0 0">{{ _th('idx.zonder_ui') }}</p>
+      {% if not licht %}<p class="muted" style="margin:8px 0 0">{{ _th('idx.zonder_ui') }}</p>{% endif %}
     </section>
 
     {# Rapport per opdracht: HTML (bekijken) of PDF (voor de klant), NL of EN.
@@ -258,6 +292,17 @@
     </section>
     {% endif %}
 
+    {% set module_naam = {'web': _t('start.mod_web'), 'db': _t('start.mod_db'), 'infra': _t('start.mod_infra')} %}
+    {% if licht %}
+    {# De drie modules van deze editie, met hun laatste run. #}
+    <div class="tegels kpi" id="modules">
+      {% for m in modules %}
+      <a class="tegel" href="{{ m.url }}"><span class="ok" style="font-weight:600">{{ module_naam[m.sleutel] }}</span><br>
+        {% if m.laatste %}{{ _t('start.n_runs', n=m.aantal) }} · {{ _t('start.laatste') }}: {{ m.laatste.cijfer or (m.laatste.status|_w) }} <span class="muted">{{ m.laatste.aangemaakt_op | bt }}</span>
+        {% else %}<span class="muted">{{ _t('start.nog_geen') }}</span>{% endif %}</a>
+      {% endfor %}
+    </div>
+    {% else %}
     <section>
       <div class="row">
         <div>{{ _t('idx.attacker') }}:
@@ -301,6 +346,7 @@
       <p class="muted">{{ _th('idx.venster_uitleg') }}</p>
       <p class="muted">{{ _th('idx.destr_uitleg', vlan=wegwerp_vlan) }}</p>
     </section>
+    {% endif %}
 
     {# Scope- & doeltype-overzicht: wat laten de poorten NU effectief toe? Berekend in
        main._poort_status (zelfde volgorde als de runner), puur informatief. #}
@@ -310,19 +356,23 @@
        Noodrem, status en venster hierboven blijven altijd zichtbaar. #}
     {# Backlog D3: KPI-kop. Eén rij kerncijfers; elke tegel linkt naar de tab waar
        het detail staat. Rood/geel enkel als er iets aandacht vraagt. #}
+    {% if not licht or open_findings %}
     <div class="tegels kpi" aria-label="{{ _t('idx.kpi') }}">
       <a class="tegel{% if kpi.kritiek %} kpi-rood{% endif %}" href="#bevindingen"><b>{{ kpi.kritiek }}</b>{{ _t('idx.kpi_kritiek') }}</a>
       <a class="tegel{% if kpi.hoog %} kpi-geel{% endif %}" href="#bevindingen"><b>{{ kpi.hoog }}</b>{{ _t('idx.kpi_hoog') }}</a>
       <a class="tegel{% if kpi.over_termijn %} kpi-rood{% endif %}" href="#bevindingen"><b>{{ kpi.over_termijn }}</b>{{ _t('idx.kpi_over') }}</a>
       <a class="tegel" href="#bevindingen"><b>{{ kpi.nieuw_week }}</b>{{ _t('idx.kpi_nieuw') }}</a>
+      {% if not licht %}
       <a class="tegel" href="#bevindingen" title="{{ _t('idx.kpi_gem_title', n=kpi.score_doelen) }}"><b>{{ kpi.gem_score if kpi.gem_score is not none else '—' }}</b>{{ _t('idx.kpi_gem') }}</a>
       <a class="tegel" href="#runs">{% set c = kpi.laatste_cyclus %}<b{% if c %} style="font-size:15px"{% endif %}>{% if c %}{{ c.started_at | bt }}{% else %}—{% endif %}</b>{{ _t('idx.kpi_cyclus') }}{% if c %} <span class="muted">({{ c.trigger|_w }})</span>{% endif %}</a>
+      {% endif %}
     </div>
+    {% endif %}
 
     <nav class="tabs" id="tabs" aria-label="{{ _t('idx.tabs') }}">
-      <button type="button" data-tab="bevindingen">{{ _t('wp.bevindingen') }} <span class="pill">{{ open_findings | length }}</span></button>
+      <button type="button" data-tab="bevindingen">{{ _t('wp.bevindingen') }} <span class="pill">{{ (open_findings | length) + (module_bevindingen.totaal if licht else 0) }}</span></button>
       <button type="button" data-tab="doelen">{{ _t('idx.doelen') }} <span class="pill">{{ targets | length }}</span></button>
-      <button type="button" data-tab="runs">Runs{% if hangende_runs or hangende_cycli %} <span class="pill" style="background:#5a2a2a">⚠</span>{% endif %}</button>
+      {% if not licht or runs %}<button type="button" data-tab="runs">Runs{% if hangende_runs or hangende_cycli %} <span class="pill" style="background:#5a2a2a">⚠</span>{% endif %}</button>{% endif %}
       <button type="button" data-tab="koppelingen">{{ _t('idx.koppelingen') }}</button>
     </nav>
 
@@ -345,7 +395,7 @@
       {% endif %}
       <h2>{{ _t('idx.scope_kop') }} <span class="muted">· {{ _t('idx.scope_sub') }}</span></h2>
       <div class="tegels">
-        <div class="tegel niv-geblokkeerd"><b>{{ poort_telling.geblokkeerd }}</b>⊘ {{ _t('idx.geen_runs') }} <span class="muted">({{ _t('doel.buiten_scope') }})</span></div>
+        <div class="tegel niv-geblokkeerd"><b>{{ poort_telling.geblokkeerd }}</b>⊘ {{ _t('start.geen_scans') }} <span class="muted">({{ _t('doel.buiten_scope') }})</span></div>
         <div class="tegel niv-scans"><b>{{ poort_telling.scans }}</b>🛡 {{ _t('idx.enkel_ro') }}</div>
         <div class="tegel niv-aanvalbaar"><b>{{ poort_telling.aanvalbaar }}</b>⚠ {{ _t('idx.aanvalbaar') }} <span class="muted">({{ _t('idx.met_snap') }})</span></div>
       </div>
@@ -357,6 +407,7 @@
       {% else %}<p class="muted" style="margin:10px 0 0">{{ _t('idx.niets_aanvalbaar') }}</p>{% endif %}
     </section>
 
+    {% if not licht %}
     <section data-tab="doelen">
       <h2>{{ _t('idx.fasen_kop') }} <span class="muted">· {{ _t('idx.fasen_sub') }}</span></h2>
       {% set insc = targets | selectattr('in_scope') | list %}
@@ -390,7 +441,9 @@
       <p class="muted">{{ _t('idx.fasen_noot') }}</p>
       {% else %}<p class="muted">{{ _t('idx.geen_insc') }}</p>{% endif %}
     </section>
+    {% endif %}
 
+    {% if not licht %}
     <section data-tab="bevindingen">
       <h2>{{ _t('idx.scores_kop') }}</h2>
       {% if scores %}
@@ -422,7 +475,26 @@
       </table>
       {% else %}<p class="muted">{{ _t('idx.geen_insc') }}</p>{% endif %}
     </section>
+    {% endif %}
 
+    {% if licht %}
+    {# De modules bewaren hun bevindingen per run, los van de tabel hieronder. #}
+    <section data-tab="bevindingen" id="module-bevindingen">
+      <h2>{{ _t('start.bev_kop') }}</h2>
+      {% if module_bevindingen.rijen %}
+      <table>
+        <tr><th>{{ _t('alg.ernst') }}</th><th>{{ _t('inf.module') }}</th><th>{{ _t('alg.bevinding') }}</th></tr>
+        {% for b in module_bevindingen.rijen %}
+        <tr><td class="sev-{{ b.ernst|upper }}">{{ b.ernst|_w }}</td>
+          <td>{{ module_naam[b.module] }}</td>
+          <td><a href="{{ b.run_url }}">{{ b.titel|_w }}</a></td></tr>
+        {% endfor %}
+      </table>
+      {% if module_bevindingen.totaal > module_bevindingen.rijen|length %}<p class="muted">{{ _t('start.bev_meer', n=module_bevindingen.rijen|length, totaal=module_bevindingen.totaal) }}</p>{% endif %}
+      {% else %}<p class="muted">{{ _t('start.nog_geen' if not modules|selectattr('laatste')|list else 'start.bev_geen') }}</p>{% endif %}
+    </section>
+    {% endif %}
+    {% if not licht or open_findings %}
     <section data-tab="bevindingen">
       <h2>{{ _t('idx.open_bev') }}
         {# Backlog D1: over termijn = verlopen handmatige deadline of verlopen SLA. #}
@@ -539,6 +611,7 @@
       {% elif mijn and mijn_ingelogd %}<p class="muted">{{ _t('idx.geen_mijn') }}</p>
       {% else %}<p class="muted">{{ _t('idx.geen_open') }}</p>{% endif %}
     </section>
+    {% endif %}
 
     {# Data-hygiëne: verweesde / buiten-scope bevindingen apart (review-punt data-hygiëne).
        Dit zijn open bevindingen zonder gekoppeld doel, of op een doel dat niet in scope
@@ -640,6 +713,7 @@
     </section>
     {% endif %}
 
+    {% if not licht %}
     <section data-tab="doelen">
       <h2>{{ _t('idx.matrix_kop') }} <span class="muted">· {{ _t('idx.matrix_sub') }}</span></h2>
       {% if targets and exploits %}
@@ -670,12 +744,14 @@
       <p class="muted">{{ _t('idx.legende') }}</p>
       {% else %}<p class="muted">{{ _t('idx.matrix_leeg') }}</p>{% endif %}
     </section>
+    {% endif %}
 
     {# Exploit-catalogus (review-punt 4): de dekkingsmatrix toont enkel INGESCHAKELDE
        exploits met afgekorte id's, waardoor de web-exploits (categorie 'web') nergens
        expliciet zichtbaar waren. Dit paneel toont de volledige catalogus per categorie
        met destructiviteit en of de exploit aanstaat. Ontbreken de web-exploits hier, dan
        is db/seed_web.sql nog niet geladen (reseed-commando staat in de PR-omschrijving). #}
+    {% if not licht %}
     <section data-tab="koppelingen">
       <h2>{{ _t('idx.cat_kop') }} <span class="muted">· {{ _t('idx.cat_sub') }}</span></h2>
       {% if exploit_catalogus %}
@@ -697,9 +773,11 @@
       {% if not web %}<p class="muted">{{ _th('idx.geen_web') }}</p>{% endif %}
       {% else %}<p class="muted">{{ _th('idx.cat_leeg') }}</p>{% endif %}
     </section>
+    {% endif %}
 
     <section data-tab="doelen">
       <h2>{{ _t('idx.doelen') }}</h2>
+      {% if not licht %}
       <div class="muted" style="margin-top:0;margin-bottom:10px">
         <form class="inline" action="/clusterforge/sync" method="post">
           <button type="submit" class="secondary" title="{{ _t('idx.sync_title') }}">⟳ {{ _t('idx.sync') }}</button>
@@ -707,6 +785,7 @@
         {% if cf_sync_actief %}<span class="ok" title="{{ _t('idx.sync_gezet') }}">● {{ _t('idx.sync_ok') }}</span>{% else %}<span class="muted" title="{{ _t('idx.sync_zet') }}">○ {{ _t('idx.sync_uit') }}</span>{% endif %}
         <span class="muted">— {{ _th('idx.sync_noot') }}</span>
       </div>
+      {% endif %}
       {# Eén compacte rij per doel (review-punt 1). De beheeracties (doeltype/aanval/
          rollback-toggles + aanval starten) zaten vroeger uitgeklapt in elke rij, wat met
          14 doelen onleesbaar werd; ze zitten nu achter 'Beheer ▸' per doel (of op de
@@ -770,7 +849,8 @@
                   <select name="exploit_id">
                     {% for e in exploits %}<option value="{{ e.id }}">{{ e.naam|_w }}</option>{% endfor %}
                   </select>
-                  <button type="submit" {% if not t.in_scope %}disabled title="{{ _t('doel.buiten_scope') }}"{% endif %}>{{ _t('doel.start') }}</button>
+                  <button type="submit" {% if licht %}disabled title="{{ _t('idx.licht') }}"{% elif not t.in_scope %}disabled title="{{ _t('doel.buiten_scope') }}"{% endif %}>{{ _t('doel.start') }}</button>
+                  {% if licht %}<span class="muted">{{ _t('idx.licht_knop') }}</span>{% endif %}
                 </form>
                 {# Uit de lijst halen (archiveren): voor een doel dat niet meer bestaat.
                    Zet het ook buiten scope; historiek blijft bewaard. #}
@@ -828,6 +908,7 @@
 
     {# Snapshot/rollback-historiek: welke preattack-snapshots bestaan nog, van welke
        aanval komen ze, en zijn ze al teruggerold of opgeruimd? #}
+    {% if not licht %}
     <section data-tab="runs">
       <h2>{{ _t('doel.snap_kop') }} <span class="muted">· {{ _t('idx.laatste15') }}</span></h2>
       {% set open_snaps = snapshots | rejectattr('rolled_back') | list %}
@@ -849,9 +930,11 @@
       </table>
       {% else %}<p class="muted">{{ _t('idx.geen_snaps') }}</p>{% endif %}
     </section>
+    {% endif %}
 
     {# ClusterForge-sync-status: laatste contact per soort + recente historiek
        (uit cf_sync_log). Toont ook welke koppelingen aan/uit staan. #}
+    {% if not licht %}
     <section data-tab="koppelingen">
       <h2>{{ _t('idx.cf_kop') }}</h2>
       <table>
@@ -888,7 +971,9 @@
       </details>
       {% endif %}
     </section>
+    {% endif %}
 
+    {% if not licht %}
     <section data-tab="runs">
       <h2>{{ _t('idx.cycli_kop') }} <span class="muted">· {{ _t('idx.cycli_sub') }}</span></h2>
       {% if cycli %}
@@ -905,7 +990,9 @@
       </table>
       {% else %}<p class="muted">{{ _t('idx.geen_cycli') }}</p>{% endif %}
     </section>
+    {% endif %}
 
+    {% if not licht or runs %}
     <section data-tab="runs">
       {# Backlog B9: oudere runs via de gepagineerde lijst /runs. #}
       <h2>{{ _t('idx.recente_runs') }} <span class="muted">· {{ _t('idx.laatste25') }} · <a href="/runs">{{ _t('idx.alle_runs') }}</a></span></h2>
@@ -934,6 +1021,7 @@
       </table>
       {% else %}<p class="muted">{{ _t('idx.geen_runs') }}</p>{% endif %}
     </section>
+    {% endif %}
 
   </main>
   <script src="/static/app.js" defer></script>

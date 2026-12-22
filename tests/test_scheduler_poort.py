@@ -60,7 +60,7 @@ def cyclus(monkeypatch):
     monkeypatch.setattr(scheduler.ai, "beoordeel_onbeoordeeld", lambda: None)
     monkeypatch.setattr(scheduler.cleanup, "ruim_verlaten_snapshots", lambda: None)
     monkeypatch.setattr(scheduler.hertest, "hertest_target",
-                        lambda tid: s.hertest.append(tid) or {"opgeloste_findings": []})
+                        lambda tid, **k: s.hertest.append(tid) or {"opgeloste_findings": []})
     monkeypatch.setattr(config, "SCHEDULER_HERTEST", False)
     monkeypatch.setattr(config, "SCHEDULER_INCLUDE_DESTRUCTIVE", True)
     monkeypatch.setattr(config, "SCHEDULER_DESTRUCTIVE_SUBNETS", ["10.0.250.0/24"])

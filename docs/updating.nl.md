@@ -1,5 +1,8 @@
 # Updaten
 
+**Installatie met één regel:** draai het installatiecommando opnieuw. Het haalt de nieuwste release op
+en herstart de app; je `.env` blijft zoals ze is. De rest van deze pagina gaat over de volledige stack.
+
 Open **Over & updates** (rechtsboven op elke pagina). **Nu controleren** kijkt één keer
 naar de releasebron (geen telemetrie) en toont de huidige en de nieuwste versie naast
 elkaar, met de changelog van **elke release** daartussen. Tijdens een update toont de pagina

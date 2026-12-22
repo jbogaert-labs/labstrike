@@ -1,10 +1,10 @@
-# AI-pentest-orchestrator
+# LabStrike
 
 ![Dashboard (demodata)](img/dashboard-nl.png)
 
-Zelf gehoste webapp die beveiligingstests op je **eigen** infrastructuur orkestreert, met
-een harde snapshot-poort vóór alles wat destructief is, een onveranderlijk actielogboek,
-een lokaal AI-oordeel per bevinding en rapporten per opdracht.
+**LabStrike: beveiligingstests voor je eigen homelab.** Een webapp op je eigen server die je webapps,
+databases en infrastructuur controleert en uitlegt wat je moet oplossen. De volledige stack voegt een
+scancatalogus, een planner en Proxmox-snapshots vóór alles wat destructief is toe.
 
 - [Installatie](install.md) in één regel met Docker Compose.
 - [Configuratie](configuration.md): eerst de scope.

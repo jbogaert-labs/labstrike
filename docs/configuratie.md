@@ -8,7 +8,7 @@ Elke sleutel die de orchestrator uit de omgeving leest (op de box: `config/confi
 Secrets staan **nooit** in `config.env`: daar staat enkel het pad naar een 600-bestand
 (sleutels die eindigen op `_FILE`).
 
-Aantal sleutels: **204**.
+Aantal sleutels: **205**.
 
 ## Database
 
@@ -338,3 +338,4 @@ Aantal sleutels: **204**.
 | `LOG_BESTAND_MB` | `"20"` | Maximale grootte van één logbestand in MB vóór het roteert. _(in `backend/logging_setup.py`)_ |
 | `LOG_BESTAND_AANTAL` | `"10"` | Aantal oude logbestanden dat bewaard blijft (orchestrator.log.1 ... .N). _(in `backend/logging_setup.py`)_ |
 | `LOG_LEVEL` | `"INFO"` | Logniveau van de containerlog: DEBUG, INFO (standaard), WARNING of ERROR. _(in `backend/logging_setup.py`)_ |
+| `DOCKER_HOST` | `""` | Address of the Docker socket or proxy (standard Docker variable; the source stack sets it). _(in `backend/startscherm.py`)_ |

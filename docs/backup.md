@@ -2,6 +2,21 @@
 
 ## Automatic daily backup
 
+**One-line install (Linux).** A new installation makes a verified backup every night at 03:30, in
+`/opt/pentest/backup/`, and keeps 14 days. Add it to an existing installation by running the install
+command again with `BACKUP=1`:
+
+```bash
+curl -fsSL https://docs.jbogaert.be/pentest/install.sh | BACKUP=1 bash
+systemctl list-timers pentest-backup.timer   # next run
+systemctl start pentest-backup.service       # make one now
+```
+
+On Windows there is no timer: run `docker compose exec -T db pg_dump -U orchestrator -Fc orchestrator`
+in the install folder and keep the output.
+
+**Full stack:**
+
 ```bash
 cp deploy/orchestrator-backup.service deploy/orchestrator-backup.timer /etc/systemd/system/
 systemctl daemon-reload && systemctl enable --now orchestrator-backup.timer
@@ -34,6 +49,8 @@ made in `config/`, stop the app, move `config/geheim_sleutel` to `keys/geheim_sl
 Contact details you erased from the action log stay in database backups until those expire.
 
 ## Restore
+
+In the install folder (`/opt/pentest`, or the checkout of the full stack):
 
 ```bash
 docker compose stop orchestrator

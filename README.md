@@ -1,13 +1,13 @@
 <!-- GitHub start page (concept approved by Jonas 14-12). Screenshots: demo data only
      (db/seed_demo.sql + demo containers in 10.20.30.0/24, *.demo.example), see docs/demo.md. -->
 <p align="center">
-  <img src="docs/assets/logo.svg" alt="Pentest interface" width="96">
+  <img src="docs/assets/logo.svg" alt="LabStrike" width="96">
 </p>
 
-<h1 align="center">Pentest interface</h1>
+<h1 align="center">LabStrike</h1>
 
 <p align="center">
-  <b>An orchestrated, scoped security testing interface for your own servers: web, infrastructure and database tests with reports.</b><br>
+  <b>Security testing for your own homelab: web, infrastructure and database checks with clear reports.</b><br>
   English · <a href="README.nl.md">Nederlands</a>
 </p>
 
@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/screenshots/dashboard.png" alt="Pentest interface dashboard" width="900">
+  <img src="docs/assets/screenshots/dashboard.png" alt="LabStrike dashboard" width="900">
 </p>
 
 <details>
@@ -67,9 +67,26 @@ curl -fsSL https://docs.jbogaert.be/pentest/install.sh | bash
 irm https://docs.jbogaert.be/pentest/install.ps1 | iex
 ```
 
-The script checks your system, offers to install Docker, creates a `.env` with random secrets and starts Pentest interface.
+The script checks your system, offers to install Docker, creates a `.env` with random secrets and starts LabStrike.
 Running the same command again updates it; your `.env` is never overwritten.
 Then open the URL it prints and create the first admin account with the command it shows.
+On a minimal Debian: `apt install curl` first; as root, leave out `sudo`.
+
+The one-line install is the read-only edition:
+
+| | One-line install | Full stack ([from source](https://docs.jbogaert.be/pentest/install/#from-source-full-stack)) |
+|---|---|---|
+| Web pentest of your own apps, light and heavy profile | yes | yes |
+| Database pentest (PostgreSQL, MariaDB) | yes | yes |
+| Infra modules (segmentation, Docker, SSH, Proxmox, Authentik, Nginx Proxy Manager) | yes | yes |
+| Reports, action log, MFA sign-in | yes | yes |
+| Scan catalogue on the dashboard (23 scans) and retest | no | yes |
+| Web pentest, deep profile (nmap, testssl.sh, nuclei, ZAP) | no | yes |
+| Traffic module (Wireshark) | no | yes |
+| Code scan of your repositories and images | no | yes |
+| Scheduler and Proxmox snapshots | no | yes |
+
+First scan in three steps: [First steps](https://docs.jbogaert.be/pentest/install/#first-steps).
 
 ## Requirements
 
@@ -82,6 +99,7 @@ Then open the URL it prints and create the first admin account with the command 
 | Free disk | 5 GB | 20 GB |
 | Software (Linux) | Docker Engine with Compose v2 (the script offers to install it) | Latest Docker Engine |
 | Software (Windows) | Windows 10/11 64-bit with Docker Desktop (WSL 2) | Latest Docker Desktop |
+| Proxmox LXC | unprivileged, with nesting and keyctl enabled | |
 | Network | a separate test network (VLAN) is strongly advised | |
 
 ## Other ways to install
@@ -104,7 +122,7 @@ Found a vulnerability? Please **do not** open a public issue. Report it privatel
 
 ## Support the project
 
-Pentest interface is free. If it helps you, you can [💖 sponsor me on GitHub](https://github.com/sponsors/Jonasz1996) or [☕ buy me a coffee](https://buymeacoffee.com/jbogaertlabs). It keeps the updates coming.
+LabStrike is free. If it helps you, you can [💖 sponsor me on GitHub](https://github.com/sponsors/Jonasz1996) or [☕ buy me a coffee](https://buymeacoffee.com/jbogaertlabs). It keeps the updates coming.
 
 ## About this project
 

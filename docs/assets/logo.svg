@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96" role="img" aria-label="Pentest interface">
-  <!-- Logo Pentest interface (14-12): schild (scope/veiligheid) met vizier (gericht testen). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96" role="img" aria-label="LabStrike">
+  <!-- Logo LabStrike (14-12): schild (scope/veiligheid) met vizier (gericht testen). -->
   <path d="M48 6 L84 18 V44 C84 66 68 82 48 90 C28 82 12 66 12 44 V18 Z" fill="#161a22" stroke="#1f6feb" stroke-width="5" stroke-linejoin="round"/>
   <circle cx="48" cy="46" r="17" fill="none" stroke="#3fb950" stroke-width="4"/>
   <circle cx="48" cy="46" r="4" fill="#3fb950"/>

@@ -12,7 +12,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ _t('opdr.kop') }} · orchestrator</title>
+  <title>{{ _t('opdr.kop') }} · LabStrike</title>
   <style>
     :root { color-scheme: dark; }
     body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
@@ -74,7 +74,7 @@
 
   <section>
     <h2>{{ _t('opdr.alle') }}</h2>
-    <table>
+    <div style="overflow-x:auto"><table>
       <tr><th>{{ _t('opdr.th_naam') }}</th><th>{{ _t('opdr.th_scope') }}</th><th>{{ _t('opdr.th_regels') }}</th><th>{{ _t('opdr.th_venster') }}</th><th>{{ _t('opdr.th_contact') }}</th><th>{{ _t('opdr.th_toestemming') }}</th><th>{{ _t('opdr.th_doelen') }}</th><th></th></tr>
       {% for e in opdrachten %}
       <tr>
@@ -120,7 +120,7 @@
       {% else %}
       <tr><td colspan="8" class="muted">{{ _t('opdr.nog_geen') }}</td></tr>
       {% endfor %}
-    </table>
+    </table></div>
   </section>
 
   {% set b = bewerk %}
@@ -208,7 +208,7 @@
   <section>
     <h2>{{ _t('opdr.doelen_kop') }}</h2>
     <p class="muted">{{ _t('opdr.doelen_uitleg') }}</p>
-    <table>
+    <div style="overflow-x:auto"><table>
       <tr><th>{{ _t('alg.doel') }}</th><th>{{ _t('opdr.th_inscope') }}</th><th>{{ _t('opdr.th_doeltype') }}</th><th>{{ _t('opdr.th_opdracht') }}</th></tr>
       {% for t in doelen %}
       <tr>
@@ -227,12 +227,12 @@
         </td>
       </tr>
       {% endfor %}
-    </table>
+    </table></div>
   </section>
 
   <section>
     <h2>{{ _t('opdr.log_kop') }}</h2>
-    <table>
+    <div style="overflow-x:auto"><table>
       <tr><th>{{ _t('opdr.th_tijd') }}</th><th>{{ _t('opdr.th_opdracht') }}</th><th>{{ _t('opdr.th_actie') }}</th><th>{{ _t('opdr.th_details') }}</th><th>{{ _t('opdr.th_door') }}</th></tr>
       {% for ev in events %}
       <tr><td>{{ ev.created_at | be }}</td><td>{{ ev.naam or '—' }}</td><td>{{ ev.actie|_w }}</td>
@@ -240,7 +240,7 @@
       {% else %}
       <tr><td colspan="5" class="muted">{{ _t('opdr.niets_gelogd') }}</td></tr>
       {% endfor %}
-    </table>
+    </table></div>
   </section>
 </main>
   <script src="/static/app.js" defer></script>

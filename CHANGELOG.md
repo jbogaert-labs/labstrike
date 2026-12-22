@@ -27,9 +27,22 @@ as release notes; the app shows them on *About & updates*.
 - `SLEUTEL_DIR` (and `KEY_DIR` for the host folder in `.env`): where the app keeps the keys it makes
   itself, apart from the results. Existing keys are taken over at the first start. **After
   upgrading, delete the old copies**, see `docs/backup.md`.
+- **Getting started** on the dashboard: the first steps, until the first scan. The one-line install
+  shows its three modules with their latest findings.
+- The documentation site has pages for every module and guides, a list of the settings that work
+  with the one-line install, how to uninstall, and a note on every page for that edition.
+- Images also get a tag with `v`, for example `v0.12.0`.
 
 ### Changed
 
+- **The app is now called LabStrike.** Only the visible name changes: the repository, images, paths,
+  settings, API and documentation address stay the same. New MFA codes appear as *LabStrike* in the
+  authenticator app; existing ones keep working.
+- **Calmer dashboard for the one-line install.** Parts that are not in that edition (scheduler,
+  attacker container, snapshots) are no longer shown as errors. Start and Retest are greyed out with
+  the reason.
+- **A new installation starts with a neutral example engagement** that follows the scope in your
+  settings until you edit it. It only runs after you activate it. Existing engagements do not change.
 - **The installers** use `compose.yaml` of the latest release instead of the development branch, and
   say which hosts must be reachable when the images cannot be downloaded.
 - **One-line install**: a new installation no longer looks up CVE details at NVD and FIRST unless
@@ -67,6 +80,12 @@ as release notes; the app shows them on *About & updates*.
 
 ### Fixed
 
+- **The rollback after a destructive run is no longer skipped** (when the target allows rollback), also
+  when something unexpected goes wrong in between (database restart, full disk) or when its permission is withdrawn
+  during the run. The rollback now comes before the AI assessment. If a run is aborted before its
+  rollback, the target shows *Rollback failed* and its rollback point is kept until you check it.
+- **The automatic retest keeps to the limits of the cycle**: read-only unless
+  `SCHEDULER_INCLUDE_DESTRUCTIVE` is on, inside the time window, and no check twice per cycle.
 - **Cancel run** only accepts a run that is in progress. A request for a number that did not exist
   yet could stop a later run.
 - **ClusterForge sync** only fills in the VM type and pentest window of an existing target when they
@@ -78,7 +97,7 @@ as release notes; the app shows them on *About & updates*.
 
 ## [0.11.0] - 2026-12-21
 
-Security release. An independent review of v0.10.0 reported 22 findings; this release fixes
+Security release. A separate AI-assisted security review of v0.10.0 reported 22 findings; this release fixes
 them in order of severity, starting with the two high ones: unauthenticated read access in
 locked mode (findings, reports, the action log and a stored Nginx Proxy Manager login) and
 sqlmap following a redirect from the target to a host outside the scope. STOP now also stops

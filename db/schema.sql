@@ -244,6 +244,17 @@ BEGIN
        AND NEW.snapshot_id IS NOT DISTINCT FROM OLD.snapshot_id THEN
         RETURN NEW;
     END IF;
+    -- Een lopende run afronden start niets: die run kwam al door deze poort. WAAROM:
+    -- wie tijdens een aanval de toestemming introk (of het doel op productie zette),
+    -- liet de afronding falen, waardoor het resultaat en het herstel wegvielen.
+    -- Enkel als doel, aanval en snapshot gelijk blijven.
+    IF TG_OP = 'UPDATE'
+       AND OLD.status = 'bezig' AND NEW.status IN ('geslaagd','mislukt')
+       AND NEW.target_id IS NOT DISTINCT FROM OLD.target_id
+       AND NEW.exploit_id IS NOT DISTINCT FROM OLD.exploit_id
+       AND NEW.snapshot_id IS NOT DISTINCT FROM OLD.snapshot_id THEN
+        RETURN NEW;
+    END IF;
     SELECT destructiveness INTO d FROM exploit_catalog WHERE id = NEW.exploit_id;
     IF d IN ('intrusive','exploit')
        AND NEW.status IN ('bezig','geslaagd','mislukt') THEN

@@ -1,7 +1,28 @@
 # Back-up en herstel
 
-Dagelijkse back-up: `deploy/orchestrator-backup.{service,timer}` installeren (zie de
-Engelse pagina voor de commando's). `deploy/db-backup.sh` schrijft een gecontroleerde
+## Automatische dagelijkse back-up
+
+**Installatie met één regel (Linux).** Een nieuwe installatie maakt elke nacht om 03:30 een
+gecontroleerde back-up in `/opt/pentest/backup/` en bewaart 14 dagen. Voeg dat toe aan een bestaande
+installatie door het installatiecommando opnieuw te draaien met `BACKUP=1`:
+
+```bash
+curl -fsSL https://docs.jbogaert.be/pentest/install.sh | BACKUP=1 bash
+systemctl list-timers pentest-backup.timer   # volgende keer
+systemctl start pentest-backup.service       # maak er nu een
+```
+
+Op Windows is er geen timer: draai `docker compose exec -T db pg_dump -U orchestrator -Fc orchestrator`
+in de installatiemap en bewaar de uitvoer.
+
+**Volledige stack:**
+
+```bash
+cp deploy/orchestrator-backup.service deploy/orchestrator-backup.timer /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now orchestrator-backup.timer
+```
+
+ `deploy/db-backup.sh` schrijft een gecontroleerde
 `pg_dump` naar `backup/` (600) en bewaart 14 dagen. Bewaar ook `config/`.
 Elke eenklik-update maakt bovendien `backup/update-<tijd>/` (database, config zonder de
 sleutels hieronder, commit).
@@ -29,6 +50,8 @@ zelf in `config/` maakte, verplaats je zo: stop de app, verplaats `config/geheim
 Contactgegevens die je uit het actielogboek wist, blijven in databaseback-ups tot die verlopen.
 
 ## Terugzetten
+
+In de installatiemap (`/opt/pentest`, of de checkout van de volledige stack):
 
 ```bash
 docker compose stop orchestrator

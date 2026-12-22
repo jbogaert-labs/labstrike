@@ -21,6 +21,11 @@ Please **do not open a public issue** for security problems.
 Only the **latest release** receives security fixes. Update via *About & updates*
 (one-click update with backup and rollback) or through ClusterForge.
 
+## Reviews
+
+The code is checked by a separate AI-assisted security review and by scanners in CI. No human third
+party has audited this project yet.
+
 ## Scope
 
 In scope: this application (web UI, API, update scripts, Docker setup).
@@ -34,5 +39,5 @@ yourself.
 
 Open **geen publieke issue**. Gebruik de privé-melding van GitHub (tabblad "Security" →
 "Report a vulnerability"). Vermeld versie, stappen, impact, en laat echte hostnamen, IP's,
-tokens en klantgegevens weg. Je krijgt binnen 7 dagen een ontvangstbevestiging en
+tokens en klantgegevens weg. Nog geen enkele externe persoon heeft dit project geaudit. Je krijgt binnen 7 dagen een ontvangstbevestiging en
 minstens om de 14 dagen een stand van zaken. Enkel de nieuwste release krijgt fixes.

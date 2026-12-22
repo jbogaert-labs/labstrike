@@ -1,5 +1,8 @@
 # Updating
 
+**One-line install:** run the install command again. It downloads the newest release and restarts the
+app; your `.env` stays as it is. The rest of this page is about the full stack.
+
 Open **About & updates** (top right of every page).
 
 - **Check now** asks the release source once (no telemetry). The page then shows the current

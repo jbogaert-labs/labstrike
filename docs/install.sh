@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Pentest interface: one-line install and update for Linux
+# LabStrike: one-line install and update for Linux
 # =============================================================================
 #   curl -fsSL https://docs.jbogaert.be/pentest/install.sh | bash
 #
@@ -315,9 +315,9 @@ setup_backup() {
     fi
     docker_bin="$(command -v docker)"
     $SUDO tee "$UNIT_DIR/pentest-backup.service" >/dev/null <<EOF
-# Created by the Pentest interface installer. One verified database backup.
+# Created by the LabStrike installer. One verified database backup.
 [Unit]
-Description=Pentest interface database backup
+Description=LabStrike database backup
 After=docker.service
 
 [Service]
@@ -330,9 +330,9 @@ Environment=BACKUP_LOCK_FILE=/run/pentest-backup.lock
 ExecStart="$INSTALL_DIR/db-backup.sh"
 EOF
     $SUDO tee "$UNIT_DIR/pentest-backup.timer" >/dev/null <<EOF
-# Created by the Pentest interface installer. Every night at 03:30.
+# Created by the LabStrike installer. Every night at 03:30.
 [Unit]
-Description=Nightly Pentest interface database backup
+Description=Nightly LabStrike database backup
 
 [Timer]
 OnCalendar=*-*-* 03:30:00

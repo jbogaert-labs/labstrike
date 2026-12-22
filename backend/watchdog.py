@@ -156,8 +156,29 @@ def controleer() -> list[dict]:
                 from . import rundiff
                 rundiff.run_resultaat({"id": run["target_id"], "hostname": run.get("hostname")},
                                       run.get("exploit_id"), False, "afgebroken door watchdog")
+            if run.get("snapshot_id") and run.get("target_id") is not None:
+                _zet_doel_op_slot(run)
             afgebroken.append({"id": run["id"], "reden": reden})
     return afgebroken
+
+
+def _zet_doel_op_slot(run: dict) -> None:
+    """Bugaudit H1: een afgebroken destructieve run zonder rollback laat het doel
+    mogelijk aangevallen achter (bv. na een herstart van de orchestrator). Zet het doel
+    op slot: geen nieuwe destructieve run en de cleanup laat het terugrolpunt staan, tot
+    "Nagekeken". Komt de run toch nog terug en lukt zijn rollback, dan haalt de runner
+    het slot weg. Een bestaande rollback-fout blijft staan. Nooit-fataal."""
+    try:
+        db.execute(
+            """UPDATE targets t SET rollback_fout = %s, rollback_fout_snap = s.proxmox_snapname,
+                      rollback_fout_at = now()
+               FROM snapshots s
+               WHERE t.id = %s AND t.rollback_fout IS NULL
+                 AND s.id = %s AND s.rolled_back = FALSE""",
+            (f"run {run['id']} afgebroken vóór de rollback naar {run.get('proxmox_snapname')}",
+             run["target_id"], run["snapshot_id"]))
+    except Exception as e:
+        _log.error("doel %s na afgebroken run %s niet op slot gezet: %s", run["target_id"], run["id"], e)
 
 
 def _loop():

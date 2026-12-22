@@ -1,5 +1,5 @@
 # =============================================================================
-# Pentest interface: one-line install and update for Windows
+# LabStrike: one-line install and update for Windows
 # =============================================================================
 #   irm https://docs.jbogaert.be/pentest/install.ps1 | iex
 #
