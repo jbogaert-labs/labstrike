@@ -313,7 +313,7 @@
           {% else %}<span class="bad" title="{{ proxmox_health.info }}">● {{ _t('idx.onbereikbaar') }}</span>{% endif %}
           <span class="muted"> · Scheduler:</span>
           {% if killswitch_aan %}<span class="bad">■ STOP</span>
-          {% elif scheduler_aan %}<span class="ok">{{ _t('doel.aan') }}</span> <span class="muted">({{ _t('idx.venster_kl') }} :45–:00)</span>{% else %}<span class="muted">{{ _t('doel.uit') }}</span>{% endif %}
+          {% elif scheduler_aan %}<span class="ok">{{ _t('doel.aan') }}</span> <span class="muted">({{ _t('idx.venster_kl') }} {{ venster.tekst }})</span>{% else %}<span class="muted">{{ _t('doel.uit') }}</span>{% endif %}
         </div>
         <div style="margin-left:auto" class="row">
           {# 'Cyclus nu draaien' is bewust uitgeschakeld als er geen in-scope wegwerp-doel
@@ -321,8 +321,8 @@
              per ongeluk gestarte brede run (review-punt 3). Read-only recon kan dan nog via
              een losse aanval per doel. #}
           <form class="inline" action="/scheduler/run-now" method="post"
-                data-bevestig="{{ _t('idx.cyclus_bev') }}">
-            <button type="submit" class="secondary"{% if not heeft_vlan250_doel %} disabled title="{{ _t('idx.cyclus_geen') }}"{% else %} title="{{ _t('idx.cyclus_title') }}"{% endif %}>{{ _t('idx.cyclus') }}</button>
+                data-bevestig="{{ _t('idx.cyclus_bev', netten=destructieve_netten) }}">
+            <button type="submit" class="secondary"{% if not heeft_vlan250_doel %} disabled title="{{ _t('idx.cyclus_geen', netten=destructieve_netten) }}"{% else %} title="{{ _t('idx.cyclus_title') }}"{% endif %}>{{ _t('idx.cyclus') }}</button>
           </form>
           <form class="inline" action="/cleanup/snapshots" method="post"
                 data-bevestig="{{ _t('idx.snap_bev') }}">
@@ -334,7 +334,7 @@
 
     <section>
       <div class="row">
-        <div><b>{{ _t('idx.venster') }}</b> (:{{ '%02d' | format(venster.start) }}–:00):
+        <div><b>{{ _t('idx.venster') }}</b> ({{ venster.tekst }}):
           {% if venster.open %}<span class="ok">● {{ _t('idx.open') }}</span>{% else %}<span class="muted">● {{ _t('idx.dicht') }}</span>{% endif %}
           <span class="muted">({{ _t('idx.nu') }} :{{ '%02d' | format(venster.minuut) }})</span>
         </div>
@@ -911,7 +911,7 @@
     {% if not licht %}
     <section data-tab="runs">
       <h2>{{ _t('doel.snap_kop') }} <span class="muted">· {{ _t('idx.laatste15') }}</span></h2>
-      {% set open_snaps = snapshots | rejectattr('rolled_back') | list %}
+      {% set open_snaps = snapshots | rejectattr('rolled_back') | rejectattr('opgeruimd_at') | list %}
       {% if open_snaps %}<p class="warn" style="margin-top:0">{{ _t('idx.open_snaps', n=open_snaps|length) }}</p>{% endif %}
       {% if snapshots %}
       <table>
@@ -924,7 +924,7 @@
           <td><code>{{ sn.proxmox_snapname }}</code></td>
           <td>{% if sn.run_id %}<a href="/runs/{{ sn.run_id }}">#{{ sn.run_id }}</a> {{ sn.exploit_naam|_w }} <span class="pill">{{ sn.run_status|_w }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
           <td>{% if sn.rolled_back %}<span class="ok">↺ {{ _t('doel.opgeruimd') }}</span>{% if sn.rolled_back_at %} <span class="muted">{{ sn.rolled_back_at | bt }}</span>{% endif %}
-              {% else %}<span class="warn">● {{ _t('alg.staat_nog') }}</span>{% endif %}</td>
+              {% elif sn.opgeruimd_at %}<span class="muted" title="{{ sn.proxmox_snapname }}">{{ _t('alg.snap_weg') }}</span>{% else %}<span class="warn">● {{ _t('alg.staat_nog') }}</span>{% endif %}</td>
         </tr>
         {% endfor %}
       </table>
@@ -1008,7 +1008,7 @@
           <td>
             {% if r.snapshot_id %}
               {% if r.rolled_back %}<span class="ok" title="{{ r.proxmox_snapname }}">● {{ _t('alg.teruggerold') }}</span>
-              {% else %}<span class="warn" title="{{ r.proxmox_snapname }} — {{ _t('idx.niet_teruggerold') }}">● {{ _t('idx.snap_actief') }}</span>{% endif %}
+              {% elif r.opgeruimd_at %}<span class="muted" title="{{ r.proxmox_snapname }}">{{ _t('alg.snap_weg') }}</span>{% else %}<span class="warn" title="{{ r.proxmox_snapname }} — {{ _t('idx.niet_teruggerold') }}">● {{ _t('idx.snap_actief') }}</span>{% endif %}
             {% else %}<span class="muted" title="{{ _t('idx.ro_geen_snap') }}">—</span>{% endif %}
           </td>
           {# Enkel een geslaagde run krijgt een oordeel; mislukt/geblokkeerd/afgebroken = n.v.t. #}

@@ -49,7 +49,8 @@ PROFIELEN = ("licht", "zwaar")
 ERNSTEN = ("kritiek", "hoog", "middel", "laag", "info")
 _ERNST_RANG = {e: i for i, e in enumerate(ERNSTEN)}
 _ERNST_SCORE = {"kritiek": 9.5, "hoog": 7.5, "middel": 5.0, "laag": 3.0, "info": 0.0}
-_MAX_BODY = 64 * 1024
+_MAX_BODY = 64 * 1024            # een gewone pagina: het begin volstaat
+_MAX_JSON = 16 * 1024 * 1024     # een API-antwoord moet volledig zijn om te kunnen lezen
 _USER_AGENT = "pentest-orchestrator-infra/1.0 (eigen infra-audit)"
 _NAAM = re.compile(r"[a-z0-9][a-z0-9-]{1,40}")
 
@@ -84,6 +85,7 @@ class Veld:
     verplicht: bool = False
     hulp: str = ""
     voorbeeld: str = ""
+    maximum: int = 8000              # tekens; meer = weigeren met een melding, nooit stil afknippen
 
 
 @dataclass
@@ -200,8 +202,8 @@ class Net:
 
     def poort(self, host: str) -> None:
         """Stop/limiet/scope/pauze vóór elke verbinding."""
-        if self._stop():
-            raise Gestopt("gestopt via STOP-knop/kill-switch")
+        if stand := self._stop():
+            raise Gestopt(hartslag.stop_reden(stand))
         if self.verbindingen >= self.max:
             raise Gestopt(f"limiet van {self.max} verbindingen bereikt")
         controleer_ip(host, self.allowlist)
@@ -243,13 +245,16 @@ class Net:
                           timeout=httpx.Timeout(self.timeout, connect=min(5, self.timeout)),
                           headers={"User-Agent": _USER_AGENT}) as c, \
                 c.stream(methode, url, headers=headers, content=content) as r:
-            body = b""
+            # JSON wordt als geheel gelezen: afgekapt op 64 KB was het ongeldig en leek een
+            # Docker-host met veel containers leeg (en dus veilig).
+            is_json = "json" in r.headers.get("content-type", "").lower()
+            grens = _MAX_JSON if is_json else _MAX_BODY
+            body = bytearray()
             for stuk in r.iter_bytes():
                 body += stuk
-                if len(body) >= _MAX_BODY:
-                    body = body[:_MAX_BODY]
-                    break
-            return Antwoord(r.status_code, dict(r.headers), body)
+                if len(body) > grens:
+                    return Antwoord(r.status_code, dict(r.headers), bytes(body[:grens]), afgekapt=is_json)
+            return Antwoord(r.status_code, dict(r.headers), bytes(body))
 
     def http(self, host: str, poort: int, pad: str, *, https: bool = True, methode: str = "GET",
              headers: dict | None = None, content: bytes | None = None) -> "Antwoord | None":
@@ -266,7 +271,11 @@ class Net:
         if https and any(k.lower() == "authorization" for k in headers):
             extra["verify"] = certpin.context(host, poort, headers.get("Host", ""))
         try:
-            return self._http(methode, url, headers, content, **extra)
+            a = self._http(methode, url, headers, content, **extra)
+            if a is not None and a.afgekapt:
+                self.meldingen.append(f"{host}:{poort}{pad.split('?')[0]}: het antwoord was te groot om volledig te "
+                                      "lezen; deze controle is onvolledig.")
+            return a
         except httpx.HTTPError:
             fout = extra["verify"].fout if extra else None
             if fout and str(fout) not in self.meldingen:
@@ -295,6 +304,7 @@ class Antwoord:
     status: int
     headers: dict
     body: bytes
+    afgekapt: bool = False           # een JSON-antwoord dat groter was dan _MAX_JSON
 
     def json(self):
         try:
@@ -563,7 +573,7 @@ def stop() -> None:
     _stop_run.set()
 
 
-def _killswitch() -> bool:
+def _killswitch() -> bool | str:
     from . import webpentest
     return webpentest._killswitch()
 
@@ -654,7 +664,10 @@ def _draai(run_id, m: Module, doel_id, schoon, profiel, net) -> None:
         except Mislukt as e:
             status, fout = "mislukt", str(e)[:300]
         r.notities += getattr(net, "meldingen", [])
-        _bewaar(run_id, status, resultaat(r), fout)
+        res = resultaat(r)
+        if status != "klaar":
+            res["oordeel"] = None        # een halve meting zonder bevindingen is geen cijfer A
+        _bewaar(run_id, status, res, fout)
     except Exception as e:
         _log.exception("infra-run #%s crashte", run_id)
         try:
@@ -731,11 +744,12 @@ def per_doel(slug: str) -> list[dict]:
     laatste = {r["doel_id"]: r for r in db.query(
         """SELECT DISTINCT ON (doel_id) id, doel_id, status, klaar_op, oordeel, bevindingen
            FROM infra_runs WHERE module = %s AND doel_id IS NOT NULL AND status IN ('klaar', 'gestopt')
-           ORDER BY doel_id, id DESC""", (slug,))}
+           ORDER BY doel_id, (status = 'klaar') DESC, id DESC""", (slug,))}
     uit = []
     for d in doelen(slug):
         rij = laatste.get(d["id"])
-        d["laatste"] = ({"id": rij["id"], "klaar_op": rij["klaar_op"], "oordeel": rij["oordeel"],
+        d["laatste"] = ({"id": rij["id"], "klaar_op": rij["klaar_op"],
+                         "oordeel": rij["oordeel"] if rij["status"] == "klaar" else None,
                          "status": rij["status"], "telling": telling(rij["bevindingen"] or [])} if rij else None)
         uit.append(d)
     return uit

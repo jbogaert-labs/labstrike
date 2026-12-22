@@ -746,6 +746,16 @@ def _tool_uit_exploit(exploit: dict | None) -> str:
     return "web"
 
 
+def _webpoort(sjabloon: str | None) -> tuple[int, str]:
+    """(poort, dienst) waarop een nikto- of sqlmap-check draait, uit het sjabloon van de
+    check zelf. Nooit uit de tooluitvoer: die is onvertrouwd."""
+    s = sjabloon or ""
+    https = bool(re.search(r"https://|\s-ssl\b", s))
+    m = re.search(r"https?://\{ip\}:(\d{1,5})\b", s) or re.search(r"\s-p(?:ort)?\s+(\d{1,5})\b", s)
+    poort = int(m.group(1)) if m and 0 < int(m.group(1)) < 65536 else (443 if https else 80)
+    return poort, "https" if https else "http"
+
+
 def parse_web_text_findings(text: str, exploit: dict | None = None,
                             host: str | None = None) -> list[Finding]:
     """Zet de tekst-output van een web-tool (nikto/sqlmap) om in bevindingen die
@@ -775,6 +785,7 @@ def parse_web_text_findings(text: str, exploit: dict | None = None,
             re.search(r"https?://([0-9]{1,3}(?:\.[0-9]{1,3}){3})", text)
         host = m_ip.group(1) if m_ip else ""
 
+    poort, dienst = _webpoort((exploit or {}).get("tool_template"))
     if tool == "nikto":
         paden: list[str] = []
         for lijn in text.splitlines():
@@ -792,7 +803,7 @@ def parse_web_text_findings(text: str, exploit: dict | None = None,
         paden = list(dict.fromkeys(paden))[:12]
         if paden:
             findings.append(Finding(
-                host=host, port=80, proto="tcp", service="http",
+                host=host, port=poort, proto="tcp", service=dienst,
                 severity=_score_naar_severity(default_score) if default_score else "MIDDEL",
                 title="Web: nikto vond blootgestelde/interessante locaties",
                 why="De webserver-scan (nikto) vond locaties die een aanvaller kan "
@@ -811,7 +822,7 @@ def parse_web_text_findings(text: str, exploit: dict | None = None,
             # Enkel het type, het pad en de parameternáám — NOOIT de gedumpte data.
             extra = ("parameter: " + ", ".join(params)) if params else ""
             findings.append(Finding(
-                host=host, port=80, proto="tcp", service="http",
+                host=host, port=poort, proto="tcp", service=dienst,
                 severity=_score_naar_severity(default_score) if default_score else "KRITIEK",
                 title="Web: SQL-injectie bevestigd",
                 why="sqlmap bevestigde een SQL-injectie: een aanvaller kan de database "

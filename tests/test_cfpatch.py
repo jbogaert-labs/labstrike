@@ -91,7 +91,7 @@ def test_ophalen_bewaren_tonen_en_niets_wijzigen(monkeypatch):
     assert r.status_code == 303 and r.headers["location"].endswith("cfpatch=2") and gevraagd == [tid]
 
     rij = cfpatch.laatste(tid)
-    assert rij["ok"] and rij["cf_run_id"] == "cf-77" and len(rij["gefixt"]) == 2 and rij["door"].startswith("ui:")
+    assert rij["ok"] and rij["cf_run_id"] == "cf-77" and len(rij["gefixt"]) == 2 and rij["door"].count("ui") == 1
     pagina = c.get(f"/targets/{tid}").text
     assert "nog niet bevestigd, hertest aangeraden" in pagina
     assert "1 CF-item(s) zonder passende bevinding" in pagina

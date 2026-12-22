@@ -98,7 +98,25 @@ def test_stopt_na_n_fouten_op_rij(monkeypatch, nep_db):
         {"ok": False, "fout": "b"}, {"ok": False, "fout": "c"}, {"ok": True, "oordeel": "kwetsbaar"}])
     uit = ai.beoordeel_run(7, finding_ids=["F-0"])
     # Na een geslaagde telt de teller opnieuw; stop bij 2 op rij (F-3).
-    assert gevraagd == ["F-0", "F-1", "F-2", "F-3"] and uit["run_oordeel"] == "onzeker"
+    assert gevraagd == ["F-0", "F-1", "F-2", "F-3"]
+    # Er is nog iets zonder oordeel: de run blijft staan tot de sweep de rest deed.
+    assert uit["run_oordeel"] == "nog-niet-beoordeeld"
+
+
+def test_enkel_nieuwe_en_gewijzigde_gaan_naar_het_taalmodel(monkeypatch, nep_db):
+    rijen, updates = nep_db
+    for f in rijen:
+        f.update(ai_oordeel="niet-kwetsbaar", ai_score=1.0)
+    rijen[1]["ai_oordeel"] = "nog-niet-beoordeeld"
+    gevraagd = _uitkomsten(monkeypatch, [{"ok": True, "oordeel": "onzeker", "score": 4.0},
+                                         {"ok": True, "oordeel": "niet-kwetsbaar", "score": 1.0}])
+    uit = ai.beoordeel_run(8, ["x"], opnieuw={"F-3"})
+    assert gevraagd == ["F-1", "F-3"] and uit["run_oordeel"] == "onzeker" and updates == [("onzeker", 4.0, 8)]
+    # Niets te vragen: geen aanroep, ook niet met een gepauzeerde sweep, wel een run-oordeel.
+    rijen[1]["ai_oordeel"] = "kwetsbaar"
+    ai._backoff["gepauzeerd"] = True
+    gevraagd = _uitkomsten(monkeypatch, [])
+    assert ai.beoordeel_run(9, ["x"], opnieuw=set())["run_oordeel"] == "kwetsbaar" and gevraagd == []
 
 
 # ---------------------------------------------------------------- (2) randen

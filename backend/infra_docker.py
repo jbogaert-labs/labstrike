@@ -101,7 +101,9 @@ def lees_inventaris(tekst: str) -> list[dict]:
         raise k.InfraError("inventaris: geen geldige JSON")
     if not isinstance(data, list):
         raise k.InfraError("inventaris: verwacht een lijst containers")
-    return [normaliseer(c) for c in data[:500] if isinstance(c, dict)]
+    if len(data) > 500:
+        raise k.InfraError(f"inventaris: te veel onderdelen ({len(data)}, hoogstens 500)")
+    return [normaliseer(c) for c in data if isinstance(c, dict)]
 
 
 def _lijst(v) -> list:
@@ -208,6 +210,7 @@ def check_api(r: k.Run, host: str) -> list[dict]:
                 if d is not None and d.status == 200 and isinstance(d.json(), dict):
                     containers.append(normaliseer(d.json()))
                 if len(containers) >= 50:
+                    r.notities.append(f"{host}: enkel de eerste 50 containers zijn nagekeken.")
                     break
     return containers
 
@@ -256,7 +259,8 @@ MODULE = k.registreer(k.Module(
     velden=[
         k.Veld("hosts", "Docker-hosts (IP's)", "tekst", True, "", "10.0.20.21, 10.0.20.22"),
         k.Veld("inventaris", "Inventaris (uitvoer van scripts/docker-inventaris.py, optioneel)", "tekstvak", False,
-               "Draai het script op de host: enkel securityvelden, nooit omgevingsvariabelen."),
+               "Draai het script op de host: enkel securityvelden, nooit omgevingsvariabelen.",
+               maximum=1_000_000),
     ],
     catalogus=CATALOGUS,
     valideer=valideer,

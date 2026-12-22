@@ -158,7 +158,7 @@ def beleid_checks(r: k.Run) -> None:
     for i, a in enumerate(zones):
         for b in zones[i + 1:]:
             if ipaddress.ip_network(a["cidr"]).overlaps(ipaddress.ip_network(b["cidr"])):
-                r.vind("zones-overlappen", "", f"{a['naam']}/{b['naam']}", f"{a['cidr']} en {b['cidr']}")
+                r.vind("zones-overlappen", "", f"{a['naam']}/{b['naam']}", f"{a['cidr']} / {b['cidr']}")
 
 
 def beoordeel(r: k.Run, bron: str, metingen: list[dict]) -> None:
@@ -254,14 +254,19 @@ def poorten_voor(r: k.Run) -> list[int]:
 def checks(r: k.Run) -> None:
     beleid_checks(r)
     bron = r.doel["eigen_zone"]
+    te_meten = [(z["naam"], h, p) for z in r.doel["zones"] if z["naam"] != bron
+                for h in z["proefhosts"] for p in poorten_voor(r)]
     metingen = []
-    for z in r.doel["zones"]:
-        if z["naam"] == bron:
-            continue
-        for h in z["proefhosts"]:
-            for p in poorten_voor(r):
-                metingen.append({"zone": z["naam"], "host": h, "poort": p,
-                                 "open": r.net.tcp_open(h, p, timeout=min(2, r.net.timeout))})
+    try:
+        for zone, h, p in te_meten:
+            metingen.append({"zone": zone, "host": h, "poort": p,
+                             "open": r.net.tcp_open(h, p, timeout=min(2, r.net.timeout))})
+    except k.Gestopt:
+        # Wat wel gemeten is, telt: een lek dat al gevonden was, ging anders verloren.
+        r.notities.append(f"Meting gestopt na {len(metingen)} van {len(te_meten)} poorten; de rest is niet beoordeeld.")
+        if metingen:
+            beoordeel(r, bron, metingen)
+        raise
     beoordeel(r, bron, metingen)
 
 

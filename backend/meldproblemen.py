@@ -40,6 +40,7 @@ from __future__ import annotations
 import contextlib
 import copy
 import json
+import re
 import threading
 from datetime import datetime, timedelta, timezone
 
@@ -71,6 +72,8 @@ SEVERITY_RANG = {"INFO": 0, "LAAG": 1, "MIDDEL": 2, "HOOG": 3, "KRITIEK": 4}
 
 # Maximaal aantal regels in één melding; de rest als '… en N meer'.
 MAX_REGELS = 20
+NTFY_UIT = "ntfy uit"
+ONDERHOUD_SEC = 300
 
 
 def probleem_id_doel(target_id) -> str:
@@ -113,8 +116,10 @@ class DbOpslag:
     @contextlib.contextmanager
     def vergrendel(self, pid: str, soort: str, target_id):
         with db.connect() as conn, conn.cursor() as cur:
+            # Het doel kan intussen verwijderd zijn: dan zonder verwijzing.
             cur.execute("""INSERT INTO meld_problemen (probleem_id, soort, target_id)
-                           VALUES (%s, %s, %s) ON CONFLICT (probleem_id) DO NOTHING""",
+                           VALUES (%s, %s, (SELECT id FROM targets WHERE id = %s))
+                           ON CONFLICT (probleem_id) DO NOTHING""",
                         (pid, soort, target_id))
             cur.execute("""SELECT open, items, op_gsm, prioriteit, laatst_luid, herhalingen,
                                   sinds, opgelost_op, info
@@ -127,7 +132,7 @@ class DbOpslag:
             cur.execute("""UPDATE meld_problemen
                            SET open = %s, items = %s::jsonb, op_gsm = %s, prioriteit = %s,
                                laatst_luid = %s, herhalingen = %s, sinds = %s,
-                               opgelost_op = %s, info = %s, target_id = COALESCE(%s, target_id),
+                               opgelost_op = %s, info = %s, target_id = COALESCE((SELECT id FROM targets WHERE id = %s), target_id),
                                bijgewerkt = now()
                            WHERE probleem_id = %s""",
                         (t["open"], json.dumps(t["items"], default=str), t["op_gsm"],
@@ -228,6 +233,10 @@ def _beslis(pid, t, erbij, eraf, maak_tekst, opgelost_tekst, click, tags, open_s
         nog = _opslag.nog_open_bevindingen(list(items), open_statussen)
         items = {k: v for k, v in items.items() if k in nog}
 
+    # Eerder gebundeld en nog niet verstuurd (zie hieronder): telt mee als nieuw zodra
+    # het venster voorbij is.
+    wachtend = {k for k, v in items.items() if v.get("wacht")}
+
     # Wat is ECHT nieuw (of erger) t.o.v. wat al open stond? De rest is een herhaling.
     nieuw = [k for k, v in erbij.items()
              if k not in items or v.get("prio", 0) > items[k].get("prio", 0)]
@@ -235,6 +244,7 @@ def _beslis(pid, t, erbij, eraf, maak_tekst, opgelost_tekst, click, tags, open_s
     items.update(erbij)
     for k in eraf:
         items.pop(k, None)
+    nieuw += [k for k in items if k in wachtend and k not in nieuw]
 
     was_open = bool(t["open"])
     t["items"] = items
@@ -250,12 +260,18 @@ def _beslis(pid, t, erbij, eraf, maak_tekst, opgelost_tekst, click, tags, open_s
         venster = timedelta(minutes=max(0, config.NTFY_DEDUP_MIN))
         if laatst and nu - laatst < venster and prio <= int(t.get("prioriteit") or 0):
             # Bundelen: dit probleem maakte binnen het venster al geluid met minstens
-            # deze prioriteit. Bewaren, niet opnieuw laten piepen.
+            # deze prioriteit. Bewaren, niet opnieuw laten piepen; na het venster gaan
+            # alle bewaarde items samen in één melding (hier of via onderhoud()).
+            _markeer_wachtend(items, nieuw)
             return _klaar(t, "stil", f"gebundeld (al gemeld < {config.NTFY_DEDUP_MIN} min)")
         titel, tekst = maak_tekst(items, nieuw, t)
         fout = _stuur(titel, tekst, prio, pid, click, tags)
         if fout:
+            if fout != NTFY_UIT:         # server even weg: onderhoud() probeert het opnieuw
+                _markeer_wachtend(items, nieuw)
             return _klaar(t, "stil", fout)
+        for k in nieuw:
+            items[k].pop("wacht", None)
         t.update(op_gsm=True, laatst_luid=nu, prioriteit=prio)
         return _klaar(t, "gemeld", "verstuurd")
 
@@ -277,6 +293,11 @@ def _beslis(pid, t, erbij, eraf, maak_tekst, opgelost_tekst, click, tags, open_s
     return _klaar(t, "stil", "bijgewerkt (herhaling of deels opgelost)")
 
 
+def _markeer_wachtend(items: dict, sleutels: list[str]) -> None:
+    for k in sleutels:
+        items[k] = {**items[k], "wacht": True}
+
+
 def _klaar(t: dict, actie: str, info: str) -> dict:
     t["info"] = info
     return {"actie": actie, "info": info}
@@ -285,7 +306,7 @@ def _klaar(t: dict, actie: str, info: str) -> dict:
 def _stuur(titel, tekst, prio, pid, click, tags, negeer_minimum=False) -> str:
     """Verstuurt; geeft '' bij succes, anders de reden (nooit URL/token/topic)."""
     if not ntfy.enabled():
-        return "ntfy uit"
+        return NTFY_UIT
     try:
         # Ontdubbelen doet dit register zelf (per probleem, bewaard in de DB).
         ntfy.verstuur(titel, tekst, prioriteit=prio, tags=tags, click=click,
@@ -417,3 +438,86 @@ def doel_label(target: dict) -> str:
     van de server en gaan via de gsm)."""
     host = str(target.get("hostname") or "").strip()
     return host or f"doel #{target.get('id', '?')}"
+
+
+# -----------------------------------------------------------------------------
+# 5. Onderhoud: open problemen bijwerken zonder dat er een nieuwe scan liep
+# -----------------------------------------------------------------------------
+# WAAROM: een probleem werd enkel bijgewerkt door de volgende run. Daardoor kwam een
+# gebundelde bevinding nooit op de gsm, bleef een met de hand afgehandelde bevinding een
+# open probleem, en verdween "scan mislukt" van een gearchiveerd of verwijderd doel nooit.
+def _moet_opnieuw(p: dict) -> bool:
+    """Staat er iets klaar om (opnieuw) te versturen?"""
+    if not p["open"]:
+        return bool(p["op_gsm"])             # "Opgelost" kwam er de vorige keer niet door
+    if not any(i.get("wacht") for i in (p["items"] or {}).values()):
+        return False
+    laatst = p.get("laatst_luid")
+    return not laatst or _nu() - laatst >= timedelta(minutes=max(0, config.NTFY_DEDUP_MIN))
+
+
+def _onderhoud_doel(p: dict) -> dict | None:
+    from . import rundiff
+    tid = int(p["probleem_id"].rsplit("-", 1)[1])
+    items = p["items"] or {}
+    afgehandeld = set(items) - _opslag.nog_open_bevindingen(list(items), rundiff.OPEN_STATUSSEN)
+    if not afgehandeld and not _moet_opnieuw(p):
+        return None
+    doel = db.query("SELECT id, hostname FROM targets WHERE id = %s", (tid,))
+    return bevindingen_bijwerken(tid, doel_label(doel[0] if doel else {"id": tid}), erbij=[], eraf=[],
+                                 open_statussen=rundiff.OPEN_STATUSSEN, opdracht_nr=rundiff.opdracht_nummer())
+
+
+def _onderhoud_runs(p: dict) -> dict | None:
+    items = p["items"] or {}
+    ids = {int(i["target_id"]) for i in items.values() if i.get("target_id")}
+    actief = {r["id"] for r in db.query(
+        "SELECT id FROM targets WHERE id = ANY(%s) AND gearchiveerd IS NOT TRUE", (list(ids),))} if ids else set()
+    weg = [(i["target_id"], i["exploit_id"]) for i in items.values()
+           if i.get("target_id") and int(i["target_id"]) not in actief]
+    return runs_bijwerken([], weg) if weg or _moet_opnieuw(p) else None
+
+
+def onderhoud() -> list[dict]:
+    """Eén ronde over de open problemen. Nooit-fataal per probleem."""
+    uit = []
+    for p in _opslag.overzicht(500):
+        pid = p["probleem_id"]
+        try:
+            if re.fullmatch(r"pentest-doel-\d+", pid):
+                r = _onderhoud_doel(p)
+            elif pid == PROBLEEM_RUN_MISLUKT:
+                r = _onderhoud_runs(p)
+            else:
+                from . import lichtescans
+                r = lichtescans.onderhoud_probleem(p, _moet_opnieuw(p))
+            if r:
+                uit.append({"probleem_id": pid, **r})
+        except Exception as e:
+            _log.warning("onderhoud van probleem %s mislukt: %s", pid, type(e).__name__)
+    return uit
+
+
+_stop = threading.Event()
+_thread: threading.Thread | None = None
+
+
+def _lus() -> None:
+    while not _stop.wait(ONDERHOUD_SEC):
+        try:
+            onderhoud()
+        except Exception as e:
+            _log.warning("onderhoud van de meldingen mislukt (volgende ronde opnieuw): %s", type(e).__name__)
+
+
+def start() -> None:
+    global _thread
+    _stop.clear()
+    if _thread and _thread.is_alive():
+        return
+    _thread = threading.Thread(target=_lus, name="meldingen-onderhoud", daemon=True)
+    _thread.start()
+
+
+def stop() -> None:
+    _stop.set()

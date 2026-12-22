@@ -88,6 +88,11 @@ def rapport(request: Request, run_id: int):
         "request": request, "run": run, "m": k.MODULES.get(run["module"]), "ernsten": k.ERNSTEN})
 
 
+# Ruimer dan elke veldgrens (Veld.maximum), zodat een te groot veld onze eigen melding
+# krijgt en niet de kale 400 van het framework. WEB_MAX_BODY_BYTES begrenst het geheel.
+MAX_VELD = 4 * 1024 * 1024
+
+
 @router.get("/infra/{slug}", response_class=HTMLResponse)
 def modulepagina(request: Request, slug: str, ok: str = "", fout: str = "", bewerk: int = 0):
     m = k.MODULES.get(slug)
@@ -105,10 +110,13 @@ def modulepagina(request: Request, slug: str, ok: str = "", fout: str = "", bewe
 async def doel_opslaan(request: Request, slug: str):
     if not _mag(request):
         return _terug(slug, fout="geen beheerrechten")
-    form = await request.form()
+    form = await request.form(max_part_size=MAX_VELD)
     try:
         m = k.module(slug)
-        waarden = {v.sleutel: str(form.get(v.sleutel) or "")[:8000] for v in m.velden}
+        waarden = {v.sleutel: str(form.get(v.sleutel) or "") for v in m.velden}
+        for v in m.velden:
+            if len(waarden[v.sleutel]) > v.maximum:
+                raise k.InfraError(f"{v.label}: te groot ({len(waarden[v.sleutel])} tekens, hoogstens {v.maximum})")
         doel_id = str(form.get("doel_id") or "")
         did = k.bewaar_doel(slug, str(form.get("naam") or ""), waarden,
                             doel_id=int(doel_id) if doel_id.isdigit() else None)

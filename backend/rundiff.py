@@ -278,6 +278,16 @@ def _verwerk_runs(runs: list[dict]) -> None:
         _log.info("ntfy scan-mislukt: %s", res["info"])
 
 
+def opdracht_nummer() -> int | None:
+    """Het nummer van de actieve opdracht, of None (ook bij een fout: enkel context)."""
+    try:
+        from . import engagements
+        e = engagements.actief()
+        return e["id"] if e else None
+    except Exception:
+        return None
+
+
 def _verwerk_diffs(items: list[dict]) -> None:
     """Per doel samenvoegen en het probleem 'bevindingen op dit doel' bijwerken
     (vaste probleem-ID pentest-doel-<id>). Legt het resultaat vast op de betrokken
@@ -295,13 +305,7 @@ def _verwerk_diffs(items: list[dict]) -> None:
     # Integratie opdrachten: het opdracht-NUMMER (niet de klantnaam) voor de titel,
     # zodat je bij meerdere opdrachten weet waar de melding over gaat. WAAROM geen
     # naam: ntfy kan een externe server zijn; een nummer verraadt geen klant.
-    opdracht_nr = None
-    try:
-        from . import engagements
-        e = engagements.actief()
-        opdracht_nr = e["id"] if e else None
-    except Exception:  # nooit de melding laten mislukken op deze extra context
-        pass
+    opdracht_nr = opdracht_nummer()
 
     for tid, d in per_doel.items():
         # Enkel nieuw/erger op of boven NTFY_MIN_SEVERITY openen een probleem. 'weg'

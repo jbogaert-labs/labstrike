@@ -101,7 +101,7 @@ def test_route_en_pagina(twee_doelen, monkeypatch):
     assert 'value="F-bulk03" form="bulkform"' not in pagina   # Opgelost: geen vinkje
     r = c.post(f"/targets/{ta}/bevindingen-bulk",
                data={"ids": ["F-bulk01", "F-bulk02"], "status": "In behandeling"})
-    assert r.status_code == 303 and "bulk=2%7C0%7CIn+behandeling" in r.headers["location"]
+    assert r.status_code == 303 and "bulk=2%7C0%7CIn%20behandeling" in r.headers["location"]
     assert "2 bevinding(en) op &#39;In behandeling&#39; gezet" in c.get(r.headers["location"]).text
     # Via de route van doel B kan je doel A's bevindingen niet raken.
     r = c.post(f"/targets/{tb}/bevindingen-bulk", data={"ids": ["F-bulk01"], "status": "Bevestigd"})

@@ -208,7 +208,7 @@ def checks(r: k.Run, vandaag: dt.date | None = None) -> None:
             api_host = api_host or host
         open_ = [p for p in poorten if r.net.tcp_open(host, p, timeout=min(2, r.net.timeout))]
         for p in open_:
-            r.vind("dienst-open", host, str(p), f"{poorten[p]} op {p}", ernst="middel" if p in (85, 5900) else None)
+            r.vind("dienst-open", host, str(p), f"{poorten[p]} (poort {p})", ernst="middel" if p in (85, 5900) else None)
         rijen.append([host, "open" if api_open else "dicht", ", ".join(map(str, open_)) or "—"])
     r.waarnemingen["tabel"] = {"titel": "Nodes", "kop": ["Node", "API 8006", "Andere open poorten"], "rijen": rijen}
     if not r.geheim:

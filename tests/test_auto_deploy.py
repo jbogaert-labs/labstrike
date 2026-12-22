@@ -51,6 +51,8 @@ class Box:
         # Nep-docker: 'docker compose ...' -> argumenten loggen; faalt als BUILD_FAALT bestaat.
         (self.bin / "docker").write_text(
             '#!/bin/sh\necho "$*" >> "$CALLS"\n'
+            'case "$*" in *"psql -tAq"*) echo "${BEZIG:-0}"; exit 0;; '
+            '*"config --services"*) echo db; echo wireshark; echo codescan; exit 0;; esac\n'
             '[ "$2 $3" = "up -d" ] && [ -e "$BUILD_FAALT" ] && exit 1\nexit 0\n')
         (self.bin / "curl").write_text('#!/bin/sh\necho \'{"status":"ok"}\'\n')
         for f in ("docker", "curl"):
@@ -72,10 +74,16 @@ class Box:
                     "LOCK_FILE": str(self.tmp / "lock"), "COMPOSE": "docker compose",
                     "CALLS": str(self.calls), "BUILD_FAALT": str(self.tmp / "faalt"),
                     "PATH": f"{self.bin}:{os.environ['PATH']}", **env}
+        omgeving.setdefault("WACHT_PAUZE", "0")
+        omgeving.setdefault("RUN_WACHT", "0")
         self.calls.write_text("")
         r = subprocess.run(["bash", str(SCRIPT)], env=omgeving, capture_output=True, text=True,
                            timeout=60)
-        return r.returncode, self.calls.read_text().splitlines(), r.stderr
+        # De vraag "loopt er een run?" en de aparte build horen bij elke uitrol; hier niet mee tellen.
+        self.alles = self.calls.read_text().splitlines()
+        return r.returncode, [c for c in self.alles if c.startswith("compose") and "psql -tAq" not in c
+                              and "config --services" not in c
+                              and c != "compose build orchestrator"], r.stderr
 
     def head(self):
         return _git(self.stack, "rev-parse", "HEAD")
@@ -127,6 +135,30 @@ def test_schema_en_attacker(box):
     assert len(calls) == 2
 
 
+@pytest.mark.parametrize("pad, dienst", [
+    ("wireshark/pentest.lua", "wireshark"), ("Dockerfile.wireshark", "wireshark"),
+    ("Dockerfile.codescan", "codescan"), ("deploy/codescan-requirements.txt", "codescan")])
+def test_toolcontainers_volgen_hun_bouwstenen(box, pad, dienst):
+    box.commit({pad: "nieuw"})
+    code, calls, _ = box.draai()
+    assert code == 0 and calls == [f"compose up -d --build {dienst}"]
+
+
+@pytest.mark.parametrize("pad", ["VERSION", "scripts/host-inventaris.py"])
+def test_versie_en_scripts_zitten_in_de_image(box, pad):
+    box.commit({pad: "2"})
+    code, calls, _ = box.draai()
+    assert code == 0 and calls == ["compose up -d --build --force-recreate orchestrator"]
+
+
+@pytest.mark.parametrize("seed", ["seed", "seed_web", "seed_hardening"])
+def test_elke_seed_wordt_opnieuw_geladen(box, seed):
+    box.commit({f"db/{seed}.sql": "-- 2"})
+    code, calls, err = box.draai()
+    assert code == 0 and len(calls) == 1 and calls[0].startswith("compose exec -T db psql")
+    assert f"db/{seed}.sql geladen" in err
+
+
 def test_mislukte_build_wordt_opnieuw_geprobeerd(box):
     oud = box.head()
     nieuw = box.commit({"backend/a.py": "2"})
@@ -167,3 +199,33 @@ def test_release_modus_slaat_over(box):
     oud = box.head()
     code, calls, err = box.draai()
     assert code == 0 and calls == [] and "release-modus" in err and box.head() == oud
+
+
+# --- Nooit midden in een run --------------------------------------------------------
+def test_uitstel_zolang_er_een_run_loopt(box):
+    oud = box.head()
+    nieuw = box.commit({"backend/a.py": "2"})
+    code, calls, err = box.draai(BEZIG="1")
+    assert code == 0 and calls == [] and box.head() == oud and "loopt nog een run" in err
+    code, calls, _ = box.draai()
+    assert code == 0 and box.head() == nieuw and len(calls) == 1
+
+
+@pytest.mark.parametrize("aan, minuut, uitstel", [
+    ("true", "39", False), ("true", "40", True), ("true", "59", True), ("false", "50", False), ("ja", "08", False)])
+def test_niet_in_het_autonome_venster(box, aan, minuut, uitstel):
+    box.commit({"backend/a.py": "2"})
+    (box.stack / "config").mkdir(exist_ok=True)
+    (box.stack / "config" / "config.env").write_text(f"SCHEDULER_ENABLED={aan}\nSCHEDULER_WINDOW_START_MIN=45\n")
+    _, calls, err = box.draai(NU_MINUUT=minuut)
+    assert (calls == []) is uitstel and ("venster" in err) is uitstel
+
+
+def test_run_begint_tijdens_het_bouwen(box):
+    # De eerste vraag zegt vrij, na de build loopt er een run: niet herstarten, later verder.
+    box.commit({"backend/a.py": "2"})
+    docker = box.bin / "docker"
+    docker.write_text(docker.read_text().replace('echo "${BEZIG:-0}"', 'grep -q "compose build" "$CALLS" && echo 1 || echo 0'))
+    code, calls, err = box.draai()
+    assert code == 0 and calls == [] and "uitgesteld" in err
+    assert (box.stack / "deploy" / ".deploy-onvoltooid").exists()

@@ -358,10 +358,13 @@ def hertest_resultaat(b: dict, fix: dict | None, hertest: dict | None, taal: str
     zinnen = T.HERTEST[taal]
     status = b.get("status_txt") or str(b.get("status") or "")
     afgesloten = status in T.AFGESLOTEN
+    # "Opgelost, bevestigd door hertest" hoort enkel bij die status. Een aanvaard risico of
+    # een met de hand op 'Gefixt' gezette bevinding kan ook een hertest-run hebben.
+    bevestigd = status in ("Opgelost", "opgelost")
     fixtekst = zinnen["fix"].format(fix=fix["beschrijving"]) if fix and fix.get("beschrijving") else ""
 
     # 1. Een fix-regel die door een hertest-run geverifieerd is = sterkste bewijs.
-    if fix and fix.get("verified_run_id") and afgesloten:
+    if fix and fix.get("verified_run_id") and bevestigd:
         return {"soort": "opgelost", "fix": fixtekst,
                 "tekst": zinnen["opgelost"].format(run=fix["verified_run_id"],
                                                    datum=_fmt(fix.get("verified_op"), taal, False))}
@@ -370,7 +373,7 @@ def hertest_resultaat(b: dict, fix: dict | None, hertest: dict | None, taal: str
     #     meest specifieke bewijs voor DEZE bevinding, dus het gaat vóór de algemene
     #     'laatste hertest met dezelfde module'. Enkel de twee eenduidige uitkomsten;
     #     onbeslist/geblokkeerd/mislukt zegt niets over de bevinding zelf.
-    if b.get("hertest_resultaat") == "opgelost" and b.get("hertest_run_id") and afgesloten:
+    if b.get("hertest_resultaat") == "opgelost" and b.get("hertest_run_id") and bevestigd:
         return {"soort": "opgelost", "fix": fixtekst,
                 "tekst": zinnen["opgelost"].format(run=b["hertest_run_id"],
                                                    datum=_fmt(b.get("hertest_at"), taal, False))}
@@ -384,7 +387,7 @@ def hertest_resultaat(b: dict, fix: dict | None, hertest: dict | None, taal: str
             return {"soort": "aanwezig", "fix": fixtekst,
                     "tekst": zinnen["aanwezig"].format(run=hertest["id"],
                                                        datum=_fmt(hertest.get("finished_at"), taal, False))}
-        if afgesloten:
+        if bevestigd:
             return {"soort": "opgelost", "fix": fixtekst,
                     "tekst": zinnen["opgelost"].format(run=hertest["id"],
                                                        datum=_fmt(hertest.get("finished_at"), taal, False))}
@@ -594,13 +597,17 @@ def _logboek_anker(opdracht_id: int, keten: dict | None = None) -> dict | None:
 # =============================================================================
 # Backlog E10: trend t.o.v. het vorige rapport (rapport_momenten in schema.sql)
 # =============================================================================
-def vorig_moment(opdracht_id: int) -> dict | None:
+def vorig_moment(opdracht_id: int, taal: str | None = None) -> dict | None:
     """Het laatst bewaarde rapportmoment van deze opdracht, of None. Nooit-fataal:
-    zonder tabel (oud schema) gewoon geen trend."""
+    zonder tabel (oud schema) gewoon geen trend.
+    Met taal: een pdf in de andere taal van minder dan een uur oud is hetzelfde rapport
+    (het archief maakt ze na elkaar) en telt niet als vorig."""
     try:
         r = db.query("""SELECT open_per_ernst, aantal_open, gemaakt_op FROM rapport_momenten
-                        WHERE opdracht_id = %s ORDER BY gemaakt_op DESC, id DESC LIMIT 1""",
-                     (opdracht_id,))
+                        WHERE opdracht_id = %s
+                          AND (%s::text IS NULL OR taal = %s OR gemaakt_op < now() - interval '1 hour')
+                        ORDER BY gemaakt_op DESC, id DESC LIMIT 1""",
+                     (opdracht_id, taal, taal))
         return r[0] if r else None
     except Exception as e:
         _log.warning("vorig rapportmoment niet geladen: %s", e)
@@ -642,7 +649,7 @@ def genereer(opdracht_id: int, taal: str = "nl", formaat: str = "html",
     ctx = bouw_context(opdracht, laad_gegevens(opdracht), taal)
     ctx["integriteit"] = _logboek_anker(opdracht_id, keten)
     # Backlog E10: vergelijken met het vorige (PDF-)rapport van deze opdracht.
-    ctx["trend"] = bereken_trend(ctx["telling"], vorig_moment(opdracht_id), ctx["taal"])
+    ctx["trend"] = bereken_trend(ctx["telling"], vorig_moment(opdracht_id, ctx["taal"]), ctx["taal"])
     veilig = "".join(c if c.isalnum() or c in "-_" else "-" for c in opdracht["naam"]).strip("-")
     naam = f"rapport-{veilig or opdracht_id}-{ctx['taal']}-{datetime.now(_BE_TZ):%Y%m%d}"
     # Loggen wat er gemaakt werd (geen inhoud, enkel tellingen) = audit-spoor.

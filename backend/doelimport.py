@@ -151,24 +151,30 @@ def importeer(tekst: str, eid: int, in_scope: bool, door: str) -> dict:
     if fout:
         raise ValueError(fout)
     beoordeling = beoordeel(regels, eid)
+    gemist = {"nieuw": 0, "koppelen": 0}     # intussen door iets anders toegevoegd of gekoppeld
     for b in beoordeling:
         if b["status"] == "nieuw":
             vlan = int(b["ip"].split(".")[2]) if b["ip"].count(".") == 3 else None
             # ON CONFLICT DO NOTHING: kwam het IP intussen toch binnen (CF-sync), dan
             # wijzigen we dat bestaande doel hier niet.
-            db.execute(
+            rij = db.execute(
                 """INSERT INTO targets (ip, hostname, vlan, rol, in_scope, proxmox_node, vm_id,
                                         vm_type, doeltype, engagement_id)
                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'productie', %s)
-                   ON CONFLICT (ip) DO NOTHING""",
+                   ON CONFLICT (ip) DO NOTHING RETURNING id""",
                 (b["ip"], b["hostname"] or None, vlan, b["rol"] or None, bool(in_scope),
                  b["proxmox_node"] or None, int(b["vm_id"]) if b["vm_id"] else None,
                  (b["vm_type"] or "qemu").lower(), eid))
+            gemist["nieuw"] += not rij
         elif b["status"] == "koppelen":
             # Enkel koppelen als het doel nog steeds bij geen enkele opdracht hoort.
-            db.execute("UPDATE targets SET engagement_id = %s WHERE id = %s AND engagement_id IS NULL",
-                       (eid, b["target_id"]))
+            rij = db.execute("UPDATE targets SET engagement_id = %s WHERE id = %s AND engagement_id IS NULL "
+                             "RETURNING id", (eid, b["target_id"]))
+            gemist["koppelen"] += not rij
+    # Tellen wat echt gebeurde, niet wat de beoordeling vooraf verwachtte.
     t = telling(beoordeling)
+    for soort, n in gemist.items():
+        t[soort] -= n
     engagements._event(eid, "doelen-geimporteerd",
                        f"{t['nieuw']} nieuw, {t['koppelen']} gekoppeld, {t['geweigerd']} geweigerd"
                        f"{' (in scope)' if in_scope else ''}", door)

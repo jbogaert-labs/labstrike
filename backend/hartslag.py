@@ -22,10 +22,19 @@ from .logging_setup import log
 
 _log = log("hartslag")
 
+
+def stop_reden(stand) -> str:
+    """De tekst bij een gestopte run. 'stand' is wat stop() teruggaf: True, of een tekst
+    als de reden anders is. Onbekend blijft stoppen (fail-closed), maar wie de run leest
+    moet niet denken dat iemand op STOP drukte."""
+    return stand if isinstance(stand, str) else GESTOPT
+
 HARTSLAG_INTERVAL_SEC = 20
 # Een run zonder hartslag sinds zoveel seconden (en ook niet recent aangemaakt/gestart)
 # is een wees. Ruim boven het interval, zodat een trage DB-update nooit een levende run raakt.
 WEES_NA_SEC = 120
+GESTOPT = "gestopt via STOP-knop/kill-switch"
+STAND_ONBEKEND = "gestopt: stand van de STOP-knop onbekend (database niet bereikbaar)"
 TABELLEN = ("webpentest_runs", "infra_runs", "dbpentest_runs", "codescan_runs")
 WEES_SQL = (f"COALESCE(hartslag_op, gestart_op, aangemaakt_op) < now() - interval '{WEES_NA_SEC} seconds'")
 

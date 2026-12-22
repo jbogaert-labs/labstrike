@@ -509,8 +509,8 @@ def scan(project: dict, uitvoerder, *, run_id: int = 0, stop=lambda: False, toke
     scorecard_score = None
 
     def _check_stop():
-        if stop():
-            raise _Gestopt("gestopt via STOP-knop/kill-switch")
+        if stand := stop():
+            raise _Gestopt(hartslag.stop_reden(stand))
 
     def _draai(tool: str, argv: list[str], parser, *pargs, omgeving=None, ok_codes=(0,)):
         """One tool invocation; records status and findings. Exit codes other than
@@ -623,7 +623,7 @@ def stop() -> None:
     _stop_run.set()
 
 
-def _killswitch() -> bool:
+def _killswitch() -> bool | str:
     from . import webpentest
     return webpentest._killswitch()
 

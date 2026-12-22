@@ -44,7 +44,12 @@ def _float(naam: str, default: str) -> float:
 def _bool(naam: str, default: bool) -> bool:
     """'true/ja/1' -> True. Zo kan je in config.env zowel 'true' als 'ja' zetten."""
     val = os.environ.get(naam, str(default)).strip().lower()
-    return val in ("1", "true", "ja", "yes", "y")
+    aan = val in ("1", "true", "ja", "yes", "y")
+    # Leeg of onbekend telt als uit. Dat blijft zo (geen functie gaat vanzelf aan door een
+    # update), maar het staat nu in de log in plaats van stil te gebeuren.
+    if not aan and default and val not in ("0", "false", "nee", "no", "n", "off", "uit"):
+        ONGELDIGE_WAARDEN.append(f"{naam}: leeg of onleesbaar, telt als uit (standaard aan); zet true of false")
+    return aan
 
 
 def _bool_veilig(naam: str, default: bool) -> bool:
@@ -149,7 +154,8 @@ class Config:
     PROXMOX_TASK_TIMEOUT = _int("PROXMOX_TASK_TIMEOUT", "120")  # wachten op een snapshot-taak
     # Bereik van vm_id's (bv. 9100-9199) waarop snapshot, start, rollback en verwijderen mogen; leeg = geen bereik (enkel de adrescontrole). Aanbevolen: enkel de wegwerp-klonen.
     PROXMOX_VMID_RANGE = os.environ.get("PROXMOX_VMID_RANGE", "")
-    # Rollback-beleid na een destructieve aanval: always | never | ask
+    # Rollback-beleid na een destructieve aanval: always | never | ask. Bij ask gaat het doel
+    # op slot en blijft de snapshot bewaard tot je het op de doelpagina als nagekeken markeert.
     ROLLBACK_POLICY = os.environ.get("ROLLBACK_POLICY", "always").strip().lower()
     # Snapshot-opruiming (fase 5): verlaten orchestrator-snapshots (naam 'preattack-*')
     # ouder dan X uur opruimen. WAAROM: als een rollback faalde blijft er een snapshot
@@ -158,7 +164,8 @@ class Config:
     SNAPSHOT_CLEANUP_ENABLED = _bool("SNAPSHOT_CLEANUP_ENABLED", True)
     # Verlaten 'preattack-*'-snapshots ouder dan zoveel uur worden opgeruimd.
     SNAPSHOT_MAX_AGE_HOURS = _int("SNAPSHOT_MAX_AGE_HOURS", "24")
-    # Naamprefix van onze eigen snapshots; enkel die worden ooit opgeruimd.
+    # Naamprefix van onze eigen snapshots; enkel die (en oudere met 'preattack-') worden ooit
+    # opgeruimd. Letter, 4 tot 25 tekens, eindigt op '-'; anders wordt 'preattack-' gebruikt.
     SNAPSHOT_PREFIX = os.environ.get("SNAPSHOT_PREFIX", "preattack-")
 
     # --- ClusterForge (scan-resultaten doorsturen voor auto-patch) ---
@@ -206,7 +213,8 @@ class Config:
     # (0 = maandag) vanaf WEEKOVERZICHT_UUR (Brusselse tijd). Enkel lezen en één
     # ntfy-melding (als ntfy aan staat), dus standaard aan.
     WEEKOVERZICHT_ENABLED = os.environ.get("WEEKOVERZICHT_ENABLED", "true").strip().lower() in ("1", "true", "ja", "aan")
-    # Dag van het weekoverzicht: 0 = maandag ... 6 = zondag.
+    # Dag van het weekoverzicht: 0 = maandag ... 6 = zondag. Het gaat altijd over de laatste
+    # volledige week, van maandag tot en met zondag.
     WEEKOVERZICHT_DAG = min(6, max(0, _int("WEEKOVERZICHT_DAG", "0")))
     # Uur (Brusselse tijd) vanaf wanneer het weekoverzicht gemaakt wordt.
     WEEKOVERZICHT_UUR = min(23, max(0, _int("WEEKOVERZICHT_UUR", "8")))
@@ -294,7 +302,8 @@ class Config:
     # Na een autonome cyclus de hertest-lus draaien (verdwenen bevinding = opgelost)?
     SCHEDULER_HERTEST = _bool("SCHEDULER_HERTEST", True)
     # Hoe vaak (seconden) de achtergrond-lus kijkt of het venster open is.
-    SCHEDULER_POLL_SECONDS = _int("SCHEDULER_POLL_SECONDS", "60")
+    # Minstens 5: met 0 controleerde de lus onafgebroken.
+    SCHEDULER_POLL_SECONDS = max(5, _int("SCHEDULER_POLL_SECONDS", "60"))
     # VLAN-250-poort voor AUTONOOM destructief. WAAROM: autonoom (zonder dat een
     # mens meekijkt) mag een destructieve exploit ALLEEN los op een wegwerp-kloon in
     # het wegwerp-VLAN. Bovenop de bestaande poorten in de runner (wegwerp-doeltype +
