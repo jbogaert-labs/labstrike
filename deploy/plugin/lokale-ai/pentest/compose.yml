@@ -27,6 +27,9 @@ services:
   db:
     image: ghcr.io/jbogaert-labs/pentest-db:0.11.0
     restart: unless-stopped
+    # Grenzen: één dienst mag de host nooit zonder geheugen of processen zetten.
+    mem_limit: 1g
+    pids_limit: 256
     # Geen netwerk en geen TCP-poort: enkel containers die het socket-volume mounten
     # (migrate + orchestrator) kunnen de DB bereiken. Daarom is 'trust' op de socket
     # veilig en hoeft de gebruiker geen DB-wachtwoord te kiezen.
@@ -50,6 +53,8 @@ services:
     # Eenmalig: schema.sql + seeds opnieuw laden (idempotent), zodat een nieuwere image
     # na een update ook het schema bijwerkt. De orchestrator wacht tot dit gelukt is.
     restart: "no"
+    mem_limit: 512m
+    pids_limit: 128
     network_mode: none
     # Before migrating: hand the results volume to the orchestrator's non-root user
     # (uid 10001). WHY here: this one-shot service already runs as root with the
@@ -69,6 +74,9 @@ services:
   orchestrator:
     image: ghcr.io/jbogaert-labs/pentest-orchestrator:0.11.0
     restart: unless-stopped
+    # Grenzen: één dienst mag de host nooit zonder geheugen of processen zetten.
+    mem_limit: 2g
+    pids_limit: 512
     # Host-netwerk: bereikt de eigen netwerken (scans) en Ollama op 127.0.0.1 van de
     # host, zoals de andere Lokale-AI-plugins. Poort via PORT, adres via BIND_ADDRESS.
     network_mode: host

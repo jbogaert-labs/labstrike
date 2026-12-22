@@ -1064,29 +1064,83 @@ def lokaal_form(request: Request, next: str = "/"):
     return _lokaal_pagina(bestemming, taal=i18n.taal_van(request))
 
 
-# PT-13 (security review 21-12): rem per client-IP vóór de wachtwoordcontrole. Elke
-# poging kost een scrypt-berekening (~0,1 s, 32 MB); zonder rem kon één toestel de
-# workers bezighouden of, met een paar foute pogingen per kwartier, het enige
-# beheeraccount op slot houden. Bewust in het geheugen (één proces; een herstart wist
-# de teller, het slot per account in de DB blijft).
-_ip_mislukt: dict[str, list[float]] = {}
+# Rem per client-adres, vóór de wachtwoordcontrole. Elke poging wordt vooraf geboekt en
+# telt dus al mee terwijl ze nog rekent; een geslaagde login (of een storing) geeft haar
+# plaats terug. Bewust in het geheugen (één proces; een herstart wist de teller, het
+# slot per account in de DB blijft).
+_MAX_ADRESSEN = 10000
+_ip_pogingen: dict[str, list[float]] = {}
+_ip_lock = threading.Lock()
 
 
-def _ip_geremd(ip: str) -> bool:
-    venster = config.LOKAAL_SLOT_MIN * 60
-    nu = time.monotonic()
-    pogingen = [t for t in _ip_mislukt.get(ip, []) if nu - t < venster]
-    if pogingen:
-        _ip_mislukt[ip] = pogingen
-    else:
-        _ip_mislukt.pop(ip, None)
-    return len(pogingen) >= config.LOKAAL_IP_POGINGEN
+def _adres_sleutel(ip: str) -> str:
+    """Sleutel om op te tellen: IPv4 per adres, IPv6 per /64 (één toestel heeft daar
+    vrije keuze uit 2^64 adressen)."""
+    try:
+        a = ipaddress.ip_address(ip.split("%")[0])
+    except ValueError:
+        return ip[:64]
+    if a.version == 6:
+        if a.ipv4_mapped:
+            return str(a.ipv4_mapped)
+        return str(ipaddress.ip_network((a, 64), strict=False))
+    return str(a)
 
 
-def _ip_fout(ip: str) -> None:
-    if len(_ip_mislukt) > 10000:   # geheugen begrenzen
-        _ip_mislukt.clear()
-    _ip_mislukt.setdefault(ip, []).append(time.monotonic())
+def _poging_boeken(ip: str) -> tuple[str, float] | None:
+    """Boek één aanmeldpoging. Geeft een bewijs terug (voor _poging_terug), of None
+    als dit adres aan zijn grens zit: dan wordt er niets gecontroleerd."""
+    sleutel, nu = _adres_sleutel(ip), time.monotonic()
+    grens = nu - config.LOKAAL_SLOT_MIN * 60
+    with _ip_lock:
+        pogingen = [t for t in _ip_pogingen.get(sleutel, []) if t > grens]
+        if len(pogingen) >= config.LOKAAL_IP_POGINGEN:
+            _ip_pogingen[sleutel] = pogingen
+            return None
+        if sleutel not in _ip_pogingen and len(_ip_pogingen) >= _MAX_ADRESSEN:
+            # Geheugen begrenzen: eerst verlopen adressen weg, dan de langst stille.
+            for k in [k for k, v in _ip_pogingen.items() if not v or v[-1] <= grens]:
+                del _ip_pogingen[k]
+            if len(_ip_pogingen) >= _MAX_ADRESSEN:
+                oudste = sorted(_ip_pogingen, key=lambda k: _ip_pogingen[k][-1])
+                for k in oudste[:_MAX_ADRESSEN // 10]:
+                    del _ip_pogingen[k]
+        _ip_pogingen[sleutel] = pogingen + [nu]
+    return sleutel, nu
+
+
+def _poging_terug(bewijs: tuple[str, float]) -> None:
+    """De geboekte poging telt niet (geslaagd, of niet gecontroleerd door een storing)."""
+    sleutel, ts = bewijs
+    with _ip_lock:
+        rij = _ip_pogingen.get(sleutel)
+        if rij and ts in rij:
+            rij.remove(ts)
+            if not rij:
+                del _ip_pogingen[sleutel]
+
+
+async def _met_rem(request: Request, functie, *args):
+    """Voer een controle van wachtwoord + code uit binnen de rem per adres. Gooit
+    TeVeelPogingen zonder te rekenen als het adres aan zijn grens zit."""
+    from starlette.concurrency import run_in_threadpool
+    from . import lokale_accounts
+    bewijs = _poging_boeken(request.client.host if request.client else "?")
+    if bewijs is None:
+        raise TeVeelPogingen()
+    try:
+        uit = await run_in_threadpool(functie, *args)
+    except lokale_accounts.LoginFout:
+        raise                       # enkel dit telt als mislukte poging
+    except Exception:
+        _poging_terug(bewijs)
+        raise
+    _poging_terug(bewijs)
+    return uit
+
+
+class TeVeelPogingen(Exception):
+    """Dit client-adres zit aan LOKAAL_IP_POGINGEN."""
 
 
 @router.post("/auth/lokaal")
@@ -1095,26 +1149,26 @@ async def lokaal_login(request: Request):
     fout altijd dezelfde melding (geen hint over welk deel fout was)."""
     from starlette.concurrency import run_in_threadpool
     from . import lokale_accounts
+    taal = i18n.taal_van(request)
     form = await request.form()
     naam = str(form.get("gebruiker") or "")[:64]
     bestemming = _veilig_next(str(form.get("next") or "/"))
-    ip = (request.client.host if request.client else "?")
-    if _ip_geremd(ip):
-        taal = i18n.taal_van(request)
-        return _lokaal_pagina(bestemming, naam, _tt(taal, "auth.te_veel_pogingen"), 429, taal)
     try:
-        acc = await run_in_threadpool(lokale_accounts.inloggen, naam,
-                                      str(form.get("wachtwoord") or "")[:1024],
-                                      str(form.get("mfa_token") or "")[:16])
+        acc = await _met_rem(request, lokale_accounts.inloggen, naam,
+                             str(form.get("wachtwoord") or "")[:1024],
+                             str(form.get("mfa_token") or "")[:16])
+    except TeVeelPogingen:
+        return _lokaal_pagina(bestemming, naam, _tt(taal, "auth.te_veel_pogingen"), 429, taal)
+    except lokale_accounts.LoginBezet:
+        resp = _lokaal_pagina(bestemming, naam, _tt(taal, "auth.even_bezet"), 503, taal)
+        resp.headers["Retry-After"] = "5"
+        return resp
     except lokale_accounts.LoginFout:
-        _ip_fout(ip)
         _log.warning("lokale login geweigerd: %s",
                      stuurtekens.zonder_stuurtekens(naam, een_regel=True)[:64])
-        taal = i18n.taal_van(request)
         return _lokaal_pagina(bestemming, naam, _tt(taal, "auth.fout_login"), 401, taal)
     except Exception as e:  # DB weg e.d.: geen 500 met details
         _log.error("lokale login: %s", type(e).__name__)
-        taal = i18n.taal_van(request)
         return _lokaal_pagina(bestemming, naam, _tt(taal, "auth.fout_db"), 503, taal)
     # Nieuwe sessie-inhoud (geen session fixation), zelfde vorm als na OIDC.
     request.session.clear()
@@ -1155,12 +1209,12 @@ async def _koppel_route(request: Request, ontkoppelen: bool):
     try:
         if ontkoppelen:
             # Verse controle van het lokale account; daarna pas de koppeling weg.
-            await run_in_threadpool(lokale_accounts.inloggen, naam, wachtwoord, code)
+            await _met_rem(request, lokale_accounts.inloggen, naam, wachtwoord, code)
             await run_in_threadpool(lokale_accounts.ontkoppel, naam)
         else:
-            naam = await run_in_threadpool(lokale_accounts.koppel, naam, wachtwoord, code,
-                                           str(g.get("sub") or ""))
-    except lokale_accounts.LoginFout:
+            naam = await _met_rem(request, lokale_accounts.koppel, naam, wachtwoord, code,
+                                  str(g.get("sub") or ""))
+    except (lokale_accounts.LoginFout, TeVeelPogingen):
         return RedirectResponse("/ik?koppeling=fout", status_code=303)
     except lokale_accounts.KoppelFout as e:
         _log.warning("koppelen geweigerd: %s", stuurtekens.zonder_stuurtekens(str(e), een_regel=True)[:120])
@@ -1212,10 +1266,10 @@ async def ik_token_maken(request: Request):
     form = await request.form()
     naam = str(g.get("gebruikersnaam") or "")
     try:
-        await run_in_threadpool(lokale_accounts.inloggen, naam, str(form.get("wachtwoord") or "")[:1024],
-                                str(form.get("mfa_token") or "")[:16])
+        await _met_rem(request, lokale_accounts.inloggen, naam,
+                       str(form.get("wachtwoord") or "")[:1024], str(form.get("mfa_token") or "")[:16])
         info = await run_in_threadpool(lokale_accounts.token_maken, naam, str(form.get("label") or "")[:60])
-    except lokale_accounts.LoginFout:
+    except (lokale_accounts.LoginFout, TeVeelPogingen):
         return RedirectResponse("/ik?token=fout", status_code=303)
     except lokale_accounts.AccountFout:
         return RedirectResponse("/ik?token=te-veel", status_code=303)

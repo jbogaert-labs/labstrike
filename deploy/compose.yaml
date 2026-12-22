@@ -35,6 +35,10 @@ services:
   db:
     image: ghcr.io/jbogaert-labs/pentest-db:0.11.0
     restart: unless-stopped
+    # Grenzen: één dienst mag de host nooit zonder geheugen of processen zetten.
+    # Meer nodig (bv. heel grote rapporten)? Zet DB_MEM_LIMIT in .env.
+    mem_limit: ${DB_MEM_LIMIT:-1g}
+    pids_limit: 256
     # Geen netwerk en geen TCP-poort: enkel containers die het socket-volume mounten
     # kunnen de DB bereiken. Daarom is 'trust' op de socket veilig en is er geen
     # DB-wachtwoord nodig.
@@ -58,6 +62,8 @@ services:
     # Eenmalig: schema + seeds opnieuw laden (idempotent), zodat een nieuwere image na
     # een update ook het schema bijwerkt. De orchestrator wacht tot dit gelukt is.
     restart: "no"
+    mem_limit: 512m
+    pids_limit: 128
     network_mode: none
     # Before migrating: hand the results volume to the orchestrator's non-root user
     # (uid 10001). WHY here: this one-shot service already runs as root with the
@@ -77,6 +83,10 @@ services:
   orchestrator:
     image: ghcr.io/jbogaert-labs/pentest-orchestrator:0.11.0
     restart: unless-stopped
+    # Grenzen: één dienst mag de host nooit zonder geheugen of processen zetten.
+    # Meer nodig (bv. heel grote rapporten)? Zet ORCH_MEM_LIMIT in .env.
+    mem_limit: ${ORCH_MEM_LIMIT:-2g}
+    pids_limit: 512
     command: ["sh", "-c", "exec uvicorn backend.main:app --host 0.0.0.0 --port 8000"]
     # Gepubliceerde poort: BIND_ADDRESS=127.0.0.1 in .env houdt de UI lokaal (bv. achter
     # een eigen reverse proxy). Standaard 8090, gelijk aan .env.example (WEB_PORT) van de
