@@ -1,13 +1,13 @@
 <!-- GitHub-startpagina, Nederlands (zelfde opbouw als README.md, concept goedgekeurd door
      Jonas 14-12). Screenshots: enkel demodata, zie docs/demo.md. -->
 <p align="center">
-  <img src="docs/assets/logo.svg" alt="Pentest interface" width="96">
+  <img src="docs/assets/logo.svg" alt="LabStrike" width="96">
 </p>
 
-<h1 align="center">Pentest interface</h1>
+<h1 align="center">LabStrike</h1>
 
 <p align="center">
-  <b>Een georkestreerde, afgebakende interface voor beveiligingstests op je eigen servers: web-, infrastructuur- en databasetests met rapporten.</b><br>
+  <b>Beveiligingstests voor je eigen homelab: controles van web, infrastructuur en databases, met duidelijke rapporten.</b><br>
   <a href="README.md">English</a> · Nederlands
 </p>
 
@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/screenshots/dashboard.png" alt="Dashboard van Pentest interface" width="900">
+  <img src="docs/assets/screenshots/dashboard.png" alt="Dashboard van LabStrike" width="900">
 </p>
 
 <details>
@@ -67,9 +67,26 @@ curl -fsSL https://docs.jbogaert.be/pentest/install.sh | bash
 irm https://docs.jbogaert.be/pentest/install.ps1 | iex
 ```
 
-Het script controleert je systeem, biedt aan om Docker te installeren, maakt een `.env` met willekeurige geheimen en start Pentest interface.
+Het script controleert je systeem, biedt aan om Docker te installeren, maakt een `.env` met willekeurige geheimen en start LabStrike.
 Hetzelfde commando opnieuw draaien werkt het bij; je `.env` wordt nooit overschreven.
 Open daarna de URL die het toont en maak het eerste beheerdersaccount aan met het commando dat het toont.
+Op een minimale Debian: eerst `apt install curl`; als root laat je `sudo` weg.
+
+De installatie met één regel is de editie die enkel leest:
+
+| | Installatie met één regel | Volledige stack ([vanaf de broncode](https://docs.jbogaert.be/pentest/nl/install/#vanaf-de-broncode-volledige-stack)) |
+|---|---|---|
+| Webpentest van je eigen apps, licht en zwaar profiel | ja | ja |
+| Databasepentest (PostgreSQL, MariaDB) | ja | ja |
+| Infra-modules (segmentatie, Docker, SSH, Proxmox, Authentik, Nginx Proxy Manager) | ja | ja |
+| Rapporten, actielogboek, aanmelden met MFA | ja | ja |
+| Scancatalogus op het dashboard (23 scans) en hertest | nee | ja |
+| Webpentest, diep profiel (nmap, testssl.sh, nuclei, ZAP) | nee | ja |
+| Verkeersmodule (Wireshark) | nee | ja |
+| Codescan van je repositories en images | nee | ja |
+| Planner en Proxmox-snapshots | nee | ja |
+
+Je eerste scan in drie stappen: [Eerste stappen](https://docs.jbogaert.be/pentest/nl/install/#eerste-stappen).
 
 ## Vereisten
 
@@ -82,6 +99,7 @@ Open daarna de URL die het toont en maak het eerste beheerdersaccount aan met he
 | Vrije schijfruimte | 5 GB | 20 GB |
 | Software (Linux) | Docker Engine met Compose v2 (het script biedt de installatie aan) | Nieuwste Docker Engine |
 | Software (Windows) | Windows 10/11 64-bit met Docker Desktop (WSL 2) | Nieuwste Docker Desktop |
+| Proxmox LXC | unprivileged, met nesting en keyctl aan | |
 | Netwerk | een apart testnetwerk (VLAN) is sterk aangeraden | |
 
 ## Andere manieren om te installeren
@@ -104,7 +122,7 @@ Een kwetsbaarheid gevonden? Open **geen** publiek issue. Meld het privé zoals b
 
 ## Het project steunen
 
-Pentest interface is gratis. Heb je er iets aan, dan kun je me [💖 sponsoren op GitHub](https://github.com/sponsors/Jonasz1996) of [☕ een koffie kopen](https://buymeacoffee.com/jbogaertlabs). Zo blijven de updates komen.
+LabStrike is gratis. Heb je er iets aan, dan kun je me [💖 sponsoren op GitHub](https://github.com/sponsors/Jonasz1996) of [☕ een koffie kopen](https://buymeacoffee.com/jbogaertlabs). Zo blijven de updates komen.
 
 ## Over dit project
 

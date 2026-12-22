@@ -24,8 +24,22 @@ as release notes; the app shows them on *About & updates*.
   itself, apart from the results. Existing keys are taken over at the first start. **After
   upgrading, delete the old copies**, see `docs/backup.md`.
 
+- **Getting started** on the dashboard: the first steps, until the first scan. The one-line install
+  shows its three modules with their latest findings.
+- The documentation site has pages for every module and guides, a list of the settings that work
+  with the one-line install, how to uninstall, and a note on every page for that edition.
+- Images also get a tag with `v`, for example `v0.12.0`.
+
 ### Changed
 
+- **The app is now called LabStrike.** Only the visible name changes: the repository, images, paths,
+  settings, API and documentation address stay the same. New MFA codes appear as *LabStrike* in the
+  authenticator app; existing ones keep working.
+- **Calmer dashboard for the one-line install.** Parts that are not in that edition (scheduler,
+  attacker container, snapshots) are no longer shown as errors. Start and Retest are greyed out with
+  the reason.
+- **A new installation starts with a neutral example engagement** that follows the scope in your
+  settings until you edit it. It only runs after you activate it. Existing engagements do not change.
 - **Source stack: the orchestrator no longer mounts the Docker socket.** A new container,
   `docker-proxy`, lets it run commands in the tool containers and refuses everything else. The
   orchestrator also drops nearly all capabilities.
@@ -64,7 +78,7 @@ as release notes; the app shows them on *About & updates*.
 
 ## [0.11.0] - 2026-12-21
 
-Security release. An independent review of v0.10.0 reported 22 findings; this release fixes
+Security release. A separate AI-assisted security review of v0.10.0 reported 22 findings; this release fixes
 them in order of severity, starting with the two high ones: unauthenticated read access in
 locked mode (findings, reports, the action log and a stored Nginx Proxy Manager login) and
 sqlmap following a redirect from the target to a host outside the scope. STOP now also stops

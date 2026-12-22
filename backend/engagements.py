@@ -527,8 +527,29 @@ def bewaar_toestemming(eid: int, bestandsnaam: str, inhoud: bytes, door: str = "
 # -----------------------------------------------------------------------------
 # Migratie: de homelab wordt één opdracht
 # -----------------------------------------------------------------------------
+# Een verse installatie krijgt een neutrale voorbeeldopdracht (Engels, zoals de rest van
+# wat een nieuwe gebruiker als eerste ziet). Bestaande installaties houden 'Homelab'.
+VOORBEELD_NAAM = "Example engagement"
+VOORBEELD_REGELS = ("Example rules: read-only scans of my own systems. Nothing that changes, slows down or "
+                    "stops a service. Addresses in SCOPE_NEVER_TOUCH stay off limits.")
+
+
+def _voorbeeld_scope_bijwerken(subnets: list[str]) -> None:
+    """De voorbeeldopdracht volgt de scope uit de instellingen zolang niemand ze aanraakte.
+    WAAROM: bij de eerste start is de scope vaak nog leeg; wie die daarna invult, zou
+    anders een voorbeeld zonder scope overhouden. Na één wijziging of activering blijft
+    de app ervan af."""
+    db.execute(
+        """UPDATE engagements e SET scope_subnets = %s, updated_at = now()
+           WHERE naam = %s AND NOT actief AND scope_subnets <> %s::text[]
+             AND NOT EXISTS (SELECT 1 FROM engagement_events ev
+                             WHERE ev.engagement_id = e.id AND ev.actie <> 'migratie')""",
+        (subnets, VOORBEELD_NAAM, subnets))
+
+
 def migreer_homelab() -> None:
-    """Eenmalig (idempotent): maakt opdracht 'Homelab' aan uit de huidige config
+    """Eenmalig (idempotent): maakt opdracht 'Homelab' (of, bij een verse installatie
+    zonder runs, een neutrale voorbeeldopdracht) aan uit de huidige config
     (SCOPE_ALLOWED_SUBNETS + SCOPE_CONFIRMED_BY), zet ze actief, en hangt alle
     bestaande doelen, runs en bevindingen eraan. WAAROM actief: zo blijft het
     gedrag na de uitrol exact zoals ervoor (zelfde scope, alle bestaande remmen),
@@ -537,18 +558,19 @@ def migreer_homelab() -> None:
     toestemming-, snapshot- en VLAN-250-poorten blijven daar gewoon bovenop.
     Draait maar één keer: een 'migratie'-event in engagement_events markeert dat,
     zodat een later bewust verwijderde/gestopte homelab niet vanzelf terugkomt."""
-    try:
-        if db.query("SELECT 1 FROM engagement_events WHERE actie = 'migratie' LIMIT 1"):
-            return
-    except Exception as e:
-        _log.warning("opdrachten-migratie overgeslagen (schema.sql nog niet herladen?): %s", e)
-        return
     subnets = []
     for s in config.SCOPE_ALLOWED_SUBNETS:
         try:
             subnets.append(str(ipaddress.ip_network(s, strict=False)))
         except ValueError:
             continue
+    try:
+        if db.query("SELECT 1 FROM engagement_events WHERE actie = 'migratie' LIMIT 1"):
+            _voorbeeld_scope_bijwerken(subnets)
+            return
+    except Exception as e:
+        _log.warning("opdrachten-migratie overgeslagen (schema.sql nog niet herladen?): %s", e)
+        return
     # PT-09 (security review 21-12): nooit een naam invullen die de installateur niet
     # zelf gaf, en een NIEUWE installatie (nog geen enkele echte run) krijgt de
     # opdracht enkel als ontwerp: de beheerder activeert ze zelf na het nakijken van
@@ -563,21 +585,29 @@ def migreer_homelab() -> None:
         heeft_runs = cur.fetchone() is not None
         if not heeft_runs or not config.SCOPE_CONFIRMED_BY or not subnets:
             al_actief = True   # = niet automatisch activeren
+        if heeft_runs:
+            naam, klant, maxdes, autonoom = "Homelab", "eigen", "exploit", True
+            regels = ("Bestaande homelab-regels: productie = enkel scans; destructief enkel op "
+                      "wegwerp-klonen met pentest_allowed + snapshot; autonoom destructief enkel "
+                      "in VLAN 250 en alleen in het :45-:00-venster. Nooit-aanraken-lijst blijft gelden.")
+            notitie = f"Eigen homelab, scope bevestigd door {bevestigd} (SCOPE_CONFIRMED_BY)."
+        else:
+            naam, klant, maxdes, autonoom = VOORBEELD_NAAM, "My own environment", "read-only", False
+            regels = VOORBEELD_REGELS
+            notitie = ("My own systems" + (f", scope confirmed by {config.SCOPE_CONFIRMED_BY}."
+                                           if config.SCOPE_CONFIRMED_BY else
+                                           ". Check the scope before you activate this example."))
         cur.execute(
             """INSERT INTO engagements (naam, klant, scope_subnets, scope_uitsluiten,
                    max_destructiveness, autonoom_toegestaan, regels, eigen_omgeving,
                    toestemming_notitie, contact_naam, actief)
-               VALUES ('Homelab', 'eigen', %s, '{}', 'exploit', TRUE, %s, TRUE, %s, %s, %s)
+               VALUES (%s, %s, %s, '{}', %s, %s, %s, TRUE, %s, %s, %s)
                ON CONFLICT (naam) DO NOTHING RETURNING id""",
-            (subnets,
-             "Bestaande homelab-regels: productie = enkel scans; destructief enkel op "
-             "wegwerp-klonen met pentest_allowed + snapshot; autonoom destructief enkel "
-             "in VLAN 250 en alleen in het :45-:00-venster. Nooit-aanraken-lijst blijft gelden.",
-             f"Eigen homelab, scope bevestigd door {bevestigd} (SCOPE_CONFIRMED_BY).",
+            (naam, klant, subnets, maxdes, autonoom, regels, notitie,
              config.SCOPE_CONFIRMED_BY or None, not al_actief))
         rij = cur.fetchone()
         if rij is None:
-            cur.execute("SELECT id FROM engagements WHERE naam = 'Homelab'")
+            cur.execute("SELECT id FROM engagements WHERE naam = %s", (naam,))
             rij = cur.fetchone()
         hid = rij["id"]
         # Bestaande data aan de homelab hangen (alleen wat nog nergens bij hoort).
@@ -598,7 +628,7 @@ def migreer_homelab() -> None:
         n_f = cur.rowcount
         cur.execute(
             "INSERT INTO engagement_events (engagement_id, actie, details, door) VALUES (%s,'migratie',%s,'systeem')",
-            (hid, f"homelab-opdracht aangemaakt uit config; {n_t} doelen, {n_r} runs, "
+            (hid, f"opdracht '{naam}' aangemaakt uit config; {n_t} doelen, {n_r} runs, "
                   f"{n_f} bevindingen gekoppeld; actief={not al_actief}"))
         conn.commit()
-    _log.warning("opdrachten-migratie: 'Homelab' (#%s) aangemaakt, %s doelen gekoppeld", hid, n_t)
+    _log.warning("opdrachten-migratie: '%s' (#%s) aangemaakt, %s doelen gekoppeld", naam, hid, n_t)

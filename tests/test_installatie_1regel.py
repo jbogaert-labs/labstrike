@@ -87,7 +87,8 @@ def test_geen_interne_ips_of_hostnamen(pad):
         except ValueError:
             continue
         # 10.20.30.0/24 = het demonet van db/seed_demo.sql (README-screenshots), geen echt adres.
-        demo = ip in ipaddress.ip_network("10.20.30.0/24")
+        # 10.0.0.0/16 = het voorbeeldnet van de docs (.release-allow).
+        demo = any(ip in ipaddress.ip_network(n) for n in ("10.20.30.0/24", "10.0.0.0/16"))
         assert not ip.is_private or ip.is_loopback or ip.is_unspecified or demo, (pad, kand)
     assert not re.search(r"\b[a-z0-9-]+\.(lan|home|intern|local)\b", tekst, re.I), pad
     # Van jbogaert.be enkel docs.jbogaert.be.
@@ -231,7 +232,7 @@ def test_vereistentabel_gelijk_aan_scripts(pad):
 def test_readme_volgorde_en_ai_vermelding():
     tekst = (ROOT / "README.md").read_text(encoding="utf-8")
     # Opbouw volgens het goedgekeurde concept (Jonas 14-12).
-    posities = [tekst.index("<h1 align=\"center\">Pentest interface</h1>"),
+    posities = [tekst.index("<h1 align=\"center\">LabStrike</h1>"),
                 tekst.index(f'<a href="https://github.com/orgs/{NS}/discussions">'),
                 tekst.index("docs/assets/screenshots/dashboard.png"),
                 tekst.index("## Key features"),

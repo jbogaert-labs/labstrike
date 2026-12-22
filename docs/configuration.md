@@ -1,5 +1,31 @@
 # Configuration
 
+## One-line install
+
+Settings are in `/opt/pentest/.env`. Edit the file, then run `docker compose up -d` in that folder.
+Only these variables work there; other keys are ignored:
+
+| Variable | Meaning |
+|---|---|
+| `PORT`, `BIND_ADDRESS` | Port (8090) and address of the web UI. `127.0.0.1` keeps it on this machine. |
+| `APP_TAAL` | Default language: `en` or `nl`. |
+| `WEBPENTEST_ALLOWLIST`, `WEBPENTEST_LAN_VIPS` | Web pentest: your own host names, and LAN addresses of your own apps. |
+| `DBPENTEST_ALLOWLIST` | Database pentest: addresses or CIDRs of your own database servers. |
+| `SEGMENT_ALLOWLIST`, `DOCKER_ALLOWLIST`, `SSH_ALLOWLIST`, `PROXMOX_ALLOWLIST`, `AUTHENTIK_ALLOWLIST`, `NPM_ALLOWLIST`, `VERKEER_ALLOWLIST` | Infra modules: addresses or CIDRs of your own hosts, one list per module. |
+| `SCOPE_ALLOWED_SUBNETS`, `SCOPE_NEVER_TOUCH`, `SCOPE_HOST_ADDRESSES` | Subnets that can be a target at all, addresses that never are, and the addresses of this host. |
+| `LICHTE_SCANS_ENABLED` | `true`: repeat the light scans of saved targets automatically. |
+| `CVE_ENRICH_ENABLED` | `true`: look up CVE details at NVD and FIRST. Off by default. |
+| `AI_ENABLED`, `OLLAMA_URL`, `AI_MODEL_TRIAGE`, `AI_MODEL_ANALYSE` | Optional AI verdicts through your own Ollama server. |
+| `NTFY_URL`, `NTFY_TOPIC`, `NTFY_TOKEN`, `ORCHESTRATOR_UI_URL` | Optional notifications through ntfy, and the address used in their links. |
+| `WEB_PROXY_IPS`, `WEB_TOEGELATEN_HOSTS`, `WEB_TOEGELATEN_ORIGINS` | Behind a reverse proxy: its address, and the host names and origins you use. |
+| `DB_MEM_LIMIT`, `DB_PIDS_LIMIT`, `ORCH_MEM_LIMIT`, `ORCH_PIDS_LIMIT`, `NOFILE_LIMIT` | Limits on memory, processes and open files per container. |
+| `SESSION_SECRET`, `GEHEIM_SLEUTEL` | Keys made by the installer. Do not change them. |
+
+Scheduler, destructive tests and the ClusterForge connection are off in this edition and cannot be
+switched on in `.env`.
+
+## Full stack
+
 All settings are environment variables in `config/config.env`. Secrets are never put
 there: only the path to a `600` file (keys ending in `_FILE`).
 

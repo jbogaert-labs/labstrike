@@ -287,7 +287,7 @@ def testmelding() -> dict:
         # Lazy import: i18n hangt niet van ntfy af, maar zo blijft ntfy los laadbaar.
         from . import i18n
         verstuur(i18n.sjabloon("Pentest: testmelding", None),
-                 i18n.sjabloon("Testmelding van de pentest-orchestrator. Komt dit aan, dan werken URL, token en topic.", None),
+                 i18n.sjabloon("Testmelding van LabStrike. Komt dit aan, dan werken URL, token en topic.", None),
                  prioriteit=PRIORITEIT_STANDAARD, tags=["white_check_mark"],
                  click=link("/instellingen/meldingen"), ontdubbel=False, negeer_minimum=True)
         return {"ok": True, "info": "testmelding verstuurd"}

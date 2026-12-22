@@ -34,6 +34,7 @@ from . import stuurtekens
 from . import risico
 from . import huisstijl
 from . import kpi
+from . import startscherm
 from . import metrics
 from . import herstel
 from . import vergelijk
@@ -96,7 +97,7 @@ async def _lifespan(_app):
 # Webcheck 13-12 punt 5: Swagger/ReDoc/OpenAPI standaard uit (API_DOCS=false). Zonder
 # login waren ze voor iedereen open en tonen ze de volledige route-kaart.
 _docs_aan = config.API_DOCS
-app = FastAPI(title="AI-pentest-orchestrator", lifespan=_lifespan,
+app = FastAPI(title="LabStrike", lifespan=_lifespan,
               docs_url="/docs" if _docs_aan else None,
               redoc_url="/redoc" if _docs_aan else None,
               openapi_url="/openapi.json" if _docs_aan else None)
@@ -223,6 +224,8 @@ def _versie_label() -> str:
 TEMPLATES.env.globals["versie"] = _versie_label
 # Webcheck 13-12 punt 2: doel op de nooit-aanraken-lijst krijgt dat label i.p.v.
 # "productie" (het doeltype zegt dan niets meer: er mag sowieso niets).
+# Zonder scheduler en aanvalscontainer (installatie met één regel): geen Start/Hertest.
+TEMPLATES.env.globals["editie_licht"] = startscherm.editie_licht
 TEMPLATES.env.globals["nooit_aanraken"] = scope.in_nooit_aanraken
 # Meertaligheid + Over & updates: _t/_th/ui_taal/ui_talen en koffie_url/docs_url in
 # elke template (zie i18n.registreer; ook opdrachten_web.py gebruikt dezelfde functie).
@@ -926,10 +929,16 @@ def dashboard(request: Request):
                               dekking_noemer, totaal_exploits, cycli,
                               {t["id"] for t in targets if t.get("in_scope")})
 
+    mods = startscherm.modules()
     return TEMPLATES.TemplateResponse(
         request, "index.html",
         {
             "request": request,
+            "licht": startscherm.editie_licht(),
+            "modules": mods,
+            "module_bevindingen": startscherm.laatste_bevindingen(mods),
+            # Kaart met de eerste stappen, tot de eerste scan (None = niet tonen).
+            "aan_de_slag": startscherm.aan_de_slag(mods, bool(runs), _opdracht),
             "targets": targets,
             "exploits": exploits,
             "runs": runs,

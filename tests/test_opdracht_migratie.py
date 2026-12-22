@@ -42,7 +42,7 @@ class NepCursor:
             self._volgende = {"?": 1} if self.heeft_runs else None
         elif "INSERT INTO engagements" in sql:
             self._volgende = None if self.bestaat else {"id": 42}
-        elif "WHERE naam = 'Homelab'" in sql:
+        elif "WHERE naam = %s" in sql:
             self._volgende = {"id": 42}
         elif "UPDATE attack_runs" in sql and self.trigger:
             raise RuntimeError("trg_snapshot_required: productie")
@@ -93,7 +93,8 @@ def _sql(cur, stuk):
 def test_eerste_keer_actief_met_geldige_subnets(monkeypatch):
     cur, conn = _migreer(monkeypatch)
     (_, p), = _sql(cur, "INSERT INTO engagements")
-    assert p[0] == ["10.0.10.0/24", "10.0.250.0/24"]          # ongeldig weg, genormaliseerd
+    assert p[:2] == ("Homelab", "eigen") and p[3:5] == ("exploit", True)   # bestaand: ongewijzigd
+    assert p[2] == ["10.0.10.0/24", "10.0.250.0/24"]          # ongeldig weg, genormaliseerd
     assert p[-1] is True                                             # actief: er was er geen
     (_, ev), = _sql(cur, "INSERT INTO engagement_events")
     assert ev[0] == 42 and "actief=True" in ev[1]
@@ -107,14 +108,22 @@ def test_nieuwe_installatie_niet_automatisch_actief(monkeypatch):
         cur, _ = _migreer(monkeypatch, **kw)
         (_, p), = _sql(cur, "INSERT INTO engagements")
         assert p[-1] is False
-    assert p[-2] is None and "niet ingevuld" in p[2]
+    assert p[-2] is None and "niet ingevuld" in p[6]
+
+
+def test_verse_installatie_krijgt_een_neutraal_engels_voorbeeld(monkeypatch):
+    cur, _ = _migreer(monkeypatch, heeft_runs=False, bevestigd="")
+    (_, p), = _sql(cur, "INSERT INTO engagements")
+    assert p[0] == E.VOORBEELD_NAAM and p[2] == ["10.0.10.0/24", "10.0.250.0/24"]
+    assert p[3:5] == ("read-only", False) and p[-1] is False
+    assert not any(w in " ".join(map(str, p)).lower() for w in ("homelab", "eigen", "vlan"))
 
 
 def test_overrulet_nooit_een_actieve_opdracht(monkeypatch):
     cur, _ = _migreer(monkeypatch, al_actief=True, bestaat=True)
     (_, p), = _sql(cur, "INSERT INTO engagements")
     assert p[-1] is False
-    assert _sql(cur, "WHERE naam = 'Homelab'")                       # bestaande homelab gebruikt
+    assert _sql(cur, "WHERE naam = %s")[0][1] == ("Homelab",)                       # bestaande homelab gebruikt
     assert "actief=False" in _sql(cur, "INSERT INTO engagement_events")[0][1][1]
 
 
@@ -128,6 +137,7 @@ def test_draait_maar_een_keer_en_niet_zonder_tabel(monkeypatch):
     verbonden = []
     monkeypatch.setattr(E.db, "connect", lambda: verbonden.append(1))
     monkeypatch.setattr(E.db, "query", lambda sql, p=(): [{"?": 1}])
+    monkeypatch.setattr(E.db, "execute", lambda sql, p=(): None)
     E.migreer_homelab()
 
     def boem(sql, p=()):
