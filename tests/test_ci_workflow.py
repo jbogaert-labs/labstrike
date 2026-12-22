@@ -15,6 +15,7 @@
 import re
 from pathlib import Path
 
+import pytest
 import yaml
 
 CI = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text()
@@ -76,3 +77,11 @@ def test_genegeerde_kwetsbaarheid_raakt_ons_niet():
     mappen = [Path(__file__).resolve().parents[1] / "backend", Path(weasyprint.__file__).parent]
     for m in mappen:
         assert not [p for p in m.rglob("*.py") if "ImageMath" in p.read_text(encoding="utf-8", errors="replace")]
+
+
+@pytest.mark.parametrize("pad", sorted((Path(__file__).resolve().parents[1] / ".github/workflows").glob("*.yml")), ids=lambda p: p.name)
+def test_acties_op_vaste_commit(pad):
+    """Een tag kan verschuiven; een commit-SHA niet. Dependabot werkt ze bij."""
+    los = [u for u in re.findall(r"uses:\s*(\S+)", pad.read_text())
+           if not u.startswith("./") and not re.search(r"@[0-9a-f]{40}$", u)]
+    assert not los
