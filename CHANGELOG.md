@@ -12,6 +12,10 @@ as release notes; the app shows them on *About & updates*.
 - `WEB_PROXY_IPS`: address of the reverse proxy whose `X-Forwarded-For` is used as the visitor's
   address, for sign-in limits and the action log. `AUTH_PROXY_IPS` counts as well. Without either
   the header is ignored, also from 127.0.0.1. **Behind a reverse proxy, set this after upgrading.**
+- `SCOPE_HOST_ADDRESSES`: the addresses of the machine the app runs on. They are never a target,
+  like the AI server and the app's own addresses. New installations fill it in automatically; the
+  dashboard asks for it when no such address lies within `SCOPE_ALLOWED_SUBNETS`. **Set this
+  after upgrading an existing installation.**
 
 ### Changed
 

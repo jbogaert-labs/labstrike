@@ -129,6 +129,13 @@ function Install-Pentesting {
         Say 'Creating .env with random secrets'
         $port = if ($env:PORT) { $env:PORT } else { '8090' }
         $taal = if ($env:APP_TAAL) { $env:APP_TAAL } else { 'en' }
+        # LAN-adressen van deze pc (nooit een doel); leeg als ze niet te lezen zijn.
+        $hostAdressen = ''
+        try {
+            $hostAdressen = (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction Stop |
+                Where-Object { $_.IPAddress -notmatch '^(127\.|169\.254\.)' -and $_.InterfaceAlias -notmatch 'vEthernet' } |
+                Select-Object -ExpandProperty IPAddress) -join ','
+        } catch { $hostAdressen = '' }
         $inhoud = @(
             "# Pentest orchestrator settings. Created by install.ps1 on $(Get-Date -Format 'yyyy-MM-dd').",
             '# Never overwritten by install.ps1: edit freely, then run: docker compose up -d',
@@ -145,7 +152,9 @@ function Install-Pentesting {
             "APP_TAAL=$taal",
             '',
             '# Scope: empty = nothing in scope. Comma-separated CIDRs.',
+            '# SCOPE_HOST_ADDRESSES: LAN addresses of this PC, never a target.',
             'SCOPE_ALLOWED_SUBNETS=',
+            "SCOPE_HOST_ADDRESSES=$hostAdressen",
             'SCOPE_NEVER_TOUCH=',
             '',
             '# Optional: local LLM (Ollama), e.g. http://host.docker.internal:11434',

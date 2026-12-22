@@ -161,6 +161,12 @@
         {% endif %}
       </div>
       {% endif %}
+      {% if host_onbeschermd %}
+      <div class="safety-mismatch" id="host-onbeschermd">
+        ⚠ <b>{{ _t('idx.host_kop') }}</b> — {{ _t('idx.host_uitleg') }}
+        <span class="muted">{{ _t('idx.host_fix') }}</span>
+      </div>
+      {% endif %}
       {% if scope_mismatches %}
       <div class="safety-mismatch">
         ⚠ <b>SCOPE-MISMATCH</b> — {{ _t('idx.mismatch', n=scope_mismatches|length) }}:

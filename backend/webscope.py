@@ -118,8 +118,29 @@ def _eigen_adressen() -> list[str]:
 
 def harde_nooit() -> list[str]:
     """PT-08: de ene harde nooit-aanraken-lijst voor ELKE poort (catalogus, web, db,
-    infra): AI-server + eigen adressen. Komt bovenop SCOPE_NEVER_TOUCH."""
-    return _ai_hosts() + [a for a in _eigen_adressen() if a not in _ai_hosts()]
+    infra): AI-server + eigen adressen + de host (SCOPE_HOST_ADDRESSES). Komt bovenop
+    SCOPE_NEVER_TOUCH."""
+    host = [a if "/" in a else _als_net(a) for a in config.SCOPE_HOST_ADDRESSES]
+    return list(dict.fromkeys(_ai_hosts() + _eigen_adressen() + host))
+
+
+def host_onbeschermd() -> bool:
+    """Staat er wel een subnet in scope, maar bevat de harde lijst er geen enkel adres
+    uit? Dan kent de app het adres van de host waarop hij draait wellicht niet (een
+    container ziet enkel zijn eigen adres) en is die host zelf niet beschermd."""
+    netten = []
+    for n in config.SCOPE_ALLOWED_SUBNETS:
+        try:
+            netten.append(ipaddress.ip_network(n, strict=False))
+        except ValueError:
+            continue
+    try:
+        harde = [ipaddress.ip_network(a, strict=False) for a in harde_nooit()]
+    except ValueError:
+        return True          # foute regel: de poorten weigeren alles, wel melden
+    if any(h.version == n.version and h.overlaps(n) for h in harde for n in netten):
+        return False
+    return bool(netten)
 
 
 class _AltijdNooit:

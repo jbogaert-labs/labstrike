@@ -107,6 +107,10 @@ class Config:
     SCOPE_NEVER_TOUCH = [
         s.strip() for s in os.environ.get("SCOPE_NEVER_TOUCH", "").split(",") if s.strip()
     ]
+    # Adressen van de HOST waarop de orchestrator draait (IP's of CIDR's, komma's of spaties). In een container ziet de app enkel zijn eigen containeradres; deze adressen komen in dezelfde harde lijst: nooit een doel, voor geen enkele module. Een foute regel blokkeert alles (fail-closed).
+    SCOPE_HOST_ADDRESSES = [
+        s for s in os.environ.get("SCOPE_HOST_ADDRESSES", "").replace(",", " ").split() if s
+    ]
     # Enkel privé-adressen (RFC 1918) toelaten als doel; vangnet tegen een typfout naar een publiek IP.
     ONLY_PRIVATE_RANGES = _bool_veilig("ONLY_PRIVATE_RANGES", True)
     # De eigen adressen van de orchestrator-machine zijn nooit een doel (harde lijst, samen met de AI-server uit OLLAMA_URL). Enkel uitzetten om te testen.
