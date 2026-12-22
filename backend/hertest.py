@@ -181,6 +181,13 @@ def hertest_finding(finding_id: str, door: str = "ui") -> dict:
     if not rij:
         return {"ok": False, "fout": "onbekende bevinding"}
     f = rij[0]
+    if f["status"] == "Dubbel" and f.get("dubbel_van") and f["dubbel_van"] != finding_id:
+        # Een run boekt altijd op de hoofdbevinding. De dubbel zelf leek daardoor
+        # "verdwenen" en kreeg "opgelost", ook als het lek er nog was.
+        hoofd = db.query("SELECT * FROM findings WHERE id = %s", (f["dubbel_van"],))
+        if not hoofd:
+            return {"ok": False, "fout": "onbekende bevinding"}
+        f, finding_id = hoofd[0], hoofd[0]["id"]
     if f["status"] == "Buiten scope":
         return {"ok": False, "fout": "bevinding staat op 'Buiten scope' — niet hertesten"}
     if not f.get("target_id") or not f.get("exploit_id"):

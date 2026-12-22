@@ -21,6 +21,7 @@ import threading
 import time
 from datetime import datetime, timezone
 
+from . import achtergrond
 from . import db
 from . import proxmox
 from . import clusterforge
@@ -62,7 +63,9 @@ def _blokkeer(target_id: int, exploit_id: str, reden: str) -> dict:
         target_id=target_id, run_id=(rij or {}).get("id"),
         commando=f"exploit {exploit_id}", resultaat=reden,
     )
-    return {"status": "geblokkeerd", "reden": reden, "run_id": None}
+    # Het nummer gaat mee: "Start" toont dan de geweigerde run met de reden.
+    return {"status": "geblokkeerd", "reden": reden, "run_id": (rij or {}).get("id"),
+            "finding_ids": [], "opgeloste_findings": []}
 
 
 def _voortgang(run_id: int, fase: str) -> None:
@@ -344,6 +347,7 @@ def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
         (target_id, exploit_id, snapshot_id, is_hertest, opdracht["id"]),
     )
     run_id = herstel.run_id = run["id"]
+    achtergrond.meld_run(run_id)     # de knop "Start" kan nu naar de runpagina
     # Hartslag vlak vóór het (lange) aanval-commando: de watchdog weet zo dat de
     # run tot hier kwam en meet de stilte vanaf de start van het commando.
     _voortgang(run_id, "aanval-commando in attacker-container")

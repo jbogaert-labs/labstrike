@@ -154,6 +154,15 @@
 
       {# Toggles: posten naar dezelfde routes als het dashboard, met terug-link. #}
       <div class="row" style="margin-top:8px">
+        {% if not t.gearchiveerd and not nooit_aanraken(t.ip) %}
+        <span>Scope: {% if t.in_scope %}<span class="ok">{{ _t('idx.in_scope') }}</span>{% else %}<span class="bad">{{ _t('doel.buiten_scope') }}</span>{% endif %}</span>
+        <form class="inline" action="/targets/{{ t.id }}/in_scope" method="post"
+              {% if not t.in_scope %}data-bevestig="{{ _t('doel.scope_bev', ip=t.ip) }}"{% endif %}>
+          <input type="hidden" name="aan" value="{{ 'uit' if t.in_scope else 'aan' }}"><input type="hidden" name="terug" value="/targets/{{ t.id }}">
+          <button type="submit" class="secondary">→ {{ _t('doel.buiten_scope') if t.in_scope else _t('idx.in_scope') }}</button>
+        </form>
+        <span class="muted">·</span>
+        {% endif %}
         <span>{{ _t('doel.doeltype') }}:
           {# Webcheck 13-12 punt 2: nooit-aanraken wint van het doeltype-label. #}
           {% if nooit_aanraken(t.ip) %}<span class="bad">⛔ {{ _t('doeltype.nooit') }}</span>{% elif t.doeltype == 'wegwerp' %}<span class="warn">⚠ {{ _t('doeltype.wegwerp') }}</span>{% else %}<span class="ok">🛡 {{ _t('doeltype.productie') }}</span>{% endif %}</span>
