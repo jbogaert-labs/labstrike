@@ -31,6 +31,9 @@ target that has fallen out of scope in the meantime gets the status `geweigerd` 
   follows after `LICHTE_SCANS_HERPROBEER_UUR` (24).
 - One scan at a time, and never at the same time as an autonomous attack cycle or a run of
   the same module started in the UI (then `overgeslagen`, skipped; it is retried next time).
+- Taking turns with the attack cycle: the cycle goes first, unless it ran in the previous hour and
+  no light scan has had a turn since. A cycle that is due waits for the running light scan, and the
+  light round then stops after that scan.
 - Kill switch (STOP button or `touch config/SCHEDULER_STOP`) = nothing starts and the
   running scan stops.
 

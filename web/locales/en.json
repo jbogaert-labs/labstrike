@@ -652,6 +652,8 @@
   "idx.stil_kop": "Scheduler is idle",
   "idx.stil_onbereikbaar": "every in-scope target of the active engagement was unreachable on its last run ({n}); cycles run but test nothing:",
   "idx.stil_onbereikbaar_fix": "Start the target or check the firewall, or take it out of scope.",
+  "idx.stil_overgeslagen": "the autonomous cycle was skipped {n} times in a row because other work kept its slot busy, since",
+  "idx.stil_overgeslagen_fix": "Check which scan or cycle is running (Infra, Web pentest) and stop it, or widen the window.",
   "idx.stil_hangt": "cycle #{id} has been running for more than an hour, since",
   "idx.stil_hangt_fix": "Check the container log; the next cycle only starts when this one ends.",
   "idx.stil_geen_cyclus": "on, but no cycle has started for more than 2 hours. Last cycle:",

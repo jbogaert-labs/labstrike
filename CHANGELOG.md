@@ -29,6 +29,9 @@ as release notes; the app shows them on *About & updates*.
 
 ### Fixed
 
+- **The autonomous cycle is no longer skipped by the light scans.** Both use the same slot and
+  window; they now take turns, wait for each other inside the window and still never run at the
+  same time. The dashboard says so when a cycle is skipped twice or more in a row.
 - **Self-update: a tag moved upstream no longer blocks the update.** `deploy/self-update.sh` now fetches with `git fetch --force --tags`. Before, Git refused to overwrite a local tag that had moved upstream ("would clobber existing tag"), so the update stopped with "git fetch failed".
 
 ## [0.11.0] - 2026-12-21

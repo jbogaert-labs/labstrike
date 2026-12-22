@@ -33,11 +33,11 @@ def _scope(peer, *xff):
 
 @pytest.mark.parametrize("peer, xff, verwacht", [
     (PROXY, ["10.0.30.5"], "10.0.30.5"),
-    (PROXY, ["10.9.9.9, 10.0.30.5"], "10.0.30.5"),            # links = door de bezoeker verzonnen
-    (PROXY, ["10.9.9.9", "10.0.30.5"], "10.0.30.5"),          # header twee keer
+    (PROXY, ["10.0.99.9, 10.0.30.5"], "10.0.30.5"),            # links = door de bezoeker verzonnen
+    (PROXY, ["10.0.99.9", "10.0.30.5"], "10.0.30.5"),          # header twee keer
     (PROXY, ["10.0.30.5, 10.0.0.20"], "10.0.30.5"),           # eigen proxy in de keten
     (PROXY, [], PROXY), (PROXY, [""], PROXY), (PROXY, ["onzin"], PROXY),
-    (PROXY, ["10.9.9.9, onzin"], PROXY),
+    (PROXY, ["10.0.99.9, onzin"], PROXY),
     ("::ffff:10.0.0.20", ["2001:db8::1"], "2001:db8::1"),
     ("10.0.30.7", ["10.0.30.5"], "10.0.30.7"),                # rechtstreeks: header telt niet
     ("127.0.0.1", ["10.0.30.5"], "127.0.0.1"),
@@ -84,7 +84,7 @@ def test_rem_en_logboek_per_bezoeker(monkeypatch):
         return c.post("/auth/lokaal", data={"gebruiker": "x", "wachtwoord": "y", "mfa_token": "1"},
                       headers={"X-Forwarded-For": ip}).status_code
     assert [post("10.0.30.5") for _ in range(3)] == [401, 401, 429]
-    assert post("10.9.9.9, 10.0.30.5") == 429
+    assert post("10.0.99.9, 10.0.30.5") == 429
     assert post("10.0.30.6") == 401
     assert set(adressen) == {"10.0.30.5", "10.0.30.6"}
     auth._ip_pogingen.clear()
