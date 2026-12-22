@@ -9,6 +9,7 @@ die map. Enkel deze variabelen werken daar; andere sleutels worden genegeerd:
 |---|---|
 | `PORT`, `BIND_ADDRESS` | Poort (8090) en adres van de web-UI. `127.0.0.1` houdt ze op deze machine. |
 | `APP_TAAL` | Standaardtaal: `en` of `nl`. |
+| `TIMEZONE` | Tijdzone voor tijden, dagvensters en termijnen, bijvoorbeeld `Europe/Paris`. Leeg is UTC; een installatie van vóór deze instelling houdt `Europe/Brussels`. |
 | `WEBPENTEST_ALLOWLIST`, `WEBPENTEST_LAN_VIPS` | Webpentest: je eigen hostnamen, en LAN-adressen van je eigen apps. |
 | `DBPENTEST_ALLOWLIST` | Databasepentest: adressen of CIDR's van je eigen databaseservers. |
 | `SEGMENT_ALLOWLIST`, `DOCKER_ALLOWLIST`, `SSH_ALLOWLIST`, `PROXMOX_ALLOWLIST`, `AUTHENTIK_ALLOWLIST`, `NPM_ALLOWLIST`, `VERKEER_ALLOWLIST` | Infra-modules: adressen of CIDR's van je eigen hosts, één lijst per module. |

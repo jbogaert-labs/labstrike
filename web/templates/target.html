@@ -15,8 +15,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  {# Live-status: ververs zolang er op dit doel een run 'bezig' is. #}
-  {% if live_actief %}<meta http-equiv="refresh" content="8">{% endif %}
+  {# Live-status: app.js ververst het blok #live; zonder JavaScript de hele pagina. #}
+  {% if live_actief %}<noscript><meta http-equiv="refresh" content="8"></noscript>{% endif %}
   <title>{{ t.ip }} · LabStrike</title>
   {{ thema_kop() }}
   <style>
@@ -123,6 +123,8 @@
     </form>
     {% endif %}
 
+    <div id="live" data-bron="/live?doel={{ t.id }}" data-stempel="{{ live.stempel }}" data-actief="{{ '1' if live_actief else '0' }}">{% include "_live.html" %}</div>
+    <p id="live-nieuw" class="banner" role="status" hidden>{{ _t('live.nieuw') }} <a href="">{{ _t('live.herlaad') }}</a></p>
     {% if melding %}
     <div class="banner" style="{% if melding.soort == 'fout' %}background:var(--rood-vlak-3);color:var(--rood-tekst-4);border-color:var(--rood-rand-2){% elif melding.soort == 'ok' %}background:var(--groen-vlak-3);color:var(--groen-tekst-4);border-color:var(--groen-rand){% else %}background:var(--blauw-vlak-5);color:var(--blauw-tekst);border-color:var(--blauw-rand){% endif %}">
       {{ melding.tekst }}

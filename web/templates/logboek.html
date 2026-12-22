@@ -95,7 +95,7 @@
       <label>{{ _t('log.run_id') }} <input name="run_id" value="{{ f.run_id }}" size="6"></label>
       <label>{{ _t('log.actie_begint') }} <input name="actie" value="{{ f.actie }}" placeholder="aanval. / proxmox. / http." size="18"></label>
       <label>{{ _t('log.actor_begint') }} <input name="actor" value="{{ f.actor }}" placeholder="ui / scheduler" size="12"></label>
-      {# Backlog T6: datum in Brusselse tijd; 'tot' telt de hele dag mee. #}
+      {# Backlog T6: datum in de ingestelde tijdzone; 'tot' telt de hele dag mee. #}
       <label>{{ _t('verg.van') }} <input type="date" name="van" value="{{ f.van }}"></label>
       <label>{{ _t('log.tot_en_met') }} <input type="date" name="tot" value="{{ f.tot }}"></label>
       <button type="submit">{{ _t('alg.filter') }}</button>
@@ -105,7 +105,7 @@
     {# Smal scherm: enkel de tabel schuift opzij, niet de hele pagina. #}
     <div style="overflow-x:auto">
     <table>
-      <tr><th>#</th><th>{{ _t('log.tijd') }}</th><th>{{ _t('log.wie') }}</th><th>{{ _t('log.actie') }}</th><th>{{ _t('alg.doel') }}</th>
+      <tr><th>#</th><th>{{ _t('log.tijd', zone=tijdzone_naam()) }}</th><th>{{ _t('log.wie') }}</th><th>{{ _t('log.actie') }}</th><th>{{ _t('alg.doel') }}</th>
           <th>{{ _t('run.commando') }}</th><th>{{ _t('alg.resultaat') }}</th><th>Hash</th></tr>
       {% for r in regels %}
       <tr>

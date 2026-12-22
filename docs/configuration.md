@@ -9,6 +9,7 @@ Only these variables work there; other keys are ignored:
 |---|---|
 | `PORT`, `BIND_ADDRESS` | Port (8090) and address of the web UI. `127.0.0.1` keeps it on this machine. |
 | `APP_TAAL` | Default language: `en` or `nl`. |
+| `TIMEZONE` | Time zone for times, daily windows and deadlines, for example `Europe/Paris`. Empty is UTC; an installation from before this setting keeps `Europe/Brussels`. |
 | `WEBPENTEST_ALLOWLIST`, `WEBPENTEST_LAN_VIPS` | Web pentest: your own host names, and LAN addresses of your own apps. |
 | `DBPENTEST_ALLOWLIST` | Database pentest: addresses or CIDRs of your own database servers. |
 | `SEGMENT_ALLOWLIST`, `DOCKER_ALLOWLIST`, `SSH_ALLOWLIST`, `PROXMOX_ALLOWLIST`, `AUTHENTIK_ALLOWLIST`, `NPM_ALLOWLIST`, `VERKEER_ALLOWLIST` | Infra modules: addresses or CIDRs of your own hosts, one list per module. |

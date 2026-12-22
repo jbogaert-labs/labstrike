@@ -9,6 +9,7 @@
 //        (5) filterbalk boven tabellen met data-filter (backlog B4);
 //        (6) bulk-triage op de doelpagina: teller, knop, "alles zichtbaar" (D11);
 //        (7) live updatelog op Beheer > Over & updates (19-12);
+//        (9) statusblok tijdens een run verversen, zonder de pagina te herladen;
 //        (8) kleurkiezer op Beheer > Huisstijl: hex, RGB en een direct voorbeeld.
 // WAAROM: backlog B6. Zonder inline scripts en on*-attributen kan de CSP
 //        script-src 'self' zijn (zonder 'unsafe-inline'). Een geïnjecteerd
@@ -202,6 +203,42 @@
     };
     ulog.scrollTop = ulog.scrollHeight;
     if (gezienBezig) vraag();
+  }
+
+  // (9) Statusblok. Zolang er een aanval of AI-sweep loopt: elke 8 s enkel dat blok
+  // ophalen. WAAROM niet de hele pagina: dan verdween een half ingevulde triage. Eindigt
+  // of start er een run, dan klopt de rest van de pagina niet meer: herladen, tenzij je
+  // iets ingevuld of aangevinkt hebt; dan verschijnt er een regel met een link.
+  var live = document.getElementById("live");
+  if (live && live.getAttribute("data-actief") === "1") {
+    var stempel = live.getAttribute("data-stempel");
+    var ingevuld = false, bezigMetKeuze = function () {
+      var a = document.activeElement;
+      return !!a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName);
+    };
+    ["input", "change"].forEach(function (soort) {
+      document.addEventListener(soort, function () { ingevuld = true; }, true);
+    });
+    var nieuw = document.getElementById("live-nieuw");
+    var ververs = function () {
+      if (document.hidden) { setTimeout(ververs, 8000); return; }
+      fetch(live.getAttribute("data-bron"), { credentials: "same-origin", cache: "no-store" })
+        .then(function (r) {
+          var s = r.headers.get("X-Live-Stempel");
+          if (!r.ok || s === null) throw new Error("geen statusblok");   // bv. de loginpagina
+          return r.text().then(function (html) {
+            live.innerHTML = html;
+            if (s !== stempel) {
+              if (!ingevuld && !bezigMetKeuze()) { location.reload(); return; }
+              if (nieuw) nieuw.hidden = false;
+            }
+            // Loopt er niets meer, dan valt er niets meer te verversen.
+            if (s) setTimeout(ververs, 8000);
+          });
+        })
+        .catch(function () { setTimeout(ververs, 15000); });
+    };
+    setTimeout(ververs, 8000);
   }
 
   // (8) Huisstijl: de kiezer, het hexveld en de drie RGB-velden volgen elkaar, en de

@@ -511,6 +511,9 @@ CREATE TABLE IF NOT EXISTS meld_problemen (
 -- -----------------------------------------------------------------------------
 CREATE INDEX IF NOT EXISTS idx_runs_target   ON attack_runs(target_id);
 CREATE INDEX IF NOT EXISTS idx_runs_exploit  ON attack_runs(exploit_id);
+-- Laatste run per doel en aanval (matrix, dekking, hertest): zonder deze index leest elke
+-- vraag alle runs van een doel.
+CREATE INDEX IF NOT EXISTS idx_runs_target_exploit_tijd ON attack_runs(target_id, exploit_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_findings_tgt  ON findings(target_id);
 CREATE INDEX IF NOT EXISTS idx_findings_stat ON findings(status);
 -- Voor de snapshot/rollback-historiek per doel (detailpagina + dashboard).
@@ -670,7 +673,7 @@ CREATE TABLE IF NOT EXISTS engagements (
     autonoom_toegestaan  BOOLEAN NOT NULL DEFAULT FALSE,  -- mag de scheduler hier zelf draaien?
     regels               TEXT,                            -- vrije tekst (afspraken, verboden acties)
     -- Tijdvenster: begin/einde van de opdracht (NULL = onbeperkt) en optioneel een
-    -- dagvenster in Brusselse tijd (bv. 09:00-17:00; over middernacht mag).
+    -- dagvenster in de ingestelde tijdzone (bv. 09:00-17:00; over middernacht mag).
     venster_start        TIMESTAMPTZ,
     venster_eind         TIMESTAMPTZ,
     dag_start            TIME,
@@ -1003,7 +1006,7 @@ INSERT INTO auth_status (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
 -- (score t.o.v. vorige week) kan tonen. Enkel lezen/samenvatten. Idempotent.
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS weekoverzichten (
-    week_start   DATE PRIMARY KEY,                  -- maandag (Brusselse tijd)
+    week_start   DATE PRIMARY KEY,                  -- maandag (ingestelde tijdzone)
     inhoud       JSONB NOT NULL,
     gemeld       BOOLEAN NOT NULL DEFAULT FALSE,    -- ntfy-melding verstuurd?
     melding_info TEXT,
@@ -1394,3 +1397,12 @@ CREATE TABLE IF NOT EXISTS app_uiterlijk (
     gewijzigd_op      TIMESTAMPTZ NOT NULL DEFAULT now(),
     gewijzigd_door    TEXT NOT NULL DEFAULT ''
 );
+
+-- 'tijdzone' in app_instellingen (22-12): an installation that was already in use before
+-- TIMEZONE existed keeps Europe/Brussels, the fixed value until then; a new one gets ''
+-- (TZ, otherwise UTC). Decided once (ON CONFLICT DO NOTHING). Idempotent.
+INSERT INTO app_instellingen (sleutel, waarde)
+SELECT 'tijdzone', CASE WHEN EXISTS (SELECT 1 FROM action_log) OR EXISTS (SELECT 1 FROM attack_runs)
+                          OR EXISTS (SELECT 1 FROM targets)
+                        THEN 'Europe/Brussels' ELSE '' END
+ON CONFLICT (sleutel) DO NOTHING;

@@ -13,7 +13,6 @@ import os
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from zoneinfo import ZoneInfo
 from urllib.parse import quote, urlencode
 
 from fastapi import FastAPI, Form, HTTPException, Request
@@ -21,6 +20,7 @@ from fastapi.responses import (HTMLResponse, JSONResponse, RedirectResponse, Res
                                PlainTextResponse, StreamingResponse)
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
 
@@ -30,6 +30,7 @@ from . import export
 from . import gezondheid
 from . import opruimen
 from . import sla
+from . import tijdzone
 from . import jsonveilig
 from . import stuurtekens
 from . import risico
@@ -131,6 +132,8 @@ app.add_middleware(
 # (zie webbeveiliging.py). WAAROM buitenste: een vervalste request van een andere
 # site moet tegengehouden worden vóór sessie, login of logboek er iets mee doen.
 app.add_middleware(webbeveiliging.WebBeveiligingMiddleware)
+# Antwoorden comprimeren: het dashboard is honderden kB tekst.
+app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)
 app.include_router(auth.router)
 # Opdrachten (engagements): eigen routes in backend/opdrachten_web.py.
 app.include_router(opdrachten_router)
@@ -173,11 +176,11 @@ app.mount("/static", StaticFiles(directory=str(Path(__file__).resolve().parent.p
 # letterlijke tekst 'None'. Deze twee filters maken dat leesbaar zonder de data te
 # veranderen: puur presentatie.
 # -----------------------------------------------------------------------------
-_BE_TZ = ZoneInfo("Europe/Brussels")  # Brusselse tijd (zomer/winter automatisch)
+_TZ = tijdzone.ZONE      # ingestelde tijdzone (TIMEZONE)
 
 
 def _fmt_be(dt, fmt: str = "%d-%m %H:%M") -> str:
-    """Formatteert een datetime in Brusselse tijd als 'dd-mm HH:MM' (geen micro-
+    """Formatteert een datetime in de ingestelde tijdzone als 'dd-mm HH:MM' (geen micro-
     seconden). None/leeg -> '—'. Een naïeve datetime (zonder tz) nemen we aan als
     UTC, want zo bewaart de DB ze. Nooit-fataal: bij een rare waarde tonen we 'm ruw."""
     if not dt:
@@ -185,7 +188,7 @@ def _fmt_be(dt, fmt: str = "%d-%m %H:%M") -> str:
     try:
         if getattr(dt, "tzinfo", None) is None:
             dt = dt.replace(tzinfo=timezone.utc)
-        return dt.astimezone(_BE_TZ).strftime(fmt)
+        return dt.astimezone(_TZ).strftime(fmt)
     except Exception:
         return str(dt)
 
@@ -410,6 +413,8 @@ def _shutdown():
     risico.stop()
     # E5: de CF-sync werd gestart maar nooit gestopt bij het afsluiten.
     clusterforge.stop_periodieke_sync()
+    # Als laatste: de threads hierboven kunnen nog een vraag afronden.
+    db.sluit_pools()
 
 
 # -----------------------------------------------------------------------------
@@ -756,6 +761,31 @@ def _heeft_vlan250_doel(targets: list[dict]) -> bool:
     )
 
 
+def _live(doel: int | None = None) -> dict:
+    """Wat er nu loopt (op één doel, of overal), voor het statusblok. 'stempel' verandert
+    zodra er een run bijkomt of eindigt: dan is de rest van de pagina verouderd."""
+    runs = db.query(
+        """SELECT r.id, r.started_at, r.voortgang_fase, host(t.ip) AS ip, e.naam AS exploit_naam
+           FROM attack_runs r
+           JOIN targets t ON t.id = r.target_id
+           JOIN exploit_catalog e ON e.id = r.exploit_id
+           WHERE r.status = 'bezig' AND (%s::int IS NULL OR r.target_id = %s)
+           ORDER BY r.id LIMIT 20""", (doel, doel))
+    sweep = ai.sweep_status() if doel is None else {"bezig": False}
+    sweep = sweep if sweep["bezig"] else None
+    stempel = "-".join(str(r["id"]) for r in runs) + ("-ai" if sweep else "")
+    return {"runs": runs, "sweep": sweep, "actief": bool(runs or sweep), "stempel": stempel}
+
+
+@app.get("/live", response_class=HTMLResponse)
+def live_blok(request: Request, doel: int | None = None):
+    """Enkel het statusblok (zie _live.html), voor app.js. Leest niets anders op dan de
+    lopende runs, zodat elke 8 s vragen niets kost."""
+    live = _live(doel)
+    return TEMPLATES.TemplateResponse(request, "_live.html", {"live": live},
+                                      headers={"X-Live-Stempel": live["stempel"]})
+
+
 @app.get("/", response_class=HTMLResponse)
 def dashboard(request: Request):
     # Gearchiveerde doelen ('uit de lijst gehaald') apart: niet in de doelenlijst,
@@ -778,9 +808,9 @@ def dashboard(request: Request):
         LIMIT 25
         """
     )
-    # Loopt er nu een aanval? Dan laten we de pagina vanzelf verversen (live-status).
-    # Ook verversen terwijl de AI-sweep loopt, zodat de voortgang live meeloopt.
-    live_actief = any(r["status"] == "bezig" for r in runs) or ai.sweep_status()["bezig"]
+    # Loopt er nu een aanval of een AI-sweep? Dan ververst app.js het statusblok (/live).
+    live = _live()
+    live_actief = live["actief"]
     scores = db.query("SELECT * FROM v_hardening_score ORDER BY score ASC")
 
     # Open bevindingen (de tracker): wat vraagt nog aandacht, met AI-oordeel/score.
@@ -805,7 +835,7 @@ def dashboard(request: Request):
     open_findings = [f for f in alle_open if scope.telt_in_kerncijfers(f)]
     # Backlog D1: termijn per open bevinding (handmatige deadline, anders SLA per
     # ernst) + de lijst "over termijn", langst over eerst. Enkel berekend.
-    over_termijn = sla.verrijk(open_findings, datetime.now(_BE_TZ).date())
+    over_termijn = sla.verrijk(open_findings, datetime.now(_TZ).date())
     # Backlog E9: "mijn bevindingen" = eigenaar is (een naam van) de ingelogde
     # gebruiker. Enkel een filter op de tabel; tellers, KPI en score blijven alles.
     mijn_namen = auth.eigen_namen(auth.huidige_gebruiker(request))
@@ -1000,6 +1030,7 @@ def dashboard(request: Request):
             "wegwerp_vlan": ", ".join(config.SCHEDULER_DESTRUCTIVE_SUBNETS),
             # Ververst de pagina vanzelf zolang er een run 'bezig' is (live-status).
             "live_actief": live_actief,
+            "live": live,
             # Staat de CF-inventaris-sync aan (URL + token aanwezig)? Bepaalt of de
             # sync-knop iets doet; uit = knop toont enkel een uitleg-melding.
             "cf_sync_actief": clusterforge.inventory_enabled(),
@@ -1021,7 +1052,7 @@ def dashboard(request: Request):
             "triage_statussen": findings_mod.TOEGESTANE_TRIAGE_STATUSSEN,
             "triage_afsluitend": findings_mod.AFSLUITENDE_STATUSSEN,
             # Opvolgen: eigenaar/deadline tonen + verlopen deadlines markeren (Brussel).
-            "vandaag": datetime.now(_BE_TZ).date(),
+            "vandaag": datetime.now(_TZ).date(),
             # Backlog D1: over termijn = verlopen deadline óf verlopen SLA.
             "verlopen_deadlines": len(over_termijn),
             "over_termijn": over_termijn,
@@ -1880,7 +1911,7 @@ def view_target(request: Request, target_id: int):
         (target_id, list(findings_mod.GESLOTEN_STATUSSEN)),
     )
     # Backlog D1: termijn per open bevinding (gesloten krijgen er geen).
-    sla.verrijk(bevindingen, datetime.now(_BE_TZ).date(), findings_mod.GESLOTEN_STATUSSEN)
+    sla.verrijk(bevindingen, datetime.now(_TZ).date(), findings_mod.GESLOTEN_STATUSSEN)
     runs = db.query(
         """SELECT r.id, r.status, r.ai_oordeel, r.score, r.is_hertest, r.started_at,
                   r.finished_at, r.command, r.snapshot_id, r.cf_run_id, r.afbreek_reden,
@@ -1927,6 +1958,7 @@ def view_target(request: Request, target_id: int):
         (target_id, mag))[0]["n"] if mag else 0
     dekking = {"getest": getest, "noemer": len(mag),
                "genoeg": bool(mag) and getest >= min(3, len(mag))}
+    live = _live(target_id)
     return TEMPLATES.TemplateResponse(
         request, "target.html",
         {
@@ -1964,9 +1996,10 @@ def view_target(request: Request, target_id: int):
             "gesloten_statussen": findings_mod.GESLOTEN_STATUSSEN,
             "opvolgstatus": findings_mod.opvolgstatus,
             "reden_verplicht": findings_mod.REDEN_VERPLICHT,
-            "vandaag": datetime.now(_BE_TZ).date(),
-            # Ververs vanzelf zolang er op dit doel een run loopt.
-            "live_actief": any(r["status"] == "bezig" for r in runs),
+            "vandaag": datetime.now(_TZ).date(),
+            # Zolang er op dit doel een run loopt, ververst app.js het statusblok.
+            "live": live,
+            "live_actief": live["actief"],
             # Zelfde flash-melding als het dashboard (na een toggle/geblokkeerde run).
             "melding": _dashboard_melding(request),
         },
@@ -2022,7 +2055,7 @@ def sessies_intrekken(request: Request):
 @app.get("/ik", response_class=HTMLResponse)
 def wie_ben_ik(request: Request):
     info = auth.wie_ben_ik(request)
-    # Tijden in Brusselse tijd (zelfde filter als de rest van de UI).
+    # Tijden in de ingestelde tijdzone (zelfde filter als de rest van de UI).
     for veld in ("login_ts", "verloopt_ts"):
         if info[veld]:
             info[veld] = datetime.fromtimestamp(float(info[veld]), tz=timezone.utc)
@@ -2219,7 +2252,7 @@ def vergelijk_doel_pagina(request: Request, target_id: int, van: str = "", tot: 
     rows = db.query("SELECT * FROM targets WHERE id = %s", (target_id,))
     if not rows:
         return RedirectResponse("/", status_code=303)
-    vandaag = datetime.now(ZoneInfo("Europe/Brussels")).date()
+    vandaag = datetime.now(tijdzone.ZONE).date()
     d_van = _datum(van, vandaag - timedelta(days=30))
     d_tot = _datum(tot, vandaag)
     res = vergelijk.vergelijk_doel(target_id, d_van, d_tot)
@@ -2227,7 +2260,7 @@ def vergelijk_doel_pagina(request: Request, target_id: int, van: str = "", tot: 
 
 
 def _vergelijk_render(request, doel, res, modus):
-    vandaag = datetime.now(ZoneInfo("Europe/Brussels")).date()
+    vandaag = datetime.now(tijdzone.ZONE).date()
     return TEMPLATES.TemplateResponse(request, "vergelijk.html", {
         "request": request, "doel": doel, "res": res, "modus": modus,
         "standaard_van": (res.get("van") or vandaag - timedelta(days=30)).isoformat(),
@@ -2294,7 +2327,7 @@ def _logboek_dag(tekst: str, *, einde: bool = False):
     """Backlog T6: 'JJJJ-MM-DD' (Brusselse dag) -> begin van die dag, of van de dag
     erna als einde=True, als tijdstip met tijdzone. Ongeldig of leeg -> None.
     WAAROM de dag erna: 'tot 30-11' moet heel 30-11 meetellen (ts < 1-12 00:00).
-    WAAROM Brussel: de tabel toont Brusselse tijd; een filter in UTC zou rond
+    WAAROM: de tabel toont tijden in de ingestelde tijdzone; een filter in UTC zou rond
     middernacht een uur verschuiven (en bij zomer-/wintertijd telt de dag 23/25 uur)."""
     t = (tekst or "").strip()
     if len(t) != 10 or not t.isascii():
@@ -2305,7 +2338,7 @@ def _logboek_dag(tekst: str, *, einde: bool = False):
             dag += timedelta(days=1)
     except (ValueError, OverflowError):
         return None
-    return datetime(dag.year, dag.month, dag.day, tzinfo=_BE_TZ)
+    return datetime(dag.year, dag.month, dag.day, tzinfo=_TZ)
 
 
 @app.get("/logboek", response_class=HTMLResponse)

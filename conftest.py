@@ -16,6 +16,8 @@ import pytest
 # zodat 'binnen de standaard-scope' hetzelfde blijft betekenen. Een test die een andere
 # scope wil, zet SCOPE_ALLOWED_SUBNETS zelf (monkeypatch).
 os.environ.setdefault("SCOPE_ALLOWED_SUBNETS", "10.0.0.0/16")
+# De tests rekenen met zomer- en wintertijd in Brussel; een nieuwe installatie start op UTC.
+os.environ.setdefault("TIMEZONE", "Europe/Brussels")
 
 
 @pytest.fixture(autouse=True)

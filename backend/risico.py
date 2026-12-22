@@ -16,24 +16,23 @@ from __future__ import annotations
 
 import threading
 from datetime import date, datetime
-from zoneinfo import ZoneInfo
 
-from . import db
+from . import db, tijdzone
 from .logging_setup import log
 
 _log = log("risico")
-_BE = ZoneInfo("Europe/Brussels")
+_TZ = tijdzone.ZONE      # ingestelde tijdzone (TIMEZONE)
 
 
 def heropen_verlopen(vandaag: date | None = None) -> list[str]:
     """Zet verlopen acceptaties terug op 'Te verifiëren'. Geeft de id's terug.
     'Verlopen' = risico_tot vóór vandaag (de vervaldag zelf telt nog mee)."""
-    vandaag = vandaag or datetime.now(_BE).date()
+    vandaag = vandaag or datetime.now(_TZ).date()
     # Eén statement: enkel rijen die NU nog op 'Geaccepteerd risico' staan, zodat een
     # gelijktijdige triage nooit overschreven wordt. RETURNING geeft de oude datum mee
     # voor de audit-regel.
     if isinstance(vandaag, datetime):   # R9: een tijd i.p.v. een datum: enkel de dag telt
-        vandaag = (vandaag.astimezone(_BE) if vandaag.tzinfo else vandaag).date()
+        vandaag = (vandaag.astimezone(_TZ) if vandaag.tzinfo else vandaag).date()
     rijen = _update(vandaag)
     if rijen:
         try:

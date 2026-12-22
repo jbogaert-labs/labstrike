@@ -8,7 +8,7 @@ Elke sleutel die de orchestrator uit de omgeving leest (op de box: `config/confi
 Secrets staan **nooit** in `config.env`: daar staat enkel het pad naar een 600-bestand
 (sleutels die eindigen op `_FILE`).
 
-Aantal sleutels: **205**.
+Aantal sleutels: **207**.
 
 ## Database
 
@@ -80,9 +80,9 @@ Aantal sleutels: **205**.
 | `SLA_DAGEN` | `"KRITIEK=7,HOOG=30,MIDDEL=90,LAAG=180"` | SLA per ernst (backlog D1): open bevindingen zonder handmatige deadline krijgen als termijn "eerst gezien + zoveel dagen". Formaat 'ERNST=dagen,...'; leeg = geen SLA (enkel handmatige deadlines). INFO staat er bewust niet in. |
 | `RISICO_MAX_DAGEN` | `"365"` | Risico-acceptatie (backlog D2): zoveel dagen geldt een 'Geaccepteerd risico' standaard, en langer mag niet. Daarna gaat de bevinding terug naar 'Te verifiëren'. |
 | `OPDRACHT_WAARSCHUW_UUR` | `"24"` | Backlog F7: zoveel uur vóór het einde van het tijdvenster van de actieve opdracht komt er één ntfy-melding (plus één als ze verlopen is maar nog actief staat). 0 = enkel de "verlopen"-melding. Wordt elk uur nagekeken (risico-lus). |
-| `WEEKOVERZICHT_ENABLED` | `"true"` | Wekelijkse hardening-samenvatting (backlog A4): op dag WEEKOVERZICHT_DAG (0 = maandag) vanaf WEEKOVERZICHT_UUR (Brusselse tijd). Enkel lezen en één ntfy-melding (als ntfy aan staat), dus standaard aan. |
+| `WEEKOVERZICHT_ENABLED` | `"true"` | Wekelijkse hardening-samenvatting (backlog A4): op dag WEEKOVERZICHT_DAG (0 = maandag) vanaf WEEKOVERZICHT_UUR (tijdzone TIMEZONE). Enkel lezen en één ntfy-melding (als ntfy aan staat), dus standaard aan. |
 | `WEEKOVERZICHT_DAG` | `"0"` | Dag van het weekoverzicht: 0 = maandag ... 6 = zondag. Het gaat altijd over de laatste volledige week, van maandag tot en met zondag. |
-| `WEEKOVERZICHT_UUR` | `"8"` | Uur (Brusselse tijd) vanaf wanneer het weekoverzicht gemaakt wordt. |
+| `WEEKOVERZICHT_UUR` | `"8"` | Uur (tijdzone TIMEZONE) vanaf wanneer het weekoverzicht gemaakt wordt. |
 | `RESULTS_BEWAAR_DAGEN` | `"180"` | Ruwe run-output (*.log/*.xml in RESULTS_DIR) ouder dan zoveel dagen opruimen (backlog B8). 0 = nooit. Runs met een open bevinding blijven altijd bewaard. |
 | `SCHIJF_MIN_VRIJ_PROCENT` | `"10"` | Backlog T1: onder dit percentage vrije ruimte op de schijf van RESULTS_DIR meldt /health "schijf": {"laag": true} en /metrics orch_schijf_laag 1. 0 = geen drempel. WAAROM: /health is een SELECT 1 en bleef groen bij een volle schijf, terwijl Postgres al niet meer kon schrijven (zie draaiboek §15). |
 | `ARCHIEF_PDF_MAX_BEVINDINGEN` | `"2000"` | Backlog U10: boven zoveel bevindingen komen de PDF's NIET in het archief (de HTML-rapporten wel). WAAROM: het archief wordt in de web-request gebouwd, en WeasyPrint deed over twee PDF's van 10.000 bevindingen vele minuten. Een grote PDF maak je apart via "Rapport" (achtergrondtaak). 0 = nooit een PDF erin. |
@@ -291,6 +291,12 @@ Aantal sleutels: **205**.
 |---|---|---|
 | `METRICS_TOKEN_FILE` | `"/app/config/metrics_token"` | 600-bestand met het bearer-token voor GET /metrics (Prometheus), minstens 16 tekens. Ontbreekt het, dan staat /metrics uit (404). Los van de login. |
 
+## Tijdzone (zie backend/tijdzone.py)
+
+| Sleutel | Standaard | Uitleg |
+|---|---|---|
+| `TIMEZONE` | `""` | Tijdzone voor getoonde tijden, dagvensters, termijnen en het weekoverzicht, bv. Europe/Paris. Leeg = TZ van de container, en anders UTC. Een installatie van vóór deze instelling houdt Europe/Brussels tot hier iets staat. |
+
 ## Taal (zie backend/i18n.py)
 
 | Sleutel | Standaard | Uitleg |
@@ -339,3 +345,4 @@ Aantal sleutels: **205**.
 | `LOG_BESTAND_AANTAL` | `"10"` | Aantal oude logbestanden dat bewaard blijft (orchestrator.log.1 ... .N). _(in `backend/logging_setup.py`)_ |
 | `LOG_LEVEL` | `"INFO"` | Logniveau van de containerlog: DEBUG, INFO (standaard), WARNING of ERROR. _(in `backend/logging_setup.py`)_ |
 | `DOCKER_HOST` | `""` | Address of the Docker socket or proxy (standard Docker variable; the source stack sets it). _(in `backend/startscherm.py`)_ |
+| `TZ` | `""` | TZ van de container (Linux-standaard), enkel als TIMEZONE leeg is. _(in `backend/tijdzone.py`)_ |

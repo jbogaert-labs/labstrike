@@ -36,7 +36,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from datetime import date
 
-from . import db
+from . import db, tijdzone
 
 
 # -----------------------------------------------------------------------------
@@ -1085,8 +1085,7 @@ def zet_status(finding_id: str, nieuwe_status: str, notitie: str = "",
     tot = None
     if nieuwe_status == "Geaccepteerd risico":
         from datetime import datetime
-        from zoneinfo import ZoneInfo
-        vandaag = vandaag or datetime.now(ZoneInfo("Europe/Brussels")).date()
+        vandaag = vandaag or datetime.now(tijdzone.ZONE).date()
         tot, fout = _parse_risico_tot(risico_tot, vandaag)
         if fout:
             return {"ok": False, "fout": fout}
@@ -1152,8 +1151,7 @@ def zet_status_bulk(finding_ids: list[str], nieuwe_status: str, notitie: str = "
         return {"ok": False, "fout": f"reden verplicht voor '{nieuwe_status}'"}
     if nieuwe_status == "Geaccepteerd risico":
         from datetime import datetime
-        from zoneinfo import ZoneInfo
-        vandaag = vandaag or datetime.now(ZoneInfo("Europe/Brussels")).date()
+        vandaag = vandaag or datetime.now(tijdzone.ZONE).date()
         _, fout = _parse_risico_tot(risico_tot, vandaag)
         if fout:
             return {"ok": False, "fout": fout}

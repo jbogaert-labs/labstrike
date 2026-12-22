@@ -17,9 +17,8 @@ from __future__ import annotations
 
 import secrets
 from datetime import datetime
-from zoneinfo import ZoneInfo
 
-from . import db, scope, sla
+from . import db, scope, sla, tijdzone
 from .config import config
 from .logging_setup import log
 
@@ -128,7 +127,7 @@ def _bevindingen(uit: list) -> None:
         per[f["severity"]] = per.get(f["severity"], 0) + 1
     _regel(uit, "orch_open_bevindingen", "Open findings per severity (targets in scope)",
            [({"ernst": e}, per[e]) for e in ERNSTEN])
-    over = sla.verrijk(open_f, datetime.now(ZoneInfo("Europe/Brussels")).date())
+    over = sla.verrijk(open_f, datetime.now(tijdzone.ZONE).date())
     _regel(uit, "orch_over_termijn", "Open findings past their deadline or SLA", [({}, len(over))])
 
 

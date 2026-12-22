@@ -30,7 +30,6 @@ import json
 import re
 from datetime import datetime, timezone
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
@@ -40,6 +39,8 @@ from . import findings as findings_mod
 from . import herstel
 from . import huisstijl
 from . import i18n
+from . import pdfmaker
+from . import tijdzone
 from . import sla
 from . import stuurtekens
 from . import rapport_teksten as T
@@ -48,7 +49,7 @@ from .config import config
 from .logging_setup import log
 
 _log = log("rapport")
-_BE_TZ = ZoneInfo("Europe/Brussels")
+_TZ = tijdzone.ZONE      # ingestelde tijdzone (TIMEZONE)
 _TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "web" / "templates"
 
 # Eigen Jinja-omgeving (los van FastAPI's Jinja2Templates) zodat we de HTML ook
@@ -267,13 +268,13 @@ def laad_gegevens(opdracht: dict) -> dict:
 # 2. PURE OPBOUW VAN DE RAPPORTINHOUD (geen DB, wel testbaar)
 # =============================================================================
 def _fmt(dt, taal: str, met_tijd: bool = True) -> str:
-    """Datum in Brusselse tijd. NL: 29-11-2026 19:42, EN: 2026-11-29 19:42."""
+    """Datum in de ingestelde tijdzone. NL: 29-11-2026 19:42, EN: 2026-11-29 19:42."""
     if not dt:
         return ""
     if isinstance(dt, datetime):
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
-        dt = dt.astimezone(_BE_TZ)
+        dt = dt.astimezone(_TZ)
     fmt = "%d-%m-%Y" if taal == "nl" else "%Y-%m-%d"
     if met_tijd and isinstance(dt, datetime):
         fmt += " %H:%M"
@@ -428,7 +429,7 @@ def bouw_context(opdracht: dict, gegevens: dict, taal: str = "nl",
     ht_per = {(h["target_id"], h["exploit_id"]): h for h in gegevens.get("hertests", [])}
 
     acceptaties = gegevens.get("acceptaties") or {}
-    vandaag = nu.astimezone(_BE_TZ).date()
+    vandaag = nu.astimezone(_TZ).date()
     items, uitgesloten = [], 0
     for b in gegevens.get("bevindingen", []):
         status = b.get("status_txt") or str(b.get("status") or "")
@@ -561,31 +562,33 @@ def render_html(context: dict, voor_pdf: bool = False) -> str:
 
 
 def render_pdf(html: str) -> bytes:
-    """HTML -> PDF via WeasyPrint. Lazy import: zonder WeasyPrint (of zonder de
-    Pango-systeembibliotheek) blijft de rest van de app werken en geeft enkel de
-    PDF-knop een duidelijke foutmelding."""
+    """HTML -> PDF via WeasyPrint, in een apart proces (zie pdfmaker.py). Zonder WeasyPrint
+    (of zonder de Pango-systeembibliotheek) blijft de rest van de app werken en geeft
+    enkel de PDF-knop een duidelijke foutmelding."""
     try:
-        from weasyprint import HTML  # noqa: WPS433 (bewust lazy)
-    except Exception as e:  # ImportError of OSError (ontbrekende libpango)
+        return pdfmaker.maak(html)
+    except pdfmaker.GeenMotor as e:
         raise RapportFout(f"PDF-motor niet beschikbaar: {e}") from e
-    # PT-22 (security review 21-12): enkel data:-URI's (het logo) ophalen; nooit een
-    # netwerk- of bestandsadres, ook niet als er ooit iets ongeëscapet in de HTML komt.
-    from weasyprint.urls import URLFetcher
-    return HTML(string=html, base_url=str(_TEMPLATE_DIR),
-                url_fetcher=URLFetcher(allowed_protocols=("data",))).write_pdf()
+    except pdfmaker.PdfFout as e:
+        raise RapportFout(f"PDF maken mislukt: {e}") from e
 
 
-def _logboek_anker(opdracht_id: int, keten: dict | None = None) -> dict | None:
+def _logboek_anker(opdracht_id: int, keten: dict | None = None,
+                   volledig: bool = True) -> dict | None:
     """INTEGRATIE met het actielogboek: kop van de hash-keten op het moment van het
     rapport + aantal logregels van deze opdracht. WAAROM in het rapport: wie het
     rapport bewaart, kan later aantonen dat het logboek sindsdien niet herschreven
     is (de kop-hash moet dan nog in de keten voorkomen). Nooit-fataal: zonder
     logboek (tabel ontbreekt) gewoon geen regel in het rapport.
     'keten' = een verifieer_keten()-resultaat dat de aanroeper net berekende (het archief
-    maakt twee rapporten en controleert de keten zelf ook: één doorloop i.p.v. drie)."""
+    maakt twee rapporten en controleert de keten zelf ook: één doorloop i.p.v. drie).
+    'volledig' = False voor de weergave in de browser: dan volstaat de controle van de
+    logboekpagina (volledig hooguit om de zoveel tijd, daartussen enkel nieuwe rijen)."""
     try:
         from . import actielog
-        v = keten if keten is not None else actielog.verifieer_keten()
+        if keten is None:
+            keten = actielog.verifieer_keten() if volledig else actielog.keten_voor_pagina()
+        v = keten
         n = len(actielog.recent(1000, opdracht_id=opdracht_id))
         return {"ok": v["ok"], "kop_id": v["laatste_id"], "kop_hash": v["laatste_hash"],
                 "regels": n, "max": n >= 1000}
@@ -647,11 +650,11 @@ def genereer(opdracht_id: int, taal: str = "nl", formaat: str = "html",
     'keten': zie _logboek_anker (optioneel, enkel om dubbel werk te sparen)."""
     opdracht = laad_opdracht(opdracht_id)
     ctx = bouw_context(opdracht, laad_gegevens(opdracht), taal)
-    ctx["integriteit"] = _logboek_anker(opdracht_id, keten)
+    ctx["integriteit"] = _logboek_anker(opdracht_id, keten, volledig=formaat == "pdf")
     # Backlog E10: vergelijken met het vorige (PDF-)rapport van deze opdracht.
     ctx["trend"] = bereken_trend(ctx["telling"], vorig_moment(opdracht_id, ctx["taal"]), ctx["taal"])
     veilig = "".join(c if c.isalnum() or c in "-_" else "-" for c in opdracht["naam"]).strip("-")
-    naam = f"rapport-{veilig or opdracht_id}-{ctx['taal']}-{datetime.now(_BE_TZ):%Y%m%d}"
+    naam = f"rapport-{veilig or opdracht_id}-{ctx['taal']}-{datetime.now(_TZ):%Y%m%d}"
     # Loggen wat er gemaakt werd (geen inhoud, enkel tellingen) = audit-spoor.
     _log.info("rapport opdracht=%s taal=%s formaat=%s bevindingen=%s",
               opdracht_id, ctx["taal"], formaat, len(ctx["bevindingen"]))

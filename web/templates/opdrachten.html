@@ -65,7 +65,7 @@
       <div class="banner b-ok" id="nu-open">{{ _th('opdr.nu_open') }}</div>
     {% else %}
       <div class="banner b-fout" id="nu-open">{{ _th('opdr.nu_dicht', reden=nu_open.reden|_w) }}
-        {% if nu_open.opent_om %}{{ _th('opdr.opent_om', tijd=nu_open.opent_om|be) }}
+        {% if nu_open.opent_om %}{{ _th('opdr.opent_om', tijd=nu_open.opent_om|be, zone=tijdzone_naam()) }}
         {% else %}{{ _t('opdr.niet_meer_open') }}{% endif %}</div>
     {% endif %}
   {% else %}
@@ -145,8 +145,8 @@
           </select><span class="muted">{{ _t('opdr.maxdes_uitleg') }}</span></label>
         <label><span><input type="checkbox" name="autonoom_toegestaan" value="aan" {% if b and b.autonoom_toegestaan %}checked{% endif %}>
           {{ _t('opdr.f_autonoom') }}</span></label>
-        <label>{{ _t('opdr.f_begin') }}<input type="datetime-local" name="venster_start" value="{{ b.venster_start | invoer if b else '' }}"></label>
-        <label>{{ _t('opdr.f_einde') }}<input type="datetime-local" name="venster_eind" value="{{ b.venster_eind | invoer if b else '' }}"></label>
+        <label>{{ _t('opdr.f_begin', zone=tijdzone_naam()) }}<input type="datetime-local" name="venster_start" value="{{ b.venster_start | invoer if b else '' }}"></label>
+        <label>{{ _t('opdr.f_einde', zone=tijdzone_naam()) }}<input type="datetime-local" name="venster_eind" value="{{ b.venster_eind | invoer if b else '' }}"></label>
         <label>{{ _t('opdr.f_dag_van') }}<input type="time" name="dag_start" value="{{ b.dag_start.strftime('%H:%M') if b and b.dag_start else '' }}"></label>
         <label>{{ _t('opdr.f_dag_tot') }}<input type="time" name="dag_eind" value="{{ b.dag_eind.strftime('%H:%M') if b and b.dag_eind else '' }}"></label>
         <label>{{ _t('opdr.f_contact') }}<input name="contact_naam" value="{{ b.contact_naam or '' if b else '' }}"></label>

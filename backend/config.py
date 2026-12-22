@@ -210,13 +210,13 @@ class Config:
     # 0 = enkel de "verlopen"-melding. Wordt elk uur nagekeken (risico-lus).
     OPDRACHT_WAARSCHUW_UUR = max(0, _int("OPDRACHT_WAARSCHUW_UUR", "24"))
     # Wekelijkse hardening-samenvatting (backlog A4): op dag WEEKOVERZICHT_DAG
-    # (0 = maandag) vanaf WEEKOVERZICHT_UUR (Brusselse tijd). Enkel lezen en één
+    # (0 = maandag) vanaf WEEKOVERZICHT_UUR (tijdzone TIMEZONE). Enkel lezen en één
     # ntfy-melding (als ntfy aan staat), dus standaard aan.
     WEEKOVERZICHT_ENABLED = os.environ.get("WEEKOVERZICHT_ENABLED", "true").strip().lower() in ("1", "true", "ja", "aan")
     # Dag van het weekoverzicht: 0 = maandag ... 6 = zondag. Het gaat altijd over de laatste
     # volledige week, van maandag tot en met zondag.
     WEEKOVERZICHT_DAG = min(6, max(0, _int("WEEKOVERZICHT_DAG", "0")))
-    # Uur (Brusselse tijd) vanaf wanneer het weekoverzicht gemaakt wordt.
+    # Uur (tijdzone TIMEZONE) vanaf wanneer het weekoverzicht gemaakt wordt.
     WEEKOVERZICHT_UUR = min(23, max(0, _int("WEEKOVERZICHT_UUR", "8")))
     # Ruwe run-output (*.log/*.xml in RESULTS_DIR) ouder dan zoveel dagen opruimen
     # (backlog B8). 0 = nooit. Runs met een open bevinding blijven altijd bewaard.
@@ -732,6 +732,12 @@ class Config:
     # 600-bestand met het bearer-token voor GET /metrics (Prometheus), minstens 16
     # tekens. Ontbreekt het, dan staat /metrics uit (404). Los van de login.
     METRICS_TOKEN_FILE = os.environ.get("METRICS_TOKEN_FILE", "/app/config/metrics_token")
+
+    # --- Tijdzone (zie backend/tijdzone.py) ---
+    # Tijdzone voor getoonde tijden, dagvensters, termijnen en het weekoverzicht, bv.
+    # Europe/Paris. Leeg = TZ van de container, en anders UTC. Een installatie van vóór
+    # deze instelling houdt Europe/Brussels tot hier iets staat.
+    TIMEZONE = os.environ.get("TIMEZONE", "").strip()
 
     # --- Taal (zie backend/i18n.py) ---
     # Standaardtaal van deze installatie (code van een bestand in web/locales, bv. en

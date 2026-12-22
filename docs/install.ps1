@@ -165,6 +165,8 @@ function Install-Pentesting {
             "PORT=$port",
             'BIND_ADDRESS=0.0.0.0',
             "APP_TAAL=$lang",
+            '# Time zone for times, daily windows and deadlines, e.g. Europe/Paris. Empty = UTC.',
+            'TIMEZONE=',
             '',
             '# Scope: empty = nothing in scope. Comma-separated CIDRs.',
             '# SCOPE_HOST_ADDRESSES: LAN addresses of this PC, never a target.',

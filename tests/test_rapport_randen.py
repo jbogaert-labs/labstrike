@@ -16,12 +16,11 @@
 #        het rapport niet breken, en geen inhoud mag erdoor glippen. rapport.py en
 #        huisstijl.py stonden op 87 %.
 # =============================================================================
-import sys
 from datetime import datetime
 
 import pytest
 
-from backend import huisstijl, rapport
+from backend import huisstijl, pdfmaker, rapport
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
 
@@ -139,7 +138,9 @@ def test_trend_met_json_als_tekst():
 
 
 def test_pdf_motor_ontbreekt(monkeypatch):
-    monkeypatch.setitem(sys.modules, "weasyprint", None)     # import faalt
+    def zonder(*_a, **_k):
+        raise pdfmaker.GeenMotor("cannot load library libpango")
+    monkeypatch.setattr(pdfmaker, "maak", zonder)
     with pytest.raises(rapport.RapportFout, match="PDF-motor niet beschikbaar"):
         rapport.render_pdf("<p>x</p>")
 

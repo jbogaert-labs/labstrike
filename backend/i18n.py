@@ -271,11 +271,12 @@ def registreer(env) -> None:
     (main.py, opdrachten_web.py) dezelfde balk kan tonen."""
     from . import over   # laat: over importeert db; i18n blijft zo licht importeerbaar
     from . import uiterlijk   # thema en huisstijl in elke <head>
+    from . import tijdzone
     from .stabiliteit import experimenteel   # label 'Experimental' (Jonas 14-12)
     env.globals.update({"experimenteel": experimenteel,"_t": _t_template, "_th": _th_template, "ui_taal": _taal_template,
                         "ui_talen": talen, "koffie_url": over.koffie_url,
                         "sponsor_url": over.sponsor_url,
-                        "docs_url": over.docs_url, "js_teksten": _js_template,
+                        "docs_url": over.docs_url, "tijdzone_naam": tijdzone.naam, "js_teksten": _js_template,
                         "broncode_url": _broncode_url, "bron_ip": _bron_ip,
                         "thema_kop": uiterlijk.thema_kop, "ui_logo": uiterlijk.logo_url,
                         "ui_thema": pass_context(lambda ctx: uiterlijk.thema_van(ctx.get("request")))})

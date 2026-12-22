@@ -16,7 +16,7 @@ import pytest
 
 from backend import engagements
 
-BE = engagements._BE_TZ
+BE = engagements._TZ
 BASIS = {"naam": "p6", "scope_subnets": "10.0.250.0/24"}
 OPEN = {"actief": True, "eigen_omgeving": True, "toestemming_notitie": "eigen homelab"}
 

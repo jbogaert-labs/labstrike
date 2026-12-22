@@ -9,6 +9,8 @@ uvicorn[standard]==0.32.1 # ASGI-server die de app draait
 jinja2==3.1.6             # HTML-templates voor de web-UI
 python-multipart==0.0.33 # nodig om HTML-formulieren (POST) te verwerken
 psycopg[binary]==3.2.3    # PostgreSQL-driver (v3)
+psycopg-pool==3.3.4       # hergebruikte verbindingen (backend/db.py)
+segno==1.6.6              # QR-code voor MFA in de terminal (backend/lokale_accounts.py)
 docker==7.1.0            # praat met de docker-socket om de attacker aan te sturen
 httpx==0.28.1            # HTTP-client (later voor Ollama en de Proxmox-API)
 itsdangerous==2.2.0       # ondertekende sessie-cookie (Starlette SessionMiddleware) voor de login

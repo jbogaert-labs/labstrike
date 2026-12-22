@@ -15,7 +15,6 @@ import logging
 import os
 from pathlib import Path
 from urllib.parse import quote
-from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
@@ -26,6 +25,7 @@ from . import auth
 from . import engagements
 from . import doelimport
 from . import huisstijl
+from . import tijdzone
 from . import webbeveiliging
 from . import i18n  # meertaligheid in de gebruikersbalk (Over & updates, 13-12)
 from .config import config
@@ -34,7 +34,7 @@ router = APIRouter()
 _log = logging.getLogger("orchestrator.opdrachten")
 
 TEMPLATES = Jinja2Templates(directory=str(Path(__file__).resolve().parent.parent / "web" / "templates"))
-_BE_TZ = ZoneInfo("Europe/Brussels")
+_TZ = tijdzone.ZONE      # ingestelde tijdzone (TIMEZONE)
 # Integratie login: dezelfde template-globals als main.py, zodat /opdrachten ook de
 # gebruikersbalk (ingelogd als / alleen-lezen / login uit) kan tonen.
 TEMPLATES.env.globals["gebruiker"] = auth.huidige_gebruiker
@@ -55,18 +55,18 @@ i18n.registreer(TEMPLATES.env)
 
 
 def _be(dt, fmt: str = "%d-%m-%Y %H:%M") -> str:
-    """Tijd in Brusselse tijd tonen (zelfde idee als de 'bt'-filter in main.py)."""
+    """Tijd in de ingestelde tijdzone tonen (zelfde idee als de 'bt'-filter in main.py)."""
     if not dt:
         return "—"
     try:
-        return dt.astimezone(_BE_TZ).strftime(fmt)
+        return dt.astimezone(_TZ).strftime(fmt)
     except Exception:
         return str(dt)
 
 
 def _invoer(dt) -> str:
-    """Waarde voor een datetime-local-veld (Brusselse tijd, zonder seconden)."""
-    return dt.astimezone(_BE_TZ).strftime("%Y-%m-%dT%H:%M") if dt else ""
+    """Waarde voor een datetime-local-veld (in de ingestelde tijdzone, zonder seconden)."""
+    return dt.astimezone(_TZ).strftime("%Y-%m-%dT%H:%M") if dt else ""
 
 
 TEMPLATES.env.filters["be"] = _be

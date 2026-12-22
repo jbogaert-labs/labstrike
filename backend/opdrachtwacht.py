@@ -19,14 +19,13 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
-from zoneinfo import ZoneInfo
 
-from . import db, engagements, i18n, ntfy
+from . import db, engagements, i18n, ntfy, tijdzone
 from .config import config
 from .logging_setup import log
 
 _log = log("opdrachtwacht")
-_BE = ZoneInfo("Europe/Brussels")
+_TZ = tijdzone.ZONE      # ingestelde tijdzone (TIMEZONE)
 
 
 def _al_gemeld(eid: int, actie: str, sleutel: str) -> bool:
@@ -96,7 +95,7 @@ def _controleer(nu: datetime) -> str | None:
     if not s:
         return None
     eind = _utc(e["venster_eind"])
-    eind_be = eind.astimezone(_BE)
+    eind_be = eind.astimezone(_TZ)
     # R7: de sleutel altijd in UTC. WAAROM: hetzelfde einde als '+01:00' of '+00:00'
     # gaf twee verschillende sleutels en dus een tweede melding.
     sleutel = f"einde={eind.astimezone(timezone.utc).isoformat()}"

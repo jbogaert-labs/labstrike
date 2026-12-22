@@ -49,6 +49,7 @@ full stack.
 | `PORT` | `8091` | Web port (host network) |
 | `BIND_ADDRESS` | `0.0.0.0` | Listen address; `127.0.0.1` = this host only |
 | `APP_TAAL` | `en` | Interface language, `en` or `nl` |
+| `TIMEZONE` | empty | Time zone of the app, for example `Europe/Paris`; empty is UTC |
 | `ORCHESTRATOR_UI_URL` | *(empty)* | Public dashboard URL, for links in notifications |
 | `WEB_TOEGELATEN_ORIGINS` | *(empty)* | Extra origins (comma-separated) when behind a reverse proxy |
 | `WEB_TOEGELATEN_HOSTS` | *(empty)* | Extra host names (comma-separated, `*.domain` allowed) for opening the dashboard by a public DNS name; IP addresses and private names (.lan, .local, ...) always work |
