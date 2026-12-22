@@ -2205,6 +2205,7 @@
   "w.Diep: nmap overgeslagen: de host wijst naar een publiek adres (bv. Cloudflare), geen eigen LAN-VIP. Test de LAN-VIP zelf voor een poortscan.": "Deep: nmap skipped: the host points to a public address (e.g. Cloudflare), not your own LAN VIP. Test the LAN VIP itself for a port scan.",
   "w.{v0} open TCP-poort(en) op de host (nmap -p-)": "{v0} open TCP port(s) on the host (nmap -p-)",
   "w.Diep: testssl overgeslagen (geen HTTPS-URL).": "Deep: testssl skipped (no HTTPS URL).",
+  "w.Het certificaat van {v0} is gewijzigd sinds de vorige login: login niet verstuurd. Klopt de wijziging, voer dan uit: python -m backend.certpin vergeet {v1}": "The certificate of {v0} changed since the previous login: login not sent. If the change is expected, run: python -m backend.certpin vergeet {v1}",
   "w.Diep: ZAP overgeslagen bij 'via NPM'; start zonder 'via' voor de baseline via de URL.": "Deep: ZAP skipped with 'via NPM'; start without 'via' for the baseline through the URL.",
   "w.Diep: ZAP overgeslagen bij 'via NPM' (ZAP kan het IP niet vastzetten); start zonder 'via' voor de baseline via de URL.": "Deep: ZAP skipped with 'via NPM' (ZAP cannot pin the IP); start without 'via' for the baseline through the URL.",
   "w.Diep: {v0} niet gedraaid ({v1}).": "Deep: {v0} not run ({v1}).",
