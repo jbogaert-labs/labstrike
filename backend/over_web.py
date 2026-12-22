@@ -35,6 +35,7 @@ MELDINGEN = {
     "over.melding.geen_rechten", "over.melding.ongeldige_url",
     "over.reden.clusterforge", "over.reden.geen_map", "over.reden.tag",
     "over.reden.niet_nieuwer", "over.reden.bezig", "over.melding.fout",
+    "over.melding.geannuleerd", "over.melding.niets_te_annuleren",
 }
 
 
@@ -122,6 +123,19 @@ def over_update(request: Request, tag: str = Form("")):
         _log.error("zelfupdate: verzoek niet geschreven: %s", type(e).__name__)
         return _terug("over.reden.geen_map", False)
     return _terug("over.melding.update_gevraagd")
+
+
+@router.post("/beheer/over/annuleer")
+def over_annuleer(request: Request):
+    """Een verzoek dat de host-updater nog niet oppakte weer weghalen."""
+    if not _mag_wijzigen(request):
+        return _terug("over.melding.geen_rechten", False)
+    try:
+        weg = over.annuleer_verzoek(_door(request))
+    except OSError as e:
+        _log.error("zelfupdate: verzoek niet weggehaald: %s", type(e).__name__)
+        return _terug("over.reden.geen_map", False)
+    return _terug("over.melding.geannuleerd" if weg else "over.melding.niets_te_annuleren", weg)
 
 
 @router.post("/beheer/over/instellingen")

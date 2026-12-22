@@ -1,0 +1,66 @@
+# shellcheck shell=bash
+# =============================================================================
+# deploy/gedeeld.sh  -  Hulpfuncties voor auto-deploy.sh en self-update.sh
+# =============================================================================
+# WAT:   (1) health_url: het adres van /health met de poort uit .env;
+#        (2) bezet / wacht_tot_vrij: loopt er nog een run of cyclus, of begint het
+#            autonome venster bijna?
+# WAAROM: beide scripts hermaken de orchestrator. Met een andere WEB_PORT leek een
+#        gezonde versie kapot, en een herstart midden in een run liet het doel zonder
+#        rollback achter. Dit bestand wordt enkel ingelezen (source), nooit uitgevoerd;
+#        de aanroeper zet STACK_DIR, COMPOSE en log().
+# =============================================================================
+
+# lees_waarde <bestand> <SLEUTEL>: de laatste waarde, zonder aanhalingstekens, spaties of
+# commentaar. Leest enkel tekst: een .env-bestand wordt hier nooit als script uitgevoerd.
+lees_waarde() {
+    { sed -n "s/^[[:space:]]*$2[[:space:]]*=[[:space:]]*//p" "$1" 2>/dev/null || true; } \
+        | tail -n1 | sed 's/[[:space:]]#.*$//' | tr -d "\"' \r"
+}
+
+health_url() {
+    local poort="${WEB_PORT:-}"
+    [[ -n "$poort" ]] || poort="$(lees_waarde "$STACK_DIR/.env" WEB_PORT)"
+    [[ "$poort" =~ ^[0-9]{1,5}$ ]] || poort=8090
+    printf 'http://127.0.0.1:%s/health\n' "$poort"
+}
+
+# In het autonome venster, of minder dan 5 minuten ervoor? Enkel als de scheduler aan staat.
+_in_venster() {
+    local aan start eind nu
+    aan="$(lees_waarde "$STACK_DIR/config/config.env" SCHEDULER_ENABLED | tr 'A-Z' 'a-z')"
+    [[ "$aan" =~ ^(1|true|ja|yes|y)$ ]] || return 1
+    start="$(lees_waarde "$STACK_DIR/config/config.env" SCHEDULER_WINDOW_START_MIN)"
+    eind="$(lees_waarde "$STACK_DIR/config/config.env" SCHEDULER_WINDOW_END_MIN)"
+    [[ "$start" =~ ^[0-9]{1,2}$ ]] || start=45
+    [[ "$eind" =~ ^[0-9]{1,2}$ ]] || eind=60
+    nu="${NU_MINUUT:-$(date -u +%M)}"
+    (( 10#$nu >= 10#$start - 5 && 10#$nu < 10#$eind ))
+}
+
+# bezet: zegt (op stdout) waarom hermaken nu niet kan en geeft 0; vrij = 1.
+# Antwoordt de database niet, dan telt dat als vrij: een update moet een kapotte
+# installatie kunnen herstellen, en zonder database start er geen run.
+bezet() {
+    local n
+    if _in_venster; then echo "het autonome venster is open of begint bijna"; return 0; fi
+    n="$($COMPOSE exec -T db sh -c 'psql -tAq -U "$POSTGRES_USER" -d "$POSTGRES_DB"' 2>/dev/null <<'SQL' || true
+SELECT (SELECT count(*) FROM attack_runs WHERE status = 'bezig')
+     + (SELECT count(*) FROM scheduler_log WHERE finished_at IS NULL AND started_at > now() - interval '2 hours');
+SQL
+)"
+    n="$(tr -dc '0-9' <<<"$n")"
+    if [[ -n "$n" && "$n" != 0 ]]; then echo "er loopt nog een run of cyclus"; return 0; fi
+    return 1
+}
+
+# wacht_tot_vrij <seconden>: 0 = vrij, 1 = na die tijd nog bezet.
+wacht_tot_vrij() {
+    local einde=$((SECONDS + $1)) reden gemeld=""
+    while reden="$(bezet)"; do
+        [[ -n "$gemeld" ]] || { log "wachten: $reden (hoogstens $(( $1 / 60 )) min)."; gemeld=1; }
+        (( SECONDS < einde )) || return 1
+        sleep "${WACHT_PAUZE:-15}"
+    done
+    return 0
+}

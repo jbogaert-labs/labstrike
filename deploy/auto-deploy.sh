@@ -48,6 +48,8 @@ COMPOSE="${COMPOSE:-docker compose}"                   # of 'docker-compose' op 
 
 # --- Logging: naar LOG_FILE én stdout (cron mailt stdout desgewenst) --------
 log() { printf '%s  %s\n' "$(date '+%F %T')" "$*" | tee -a "$LOG_FILE" >&2; }
+# shellcheck source=deploy/gedeeld.sh
+source "$(dirname "${BASH_SOURCE[0]}")/gedeeld.sh"
 
 # Log-regel ook bij een onverwachte fout, zodat je in het logboek ziet waar het stopte.
 trap 'log "FOUT: deploy afgebroken (regel $LINENO, exit $?)."' ERR
@@ -105,6 +107,13 @@ fi
 
 if [[ "$LOKAAL" == "$REMOTE" && "${FORCE:-0}" != "1" ]]; then
     log "geen wijziging (HEAD=$LOKAAL) — niets te doen."
+    exit 0
+fi
+
+# Nooit midden in een run of het autonome venster: hermaken stopt de orchestrator, en een
+# aangevallen doel verliest dan zijn rollback. De timer probeert het vanzelf opnieuw.
+if [[ "${FORCE:-0}" != "1" ]] && reden="$(bezet)"; then
+    log "overslaan: $reden."
     exit 0
 fi
 
@@ -207,6 +216,12 @@ export BUILD_DATUM
 export APP_VERSIE=""
 if raakt '^(backend/|web/|Dockerfile\.orchestrator$|docker-compose\.yml$)'; then
     log "orchestrator-bouwstenen gewijzigd -> orchestrator herbouwen."
+    # Eerst bouwen, dan nog eens kijken: een build duurt minuten.
+    $COMPOSE build orchestrator >/dev/null
+    if ! wacht_tot_vrij "${RUN_WACHT:-1320}"; then
+        log "er loopt nog een run: herstart uitgesteld tot de volgende keer."
+        exit 0      # STATE_FILE blijft staan, dus de volgende keer gaat hij hier verder
+    fi
     $COMPOSE up -d --build --force-recreate orchestrator >/dev/null
     log "orchestrator herbouwd."
 else
@@ -217,7 +232,7 @@ fi
 # WAT: tot 90 s wachten tot /health 200 geeft, en het resultaat loggen.
 # WAAROM: zo zie je in het deploy-log meteen of de nieuwe versie echt draait. Een
 # mislukte check breekt niets af en rolt niets terug: enkel een luide logregel.
-HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:${WEB_PORT:-8090}/health}"
+HEALTH_URL="${HEALTH_URL:-$(health_url)}"
 if command -v curl >/dev/null 2>&1; then
     gezond=""
     for _ in $(seq 1 18); do

@@ -56,6 +56,10 @@ CACHE_S = 15 * 60
 MAX_NOTES = 8000
 # Een verzoek dat na zoveel seconden nog niet opgepikt is: host-updater draait niet.
 VERZOEK_VERLOPEN_S = 120
+# Een status "bezig" zonder nieuwe stap in deze tijd: de host-updater is weggevallen
+# (stroom, volle schijf). Zonder grens bleef de pagina eeuwig "bezig" en was elke nieuwe
+# update geweigerd. Ruim boven de langste stap (bouwen + wachten op een run).
+BEZIG_VERLOPEN_S = 90 * 60
 INSTELLINGEN = ("koffie_url", "sponsor_url", "docs_url")
 # Hoeveel releases (tussen de huidige en de nieuwste) we met hun changelog tonen.
 MAX_TUSSEN = 15
@@ -352,10 +356,36 @@ def _update_dir() -> Path:
     return Path(config.UPDATE_DIR)
 
 
+def _bezig_verlopen(tijd: str, bestand: Path) -> bool:
+    """Is de laatste stap van de updater te lang geleden? Zonder leesbare tijd telt de
+    wijzigingstijd van het statusbestand."""
+    try:
+        t = datetime.fromisoformat(tijd.replace("Z", "+00:00"))
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=timezone.utc)
+        return (datetime.now(timezone.utc) - t).total_seconds() > BEZIG_VERLOPEN_S
+    except ValueError:
+        try:
+            return time.time() - bestand.stat().st_mtime > BEZIG_VERLOPEN_S
+        except OSError:
+            return True
+
+
+def annuleer_verzoek(door: str) -> bool:
+    """Haalt een nog niet opgepakt updateverzoek weg. False als er geen (meer) staat,
+    bv. omdat de updater het net oppakte: dan loopt de update gewoon door."""
+    try:
+        (_update_dir() / "verzoek.json").unlink()
+    except FileNotFoundError:
+        return False
+    _log.info("zelfupdate: wachtend verzoek geannuleerd door %s", door or "onbekend")
+    return True
+
+
 def update_status() -> dict:
     """Voortgang van de host-updater (status.json) plus een eventueel wachtend
     verzoek. Velden van status.json: fase (bezig|klaar|mislukt|teruggezet|
-    rollback_mislukt|geweigerd), stap, van, naar, tijd, backup. Onleesbaar = {}."""
+    rollback_mislukt|geweigerd; hier ook vastgelopen), stap, van, naar, tijd, backup. Onleesbaar = {}."""
     d = _update_dir()
     uit: dict = {}
     try:
@@ -367,6 +397,8 @@ def update_status() -> dict:
                     uit[k] = str(st[k])[:200]
     except (OSError, ValueError):
         pass
+    if uit.get("fase") == "bezig" and _bezig_verlopen(uit.get("tijd", ""), d / "status.json"):
+        uit["fase"] = "vastgelopen"
     try:
         verzoek = json.loads((d / "verzoek.json").read_text(encoding="utf-8"))
         leeftijd = time.time() - (d / "verzoek.json").stat().st_mtime

@@ -78,10 +78,16 @@ confirmation checkbox). What happens (`deploy/self-update.sh`):
 3. Only the requested tag is fetched. It must exist in origin, point to a commit on origin's
    default branch and, when this installation already knew the tag, still point to the same
    commit. See [Verifying releases](#verifying-releases).
-4. Checkout of the tag, schema + seeds (idempotent), rebuild of the orchestrator.
+4. Checkout of the tag, schema + seeds (idempotent), rebuild of the orchestrator. The update
+   never restarts the app in the middle of a run or the autonomous window: it waits for up to
+   22 minutes, and changes nothing if a run is still going then.
 5. **Health check**: `/health` must return 200 with the new commit within 2 minutes.
 6. If step 4 or 5 fails: **automatic rollback** (old commit, database from the dump,
-   rebuild, health check again). The status is shown on the page.
+   rebuild, health check again). The database is only swapped after the dump was read
+   completely. The status is shown on the page.
+
+A request that the host has not picked up yet can be cancelled on the page. If the update stops
+halfway (for example a reboot of the host), the page says so and a new update can be requested.
 
 After a release update the box is in **release mode** (`deploy/.release-modus`): the
 `orchestrator-deploy.timer`, which follows `main`, then skips itself. To go back to
@@ -109,7 +115,8 @@ cd /root/orchestrator-stack
 B=backup/update-<time>                 # shown on the page and in the log
 git reset --hard "$(cat $B/commit.txt)"
 docker compose stop orchestrator
-docker compose exec -T db sh -c 'pg_restore --clean --if-exists --no-owner -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < $B/db.dump
+docker compose exec -T db sh -c 'dropdb -U "$POSTGRES_USER" --force "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" -T template0 "$POSTGRES_DB"'
+docker compose exec -T db sh -c 'pg_restore --exit-on-error --no-owner -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < $B/db.dump
 GIT_COMMIT=$(git rev-parse --short HEAD) docker compose up -d --build --force-recreate orchestrator
 ```
 

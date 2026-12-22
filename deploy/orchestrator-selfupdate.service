@@ -17,4 +17,5 @@ Environment=STACK_DIR=/root/orchestrator-stack
 ExecStart=/root/orchestrator-stack/deploy/self-update.sh
 # 1 = geweigerd of teruggezet (staat in de status), 2 = handmatig ingrijpen.
 SuccessExitStatus=0 1
-TimeoutStartSec=45min
+# Ruim: wachten op een lopende run (twee keer hoogstens 22 min), bouwen en terugzetten.
+TimeoutStartSec=100min

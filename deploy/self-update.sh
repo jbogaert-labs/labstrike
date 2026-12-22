@@ -43,7 +43,11 @@ UPDATE_LOG="${UPDATE_LOG:-$UPDATE_DIR/update.log}"
 # Zelfde slot als auto-deploy.sh: een update en een auto-deploy mogen nooit samen lopen.
 LOCK_FILE="${LOCK_FILE:-/tmp/orchestrator-deploy.lock}"
 COMPOSE="${COMPOSE:-docker compose}"
-HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:${WEB_PORT:-8090}/health}"
+# shellcheck source=deploy/gedeeld.sh
+source "$(dirname "${BASH_SOURCE[0]}")/gedeeld.sh"
+HEALTH_URL="${HEALTH_URL:-$(health_url)}"
+# Zo lang wacht een update tot er geen run meer loopt; daarna gaat hij niet door.
+RUN_WACHT="${RUN_WACHT:-1320}"
 HEALTH_POGINGEN="${HEALTH_POGINGEN:-24}"     # x HEALTH_PAUZE s (standaard 2 minuten)
 HEALTH_PAUZE="${HEALTH_PAUZE:-5}"
 RELEASE_MODUS="${RELEASE_MODUS:-$STACK_DIR/deploy/.release-modus}"
@@ -53,7 +57,9 @@ RELEASE_SIGNERS="${RELEASE_SIGNERS:-$STACK_DIR/deploy/release-signers}"
 
 log() {
     local regel; regel="$(printf '%s  %s' "$(date '+%F %T')" "$*")"
-    printf '%s\n' "$regel" | tee -a "$LOG_FILE" >&2
+    # Een volle schijf of een onschrijfbaar log mag de update (en zeker de rollback) nooit
+    # afbreken; de regel gaat dan nog wel naar het journaal (stderr).
+    printf '%s\n' "$regel" | tee -a "$LOG_FILE" >&2 || true
     [[ -n "${LIVE:-}" ]] && printf '%s\n' "$regel" >> "$UPDATE_LOG" 2>/dev/null
     return 0
 }
@@ -78,19 +84,38 @@ live() {
 
 # status <fase> <stap> : schrijft status.json atomisch (tmp + mv). Enkel veilige tekens:
 # de app toont dit bestand op de pagina.
-VAN=""; NAAR=""; BACKUP=""
+VAN=""; NAAR=""; BACKUP=""; LAATSTE_FASE=""
 status() {
     local fase="$1" stap="${2:-}" tmp
+    LAATSTE_FASE="$fase"
     stap="$(printf '%s' "$stap" | tr -cd 'A-Za-z0-9 ._:/()-' | cut -c1-160)"
-    tmp="$(mktemp "$UPDATE_DIR/.status-XXXXXX")"
+    # Lukt schrijven niet (volle schijf), dan gaat het script door zonder nieuwe status.
+    tmp="$(mktemp "$UPDATE_DIR/.status-XXXXXX" 2>/dev/null)" || { log "LET OP: status niet geschreven ($fase)."; return 0; }
     printf '{"fase":"%s","stap":"%s","van":"%s","naar":"%s","backup":"%s","tijd":"%s"}\n' \
-        "$fase" "$stap" "$VAN" "$NAAR" "$BACKUP" "$(date -u '+%FT%TZ')" > "$tmp"
-    chmod 644 "$tmp"
-    mv -f "$tmp" "$UPDATE_DIR/status.json"
+        "$fase" "$stap" "$VAN" "$NAAR" "$BACKUP" "$(date -u '+%FT%TZ')" 2>/dev/null > "$tmp" \
+        && chmod 644 "$tmp" && mv -f "$tmp" "$UPDATE_DIR/status.json" \
+        || { rm -f "$tmp"; log "LET OP: status niet geschreven ($fase)."; }
     # Elke fase ook als kopregel in het live updatelog (zo leest het als een tijdlijn).
     [[ -n "${LIVE:-}" ]] && printf '%s  == %s: %s\n' "$(date '+%F %T')" "$fase" "$stap" >> "$UPDATE_LOG" 2>/dev/null
     return 0
 }
+
+# Bij elk einde: staat de status nog op 'bezig' (time-out van systemd, afsluiten van de
+# host, onverwachte fout), schrijf dan een eindstatus. Anders toont de pagina eeuwig
+# "bezig" en weigert ze elke nieuwe update. Was de app al gestopt, start hem dan weer.
+APP_GESTOPT=""
+# shellcheck disable=SC2317  # wordt door de trap aangeroepen
+einde() {
+    local rc=$?
+    trap - EXIT ERR
+    [[ "$LAATSTE_FASE" == bezig ]] || exit "$rc"
+    log "FOUT: de update stopte voortijdig (exit $rc)."
+    [[ -z "$APP_GESTOPT" ]] || timeout 60 $COMPOSE up -d orchestrator >/dev/null 2>&1 || true
+    status mislukt "voortijdig gestopt - controleer de installatie"
+    exit "$((rc == 0 ? 1 : rc))"
+}
+trap einde EXIT
+trap 'exit 143' TERM INT HUP
 
 mkdir -p "$UPDATE_DIR"
 VERZOEK="$UPDATE_DIR/verzoek.json"
@@ -133,6 +158,16 @@ BEHEER="$(sed -n 's/^[[:space:]]*UPDATE_BEHEER[[:space:]]*=[[:space:]]*//p' conf
 if [[ "$BEHEER" == "clusterforge" ]]; then
     log "geweigerd: deze installatie wordt door ClusterForge beheerd (UPDATE_BEHEER)."
     status geweigerd "beheerd door ClusterForge"
+    exit 1
+fi
+
+# --- 2b. Nooit midden in een run ------------------------------------------------------
+# WAAROM: hermaken stopt de orchestrator; een lopende run verliest dan zijn toezicht en
+# een aangevallen doel zijn rollback.
+status bezig "wachten tot er geen run meer loopt"
+if ! wacht_tot_vrij "$RUN_WACHT"; then
+    log "FOUT: er loopt na $((RUN_WACHT / 60)) min nog een run; niets gewijzigd."
+    status mislukt "er loopt nog een run - niets gewijzigd"
     exit 1
 fi
 
@@ -192,7 +227,13 @@ bouw() {   # bouw <versie-label> <gewijzigde bestanden>
         live $COMPOSE up -d --build --force-recreate wireshark \
             || log "WAARSCHUWING: wiresharkcontainer niet herbouwd; de module Verkeer gebruikt de oude plugin."
     fi
-    log "orchestrator bouwen en herstarten (de pagina is even onbereikbaar)."
+    # Eerst bouwen, dan pas kijken of het nog rustig is: een build duurt minuten.
+    live $COMPOSE build orchestrator || return 1
+    if [[ -z "$APP_GESTOPT" ]] && ! wacht_tot_vrij "$RUN_WACHT"; then
+        log "er loopt nog een run; de nieuwe versie wordt niet gestart."
+        return 1
+    fi
+    log "orchestrator herstarten (de pagina is even onbereikbaar)."
     live $COMPOSE up -d --build --force-recreate orchestrator || return 1
 }
 
@@ -210,20 +251,45 @@ gezond() {   # gezond <verwachte korte commit>
     return 1
 }
 
+# Database terugzetten uit de dump. WAAROM via een tweede, lege database: 'pg_restore
+# --clean' over de bijgewerkte database struikelt over tabellen die de oude versie niet
+# kende en laat dan een half teruggezette database achter. Nu wisselen we pas als de
+# dump volledig ingelezen is; mislukt het eerder, dan is er niets veranderd.
+db_terugzetten() {
+    # shellcheck disable=SC2016  # de variabelen bestaan enkel in de db-container
+    $COMPOSE exec -T db sh -c '
+        set -e
+        n="${POSTGRES_DB}_terugzetten"; o="${POSTGRES_DB}_vervangen"
+        sql() { psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d template1 -c "$1"; }
+        sql "DROP DATABASE IF EXISTS \"$n\" WITH (FORCE)"
+        sql "DROP DATABASE IF EXISTS \"$o\" WITH (FORCE)"
+        sql "CREATE DATABASE \"$n\" TEMPLATE template0"
+        pg_restore --exit-on-error --no-owner -U "$POSTGRES_USER" -d "$n"
+        sql "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '"'"'$POSTGRES_DB'"'"'" >/dev/null
+        sql "ALTER DATABASE \"$POSTGRES_DB\" RENAME TO \"$o\""
+        sql "ALTER DATABASE \"$n\" RENAME TO \"$POSTGRES_DB\"" \
+            || { sql "ALTER DATABASE \"$o\" RENAME TO \"$POSTGRES_DB\""; exit 1; }
+        sql "DROP DATABASE \"$o\" WITH (FORCE)" || true
+    ' < "$BDIR/db.dump" >/dev/null
+}
+
 terugzetten() {   # rollback naar $OUD + DB uit de dump
     local reden="$1"
     log "MISLUKT ($reden) -> rollback naar $VAN."
     status bezig "terugzetten naar $VAN ($reden)"
     # Eerst de app stoppen: open verbindingen houden anders sloten op de tabellen.
+    APP_GESTOPT=1
     if git reset --hard "$OUD" >/dev/null \
        && $COMPOSE stop orchestrator >/dev/null \
-       && $COMPOSE exec -T db sh -c 'pg_restore --clean --if-exists --no-owner -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$BDIR/db.dump" >/dev/null 2>&1 \
+       && db_terugzetten \
        && bouw "$VAN_TAG" "$(git ls-files)" \
        && gezond "$(git rev-parse --short "$OUD")"; then
         log "rollback gelukt: terug op $VAN."
         status teruggezet "$reden"
         exit 1
     fi
+    # De app niet gestopt achterlaten: STOP, logboek en meldingen moeten blijven werken.
+    $COMPOSE up -d orchestrator >/dev/null 2>&1 || true
     log "FOUT: ook de rollback mislukte. Handmatig herstel: zie docs/updaten.md (back-up $BDIR)."
     status rollback_mislukt "$reden"
     exit 2
