@@ -31,6 +31,8 @@
     .c-D, .c-F { background: #3a1414; color: #ff7b72; }
     .koffie { margin-top: 20px; font-size: 13px; }
     label { display: block; margin: 6px 0; }
+    /* Phone: a wide table scrolls in its own box, the page does not. */
+    @media (max-width: 640px) { table { display: block; overflow-x: auto; } code { overflow-wrap: anywhere; } input, select { max-width: 100%; } }
   </style>
 </head>
 <body>
