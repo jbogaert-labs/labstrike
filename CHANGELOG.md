@@ -35,6 +35,8 @@ as release notes; the app shows them on *About & updates*.
 
 ### Fixed
 
+- **ClusterForge sync** only fills in the VM type and pentest window of an existing target when they
+  are still empty. A different value is shown as a proposal on the target page.
 - **The autonomous cycle is no longer skipped by the light scans.** Both use the same slot and
   window; they now take turns, wait for each other inside the window and still never run at the
   same time. The dashboard says so when a cycle is skipped twice or more in a row.

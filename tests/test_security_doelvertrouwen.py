@@ -190,7 +190,8 @@ def test_sync_kent_bestaand_productiedoel_geen_rechten_toe(monkeypatch):
     assert args[6] == "productie" and args[7] is False and args[9] is False
     import json
     voorstel = json.loads(args[11])
-    assert voorstel == {"doeltype": "wegwerp", "pentest_allowed": True, "rollback_allowed": True, "vm_id": 101}
+    assert voorstel == {"doeltype": "wegwerp", "pentest_allowed": True, "rollback_allowed": True, "vm_id": 101,
+                        "vm_type": "lxc"}
 
 
 def test_sync_trekt_rechten_wel_in(monkeypatch):
