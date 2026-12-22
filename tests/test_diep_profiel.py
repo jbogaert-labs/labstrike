@@ -290,7 +290,7 @@ def nep_tools(monkeypatch):
                                                  "riskcode": "2", "confidence": "2", "instances": []}]}]}),
     }
 
-    def voer_uit(container, argv, *, doel, stop, run_id):
+    def voer_uit(container, argv, *, doel, stop, run_id, omgeving=None):
         tool = {"nmap": "nmap", "testssl.sh": "testssl", "nuclei": "nuclei", "zap-baseline.py": "zap"}[argv[2]]
         gedraaid.append((tool, container, argv, doel, run_id))
         return 0, uitvoer.get(tool, "")
@@ -299,6 +299,7 @@ def nep_tools(monkeypatch):
         return bestanden["zap" if "zap" in pad else "testssl"]
     monkeypatch.setattr(scanner, "voer_uit", voer_uit)
     monkeypatch.setattr(scanner, "lees_bestand", lees)
+    monkeypatch.setattr(scanner, "zet_hosts", lambda *a: {})
     return gedraaid
 
 
