@@ -66,7 +66,8 @@ def test_testssl_pint_ip_en_zap_passief():
     argv = scanner.cmd_testssl("app.example.com", 8443, "10.0.250.60", "/tmp/x.json", 60)
     assert argv[argv.index("--ip") + 1] == "10.0.250.60" and argv[-1] == "app.example.com:8443"
     zap = scanner.cmd_zap("https://app.example.com", "r.json", 60)
-    assert zap[2] == "zap-baseline.py" and "-silent" in zap and "-I" in zap
+    assert zap[2] == "zap-baseline.py" and "-I" in zap
+    assert zap[zap.index("-z") + 1] == "-silent -Xmx1024m"
     assert "zap-full-scan.py" not in zap and "-a" not in zap
 
 

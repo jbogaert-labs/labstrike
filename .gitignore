@@ -19,6 +19,8 @@ config/geheim_sleutel
 config/authentik_client_secret
 # sleutel die de sessie-cookie ondertekent
 config/session_secret
+# Sleutels die de app zelf maakt (geheimkluis, sessie)
+/keys/
 # Optionele NVD-API-sleutel (CVE-verrijking)
 config/nvd_api_key
 # ruwe aanval-output (kan gevoelige info bevatten)

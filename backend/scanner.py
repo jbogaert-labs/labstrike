@@ -122,7 +122,7 @@ def cmd_zap(url: str, json_naam: str, limiet: int) -> list[str]:
     """ZAP baseline: spider (max DIEP_ZAP_MINUTEN) + enkel PASSIEVE regels. -I: waarschuwingen
     geven geen foutcode. -silent: ZAP doet geen ongevraagde verzoeken (update-check)."""
     return ["timeout", str(limiet), "zap-baseline.py", "-t", url, "-m", str(config.DIEP_ZAP_MINUTEN),
-            "-J", json_naam, "-I", "-z", "-silent"]
+            "-J", json_naam, "-I", "-z", f"-silent -Xmx{config.DIEP_ZAP_GEHEUGEN_MB}m"]
 
 
 # =============================================================================

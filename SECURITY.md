@@ -24,9 +24,9 @@ Only the **latest release** receives security fixes. Update via *About & updates
 ## Scope
 
 In scope: this application (web UI, API, update scripts, Docker setup).
-Out of scope: findings that require an already compromised host, the intentional
-power of the Docker socket mount (documented in `docs/architectuur.md`), and attacks
-the tool performs against targets you configured yourself.
+Out of scope: findings that require an already compromised host, the documented residual
+risks in `docs/architectuur.md`, and attacks the tool performs against targets you configured
+yourself.
 
 ---
 

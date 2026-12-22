@@ -8,7 +8,7 @@ Elke sleutel die de orchestrator uit de omgeving leest (op de box: `config/confi
 Secrets staan **nooit** in `config.env`: daar staat enkel het pad naar een 600-bestand
 (sleutels die eindigen op `_FILE`).
 
-Aantal sleutels: **200**.
+Aantal sleutels: **204**.
 
 ## Database
 
@@ -183,6 +183,7 @@ Aantal sleutels: **200**.
 | Sleutel | Standaard | Uitleg |
 |---|---|---|
 | `GEHEIM_SLEUTEL_FILE` | `"/app/config/geheim_sleutel"` | WAAROM: Jonas: tokens/wachtwoorden van de read-only auditaccounts "versleuteld bewaren, nooit loggen, alleen laatste 4 tekens tonen". De sleutel staat apart van de results-map, zodat een back-up of kopie van results/ alleen niets ontsleutelt. Pad naar de 32-byte sleutel (hex of base64, 600). Ontbreekt hij: automatische sleutel in RESULTS_DIR/sleutel/ + waarschuwing. |
+| `SLEUTEL_DIR` | `""` | Map waarin de app zelf haar sleutels bewaart (geheimkluis en sessie) als er geen sleutelbestand is ingesteld. Kies een map buiten RESULTS_DIR, zodat een back-up van de resultaten de sleutels niet bevat. Leeg = RESULTS_DIR/sleutel (zoals vroeger). Bestaande sleutels worden bij de start overgenomen. |
 
 ## Profiel "diep (niet-destructief)" van de web-pentest (backend/scanner.py, 13-12)
 
@@ -196,6 +197,7 @@ Aantal sleutels: **200**.
 | `DIEP_NUCLEI_RATE` | `"10"` | nuclei: maximaal aantal verzoeken per seconde naar het doel. |
 | `DIEP_NUCLEI_TAGS` | `"tech,misconfig,exposure,ssl,tls,panel,config,disclosure,headers,cors,takeover"` | nuclei: template-tags die mogen (komma-gescheiden). Aanvallende tags (intrusive, dos, fuzz, bruteforce, default-login, rce, sqli, xss, lfi, ssrf, oast, ...) blijven altijd uitgesloten. |
 | `DIEP_ZAP_MINUTEN` | `"2"` | ZAP baseline: hoeveel minuten de spider hooguit rondkijkt. |
+| `DIEP_ZAP_GEHEUGEN_MB` | `"1024"` | Geheugen (MB) voor Java in de ZAP-container. Hou het ruim onder ZAP_MEM_LIMIT (.env): zonder vaste waarde neemt ZAP een kwart van het geheugen van de host en kan het de containergrens raken. |
 
 ## Database-pentestmodule eigen clusters (backend/dbpentest.py, 13-12)
 
@@ -331,6 +333,8 @@ Aantal sleutels: **200**.
 |---|---|---|
 | `ACTIELOG_STRENG` | `"true"` | Fail-closed aan/uit. WAAROM configureerbaar: standaard AAN (geen aanval zonder logregel). Enkel als noodklep bij een migratieprobleem uit te zetten via ACTIELOG_STRENG=false in config.env; dan wordt een logfout enkel een waarschuwing. _(in `backend/actielog.py`)_ |
 | `LOG_BESTAND` | `os.path.join(config.RESULTS_DIR, "logs", "orchestrator.log")` | Pad van het blijvende logbestand (zelfde sleutel als logging_setup); leeg = geen logstaart. _(in `backend/crashrapport.py`)_ |
+| `DOCKER_PROXY_UPSTREAM` | `"/var/run/docker.sock"` | The real Docker socket, mounted in the proxy container only. _(in `backend/dockerproxy.py`)_ |
+| `DOCKER_PROXY_LISTEN` | `"/run/docker-proxy/docker.sock"` | The restricted socket in the volume the orchestrator shares with the proxy. _(in `backend/dockerproxy.py`)_ |
 | `LOG_BESTAND_MB` | `"20"` | Maximale grootte van één logbestand in MB vóór het roteert. _(in `backend/logging_setup.py`)_ |
 | `LOG_BESTAND_AANTAL` | `"10"` | Aantal oude logbestanden dat bewaard blijft (orchestrator.log.1 ... .N). _(in `backend/logging_setup.py`)_ |
 | `LOG_LEVEL` | `"INFO"` | Logniveau van de containerlog: DEBUG, INFO (standaard), WARNING of ERROR. _(in `backend/logging_setup.py`)_ |

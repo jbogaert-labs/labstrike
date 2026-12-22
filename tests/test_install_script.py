@@ -3,7 +3,7 @@
 # =============================================================================
 # WAT:   draait het script in een kopie van de checkout met een nep-docker en
 #        NO_START=1: config/config.env komt uit het voorbeeld met een willekeurig
-#        DB-wachtwoord (niet 'change-me'), 600-rechten, session_secret 600, en een
+#        DB-wachtwoord (niet 'change-me'), 600-rechten, een aparte sleutelmap, en een
 #        tweede run laat bestaande geheimen ongemoeid (idempotent). Zonder docker: fout.
 # WAAROM: dit is het eerste wat een nieuwe gebruiker draait; een vast of leeg
 #        wachtwoord of een overschreven config zou meteen een beveiligingsfout zijn.
@@ -45,14 +45,13 @@ def test_maakt_config_met_willekeurig_wachtwoord(tmp_path):
     ww = [r for r in cfg.splitlines() if r.startswith("POSTGRES_PASSWORD=")][0].split("=", 1)[1]
     assert len(ww) == 48 and "change-me" not in ww and ww not in r.stdout
     assert "APP_TAAL=nl" in cfg
-    for f in ("config/config.env", "config/session_secret"):
-        assert oct((d / f).stat().st_mode)[-3:] == "600", f
-    geheim = (d / "config" / "session_secret").read_text()
-    assert len(geheim) == 48
+    assert oct((d / "config" / "config.env").stat().st_mode)[-3:] == "600"
+    assert oct((d / "keys").stat().st_mode)[-3:] == "700"
+    (d / "config" / "session_secret").write_text("bestaand")
     # Tweede run: niets overschreven.
     assert _draai(d, tmp_path).returncode == 0
     assert (d / "config" / "config.env").read_text() == cfg
-    assert (d / "config" / "session_secret").read_text() == geheim
+    assert (d / "config" / "session_secret").read_text() == "bestaand"
 
 
 def test_zonder_docker_duidelijke_fout(tmp_path):

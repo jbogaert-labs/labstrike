@@ -138,7 +138,7 @@ or the reverse proxy is down.
 | 503 "Sign-in not configured" | `AUTH_ENABLED=true` but the issuer, client id, redirect URL or `config/authentik_client_secret` is missing, and there is no local account | Add the missing value and restart the orchestrator, or create a local account |
 | "No access" after signing in | You are not in `AUTH_ALLOWED_GROUPS`, or the Authentik application has no group binding for you | Add the group in Authentik |
 | Signed in but "read-only" | Single sign-on users only get admin rights through a group in `AUTH_BEHEER_GROUPS`; when it is empty, every SSO user is read-only (local accounts keep their own role) | Set `AUTH_BEHEER_GROUPS` and add the group in Authentik, sign out and in again |
-| Signed out after every restart | `config/session_secret` is missing | Create it, see [5](#5-rotating-secrets) |
+| Signed out after every restart | `config/session_secret` is missing and `keys/` is not writable | Make `keys/` writable or create the file, see [5](#5-rotating-secrets) |
 | "Authentik unreachable", or Authentik is down | Authentik server down or unreachable from the container | STOP still works. Need the buttons: sign in with a **local account** at `http://10.0.0.5:8090/auth/aanmelden` (the 502 page links to it too). Only if there is no local account: emergency valve `AUTH_ENABLED=false` and restart; the dashboard is then open to everyone on the LAN, so go straight back to `auto` and create a local account first. |
 | NPM/nginx is down | Proxy down; forward auth does not work | Go directly to `:8090` and sign in locally. |
 | Local sign-in says "incorrect" even with the right details | Your phone clock is more than 30 s off, or the account is locked and its remaining checks are used up | Set the phone clock to automatic; `ontgrendelen <name>` lifts the lock, `wachtwoord <name>` also resets the password |
@@ -203,7 +203,7 @@ All secrets are one-line files in `config/`, owned by root, mode 600. They are n
 | `config/clusterforge_token` | `cfi_…` import key | ClusterForge → Vulnerabilities → Scans → Import report |
 | `config/clusterforge_inventory_token` | `cfa_…` read token for the inventory | ClusterForge → API tokens |
 | `config/authentik_client_secret` | client secret of the OAuth2 provider | Authentik → Providers → pentest-orchestrator |
-| `config/session_secret` | signs the sign-in cookie | create it yourself (see below) |
+| `config/session_secret` or `keys/session_secret` | signs the sign-in cookie | create it yourself (see below) |
 | `config/ntfy_token` | optional `tk_…` | ntfy → Account → Tokens |
 | `config/nvd_api_key` | optional NVD key | nvd.nist.gov → API key |
 | `config/metrics_token` | optional bearer token for `/metrics` | create it yourself: `(umask 077; head -c 32 /dev/urandom \| base64 > config/metrics_token)` |
@@ -214,7 +214,8 @@ The procedure is always the same:
 2. Write it on the host without it ending up in the shell history:
    `install -m 600 /dev/null config/<file>` and then paste the secret into the file with an
    editor. A new `session_secret`:
-   `(umask 077; head -c 48 /dev/urandom | base64 > config/session_secret)` (with the umask
+   `(umask 077; head -c 48 /dev/urandom | base64 > config/session_secret)` (`config/` goes before
+   `keys/session_secret`, which the app makes itself; with the umask
    the file is 600 from the start, not readable for even a second). Everyone has to sign in
    again afterwards.
 3. Restart the orchestrator: `docker compose restart orchestrator`.
@@ -226,6 +227,10 @@ The procedure is always the same:
 
 `/logboek/verifieer` recomputes the whole hash chain. On a break it shows the first row
 that does not match.
+
+A line can also have a wrong **seal**: every new line has an HMAC with a key outside the database.
+A wrong seal counts as a break. Orange notes on the page (lines without a seal, or sealed with
+another key) are not a break; they say what usually causes them, such as a restored backup.
 
 1. **Do not repair and do not delete anything.** The database refuses UPDATE and DELETE on
    `action_log`; a break therefore means that someone with database rights bypassed the

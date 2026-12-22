@@ -1,8 +1,8 @@
 # =============================================================================
 # .github/workflows/ci.yml  -  Controles bij elke push naar main en elke pull request
 # =============================================================================
-# WAT:   (1) gitleaks + lekscan: geheimen en interne adressen/namen in de werkboom en
-#            in de nieuwe commits (scripts/publiek-scan.sh, .release-allow);
+# WAT:   (1) in de job docs, gitleaks + lekscan: geheimen en interne adressen/namen in de
+#            werkboom en in de nieuwe commits (scripts/publiek-scan.sh, .release-allow);
 #        (2) test: ruff (F), pip-audit, docs/NAMESPACE/versie-pins, schema + seeds twee
 #            keer laden in een wegwerp-Postgres 16 (idempotent), ALLE tests (ook DB- en
 #            end-to-end) met dekking + diff-cover, UI-rooktest in Chromium, shellcheck;
@@ -25,6 +25,8 @@ on:
   push:
     branches: [main]
   pull_request:
+    # closed: a merged or closed PR cancels its own waiting run (the jobs below then skip).
+    types: [opened, synchronize, reopened, ready_for_review, closed]
 
 permissions:
   contents: read
@@ -33,47 +35,18 @@ permissions:
 # WAAROM: bij gestapelde PR's start elke push een volle run (Postgres, tests,
 # Chromium, image). Een nieuwere push maakt de vorige run van dezelfde PR
 # waardeloos; die bleef toch in de wachtrij staan en hield de andere PR's op
-# (30-11: 60+ runs in de wachtrij). Op main annuleren we nooit: elke merge
-# krijgt zijn eigen, volledige run.
+# (30-11: 60+ runs in de wachtrij). Op main breken we een gestarte run nooit af; een
+# run die daar nog wacht, wordt vervangen door die van de nieuwste merge (GitHub houdt
+# per groep één wachtende run). Dat is de bedoeling: de nieuwste bevat alles.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  gitleaks:
-    # Geheimenscan (release-check 14-12). Het gitleaks-binary rechtstreeks uit de
-    # GitHub-release met vaste versie + sha256. WAAROM niet gitleaks-action: die vraagt
-    # een betaalde licentie voor repo's van een organisatie (jbogaert-labs).
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-      - name: gitleaks installeren (v8.30.0, sha256 gecontroleerd)
-        run: |
-          curl -fsSL -o /tmp/gl.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.0/gitleaks_8.30.0_linux_x64.tar.gz
-          echo "79a3ab579b53f71efd634f3aaf7e04a0fa0cf206b7ed434638d1547a2470a66e  /tmp/gl.tgz" | sha256sum -c -
-          tar -xzf /tmp/gl.tgz -C /tmp gitleaks
-      - name: Werkboom scannen
-        run: /tmp/gitleaks dir . --config .gitleaks.toml --redact --no-banner
-      - name: Nieuwe commits scannen
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          # Enkel de commits van deze PR/push: oudere historie is al gescand (werkboom)
-          # en een nieuwe treffer in een nieuwe commit moet hier rood kleuren.
-          if [ -n "$BASE" ] && [ "$BASE" != "0000000000000000000000000000000000000000" ] \
-             && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            /tmp/gitleaks git . --config .gitleaks.toml --redact --no-banner --log-opts="$BASE..HEAD"
-          else
-            /tmp/gitleaks git . --config .gitleaks.toml --redact --no-banner
-          fi
-      # 20-12: de repo is publiek en de bron; dezelfde adres-/naamscan als lokaal.
-      - name: Lekscan (interne adressen en namen)
-        run: GITLEAKS=/tmp/gitleaks bash scripts/publiek-scan.sh
-
   test:
     runs-on: ubuntu-24.04
+    if: github.event.action != 'closed'
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:16
@@ -104,12 +77,12 @@ jobs:
       # (de engine maakt de map aan vóór elke aanval, ook in de tests).
       RESULTS_DIR: /tmp/orch-results
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           # Backlog D7: volledige historiek, zodat diff-cover de PR met zijn base kan vergelijken.
           fetch-depth: 0
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"   # gelijk aan Dockerfile.orchestrator
           cache: pip
@@ -129,7 +102,10 @@ jobs:
       - name: Kwetsbaarheden in afhankelijkheden (pip-audit)
         run: |
           pip install pip-audit==2.10.1
-          pip-audit -r backend/requirements.txt --progress-spinner off
+          # CVE-2026-137940 (Pillow): nog geen versie met een fix. Het raakt enkel ImageMath,
+          # dat WeasyPrint en deze app niet gebruiken (tests/test_ci_workflow.py bewaakt dat).
+          # Weghalen zodra er een vaste versie is.
+          pip-audit -r backend/requirements.txt --progress-spinner off --ignore-vuln CVE-2026-137940
 
       # Backlog L10: ook scripts/ (configref, detectieregels), zoals docs/testen.md al
       # zegt. Die scripts bewaken zelf twee docs; een ongedefinieerde naam erin zou
@@ -204,10 +180,40 @@ jobs:
           python -m pytest -q tests/ui
 
   docs:
+    # Geheimenscan + docs in één job: allebei klaar in een halve minuut, en één wachtplaats
+    # minder in de gedeelde CI-rij. Het gitleaks-binary komt rechtstreeks uit de
+    # GitHub-release met vaste versie + sha256. WAAROM niet gitleaks-action: die vraagt
+    # een betaalde licentie voor repo's van een organisatie (jbogaert-labs).
     runs-on: ubuntu-24.04
+    if: github.event.action != 'closed'
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+      - name: gitleaks installeren (v8.30.0, sha256 gecontroleerd)
+        run: |
+          curl -fsSL -o /tmp/gl.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.0/gitleaks_8.30.0_linux_x64.tar.gz
+          echo "79a3ab579b53f71efd634f3aaf7e04a0fa0cf206b7ed434638d1547a2470a66e  /tmp/gl.tgz" | sha256sum -c -
+          tar -xzf /tmp/gl.tgz -C /tmp gitleaks
+      - name: Werkboom scannen
+        run: /tmp/gitleaks dir . --config .gitleaks.toml --redact --no-banner
+      - name: Nieuwe commits scannen
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # Enkel de commits van deze PR/push: oudere historie is al gescand (werkboom)
+          # en een nieuwe treffer in een nieuwe commit moet hier rood kleuren.
+          if [ -n "$BASE" ] && [ "$BASE" != "0000000000000000000000000000000000000000" ] \
+             && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            /tmp/gitleaks git . --config .gitleaks.toml --redact --no-banner --log-opts="$BASE..HEAD"
+          else
+            /tmp/gitleaks git . --config .gitleaks.toml --redact --no-banner
+          fi
+      # 20-12: de repo is publiek en de bron; dezelfde adres-/naamscan als lokaal.
+      - name: Lekscan (interne adressen en namen)
+        run: GITLEAKS=/tmp/gitleaks bash scripts/publiek-scan.sh
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
       - run: pip install mkdocs==1.6.1 mkdocs-material==9.8.2 mkdocs-static-i18n==1.3.1
@@ -216,9 +222,12 @@ jobs:
 
   image:
     # Enkel de orchestrator-image: bewijst dat Dockerfile + requirements bouwen.
+    # Zware jobs draaien niet voor een concept-PR.
     runs-on: ubuntu-24.04
+    if: github.event.action != 'closed' && !github.event.pull_request.draft
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Orchestrator-image bouwen (niet pushen)
         run: docker build -f Dockerfile.orchestrator -t orchestrator:ci .
 
@@ -228,8 +237,10 @@ jobs:
     # (alleen compose.yml + .env). Bewijst: schema laadt, migrate slaagt, /health ok,
     # zonder docker-socket en zonder config-map. Niet pushen.
     runs-on: ubuntu-24.04
+    if: github.event.action != 'closed' && !github.event.pull_request.draft
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Images bouwen onder de plugin-tags
         run: |
           V="$(cat VERSION)"
@@ -251,25 +262,50 @@ jobs:
         if: failure()
         run: cd /tmp/plug && docker compose -p lai-pentest logs --no-color | tail -200
 
-  scanner-image:
+  changes:
+    # Eén keer nakijken welke tool-images gewijzigd zijn. De drie image-jobs hieronder
+    # hangen ervan af en starten enkel als het nodig is.
     runs-on: ubuntu-24.04
+    if: github.event.action != 'closed' && !github.event.pull_request.draft
+    timeout-minutes: 3
     permissions:
       contents: read
       pull-requests: read   # paths-filter leest de gewijzigde bestanden van de PR
+    outputs:
+      scanner: ${{ steps.filter.outputs.scanner }}
+      codescan: ${{ steps.filter.outputs.codescan }}
+      wireshark: ${{ steps.filter.outputs.wireshark }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: dorny/paths-filter@v3
-        id: wijz
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
+        id: filter
         with:
           filters: |
             scanner:
               - Dockerfile.scanner
               - .github/workflows/ci.yml
               - .github/workflows/release.yml
-      - if: steps.wijz.outputs.scanner == 'true'
-        uses: docker/setup-buildx-action@v3
-      - if: steps.wijz.outputs.scanner == 'true'
-        uses: docker/build-push-action@v6
+            codescan:
+              - Dockerfile.codescan
+              - deploy/codescan-requirements.txt
+              - .github/workflows/ci.yml
+              - .github/workflows/release.yml
+            wireshark:
+              - Dockerfile.wireshark
+              - wireshark/**
+              - tests/data/verkeer.pcap
+              - .github/workflows/ci.yml
+              - .github/workflows/release.yml
+
+  scanner-image:
+    needs: changes
+    if: github.event.action != 'closed' && !github.event.pull_request.draft && needs.changes.outputs.scanner == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           file: Dockerfile.scanner
@@ -278,7 +314,6 @@ jobs:
           tags: rooktest/pentest-scanner:ci
           cache-from: type=gha,scope=pentest-scanner
       - name: Rooktest
-        if: steps.wijz.outputs.scanner == 'true'
         run: |
           docker run --rm --read-only --tmpfs /tmp --cap-drop ALL rooktest/pentest-scanner:ci sh -c '
             set -e
@@ -293,25 +328,14 @@ jobs:
   # Code-scan image (20-12): builds Dockerfile.codescan and checks that every scanner
   # starts as the non-root user, read-only and without capabilities (as in production).
   codescan-image:
+    needs: changes
+    if: github.event.action != 'closed' && !github.event.pull_request.draft && needs.changes.outputs.codescan == 'true'
     runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      pull-requests: read   # paths-filter reads the changed files of the PR
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
-        id: wijz
-        with:
-          filters: |
-            codescan:
-              - Dockerfile.codescan
-              - deploy/codescan-requirements.txt
-              - .github/workflows/ci.yml
-              - .github/workflows/release.yml
-      - if: steps.wijz.outputs.codescan == 'true'
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
-      - if: steps.wijz.outputs.codescan == 'true'
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           file: Dockerfile.codescan
@@ -320,7 +344,6 @@ jobs:
           tags: rooktest/pentest-codescan:ci
           cache-from: type=gha,scope=pentest-codescan
       - name: Smoke test
-        if: steps.wijz.outputs.codescan == 'true'
         run: |
           docker run --rm --read-only --tmpfs /tmp --cap-drop ALL -v cs-data:/data rooktest/pentest-codescan:ci sh -c '
             set -e
@@ -338,26 +361,14 @@ jobs:
             touch /data/schrijfbaar'
 
   wireshark-image:
+    needs: changes
+    if: github.event.action != 'closed' && !github.event.pull_request.draft && needs.changes.outputs.wireshark == 'true'
     runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      pull-requests: read   # paths-filter leest de gewijzigde bestanden van de PR
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
-      - uses: dorny/paths-filter@v3
-        id: wijz
-        with:
-          filters: |
-            wireshark:
-              - Dockerfile.wireshark
-              - wireshark/**
-              - tests/data/verkeer.pcap
-              - .github/workflows/ci.yml
-              - .github/workflows/release.yml
-      - if: steps.wijz.outputs.wireshark == 'true'
-        uses: docker/setup-buildx-action@v3
-      - if: steps.wijz.outputs.wireshark == 'true'
-        uses: docker/build-push-action@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           file: Dockerfile.wireshark
@@ -366,7 +377,6 @@ jobs:
           tags: rooktest/pentest-wireshark:ci
           cache-from: type=gha,scope=pentest-wireshark
       - name: Rooktest (plugin, niet-root, geen capabilities)
-        if: steps.wijz.outputs.wireshark == 'true'
         run: |
           docker run --rm --read-only --tmpfs /tmp --cap-drop ALL rooktest/pentest-wireshark:ci sh -c '
             set -e
@@ -375,7 +385,6 @@ jobs:
             tshark -X lua_script:/opt/pentest/pentest.lua -X lua_script1:--regels -G protocols \
               | grep -Eq "^pentest.lua [0-9.]+: [0-9]+ regels$"'
       - name: Plugin op de testvangst (in de image)
-        if: steps.wijz.outputs.wireshark == 'true'
         run: |
           n=$(docker run --rm --read-only --tmpfs /tmp --cap-drop ALL -v "$PWD/tests/data:/data:ro" \
                 rooktest/pentest-wireshark:ci tshark -n -X lua_script:/opt/pentest/pentest.lua \
@@ -383,7 +392,6 @@ jobs:
           echo "pakketten met een bevinding: $n"
           test "$n" -ge 30
       - name: Vangen als niet-root met enkel NET_RAW/NET_ADMIN
-        if: steps.wijz.outputs.wireshark == 'true'
         run: |
           docker run --rm --read-only --tmpfs /tmp --cap-drop ALL --cap-add NET_RAW --cap-add NET_ADMIN \
             rooktest/pentest-wireshark:ci sh -c '

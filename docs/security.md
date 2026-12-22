@@ -21,9 +21,21 @@ empty means the GitHub reporting page of `BRONCODE_URL`.
 - **API docs**: `/docs`, `/redoc` and `/openapi.json` are off by default (`API_DOCS=false`).
 - **Scope**: `SCOPE_ALLOWED_SUBNETS` and `SCOPE_NEVER_TOUCH` are enforced in code before
   every action; production targets are scan-only.
-- **Secrets** live in files with mode 600 next to `config.env`, never in git or logs.
+- **Secrets** live in files with mode 600 next to `config.env`, never in git or logs. The keys
+  the app makes itself (vault and session) are kept apart from the results: `keys/` in the
+  source stack (`KEY_DIR` in `.env`), a separate volume in the plugin, `.env` in the one-line
+  install. Do not store them in the same backup as the data, see [Backup](backup.md).
+- **Action log**: every new line gets an HMAC with a key outside the database, on top of the
+  hash chain. Contact details from engagement forms are kept next to the log and can be erased
+  on the *Action log* page. User names and client addresses are part of the log itself.
+- **Limits**: every container has a maximum of memory, processes and open files. The values
+  are in `.env.example` (source stack) and can be changed in `.env`.
 - **Reverse proxy**: TLS, HSTS and generic headers belong in your reverse proxy. The app
   itself sends CSP, `X-Frame-Options: DENY`, `nosniff` and `Referrer-Policy: same-origin`, and
   adds HSTS when `AUTH_COOKIE_SECURE=true`.
-- **Docker socket**: the orchestrator mounts it to drive the attacker container. That
-  equals root on the host, so run the stack on a dedicated machine.
+- **Docker socket**: the one-line install and the plugin do not use it. In the source stack
+  only the small `docker-proxy` container mounts it. It lets the app run commands in its own
+  tool containers and refuses everything else: other containers, starting or creating
+  containers, and privileged commands. The attacker container still uses the network of the
+  host, so run the source stack on a dedicated machine. Do you only need the read-only
+  modules? Then use the [one-line install](install.md).

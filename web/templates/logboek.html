@@ -20,6 +20,7 @@
     th { color: #9aa4b2; font-weight: 600; }
     .banner { padding: 10px 12px; border-radius: 8px; border: 1px solid; margin: 12px 0; }
     .ok  { background: #163016; color: #9ae6a0; border-color: #2f6a33; }
+    .let { background: #33290f; color: #ffd98a; border-color: #7a6220; }
     .bad { background: #3a1d1d; color: #ff9a9a; border-color: #803030; }
     .fout { color: #ff9a9a; }
     form.filter { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 8px 0 12px; }
@@ -56,6 +57,14 @@
     </div>
     {% endif %}
 
+    {# Zegels (HMAC): waarschuwingen die geen breuk zijn, met uitleg wat eraan te doen is. #}
+    {% for sleutel, w in zegel_melding %}
+    <div class="banner let">{{ _t(sleutel, **w) }}</div>
+    {% endfor %}
+    {% if gewist is not none %}
+    <div class="banner ok">{{ _t('log.persoon_gewist', n=gewist) }}</div>
+    {% endif %}
+
     <p class="muted">
       {{ _th('log.uitleg') }}
       <a href="/logboek/export.jsonl">{{ _t('log.export') }}</a> ·
@@ -68,6 +77,16 @@
       <label>{{ _t('log.hash') }} <input name="kop_hash" size="40" pattern="[0-9a-fA-F]{64}" required></label>
       <button type="submit" class="secondary">{{ _t('log.controleer') }}</button>
     </form>
+
+    {# Contactgegevens wissen: enkel de aparte tabel, nooit een logregel. #}
+    <details>
+      <summary>{{ _t('log.persoon_titel') }}</summary>
+      <p class="muted">{{ _t('log.persoon_uitleg') }}</p>
+      <form class="filter" method="post" action="/logboek/persoonsgegevens/wissen" data-bevestig="{{ _t('log.persoon_bevestig') }}">
+        <label>{{ _t('log.persoon_veld') }} <input name="persoon_zoek" size="30" required autocomplete="off"></label>
+        <button type="submit">{{ _t('log.persoon_knop') }}</button>
+      </form>
+    </details>
 
     <form class="filter" method="get" action="/logboek">
       {# Opdracht-filter: alle regels van runs/doelen die bij deze opdracht horen. #}
@@ -83,6 +102,8 @@
       <a href="/logboek" class="muted">{{ _t('log.wissen') }}</a>
     </form>
 
+    {# Smal scherm: enkel de tabel schuift opzij, niet de hele pagina. #}
+    <div style="overflow-x:auto">
     <table>
       <tr><th>#</th><th>{{ _t('log.tijd') }}</th><th>{{ _t('log.wie') }}</th><th>{{ _t('log.actie') }}</th><th>{{ _t('alg.doel') }}</th>
           <th>{{ _t('run.commando') }}</th><th>{{ _t('alg.resultaat') }}</th><th>Hash</th></tr>
@@ -97,7 +118,8 @@
           {% if r.run_id %}<br><a href="/runs/{{ r.run_id }}" class="muted">run #{{ r.run_id }}</a>{% endif %}
         </td>
         <td>{% if r.commando %}<code>{{ r.commando }}</code>{% else %}<span class="muted">—</span>{% endif %}
-          {% if r.details %}<details><summary>{{ _t('log.details') }}</summary><pre>{{ r.details|_w }}</pre></details>{% endif %}</td>
+          {% if r.details %}<details><summary>{{ _t('log.details') }}</summary><pre>{{ r.details|_w }}</pre>
+            {% if r.persoon is defined %}<p class="muted">{{ _t('log.persoon_titel_regel') }}: {% if r.persoon %}{% for k, v in r.persoon.items() %}{{ k }} = {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}{{ _t('log.persoon_weg') }}{% endif %}</p>{% endif %}</details>{% endif %}</td>
         <td class="{% if r.resultaat and (r.resultaat.startswith('FOUT') or r.resultaat.startswith('GEBLOKKEERD')) %}fout{% endif %}">{{ (r.resultaat or '—')|_w }}</td>
         <td><code title="{{ _t('log.vorige') }}: {{ r.prev_hash }}&#10;{{ _t('log.deze') }}: {{ r.hash }}">{{ r.hash[:10] }}</code></td>
       </tr>
@@ -105,10 +127,13 @@
       <tr><td colspan="8" class="muted">{{ _t('log.geen') }}{% if f.target_id or f.run_id or f.actie or f.actor or f.van or f.tot %} {{ _t('log.voor_filter') }}{% endif %}.</td></tr>
       {% endfor %}
     </table>
+    </div>
 
     {% if ouder %}
     <p><a href="/logboek?voor={{ ouder }}&target_id={{ f.target_id | urlencode }}&run_id={{ f.run_id | urlencode }}&actie={{ f.actie | urlencode }}&actor={{ f.actor | urlencode }}&opdracht={{ f.opdracht | urlencode }}&van={{ f.van | urlencode }}&tot={{ f.tot | urlencode }}&limiet={{ limiet }}">{{ _t('log.ouder') }}</a></p>
     {% endif %}
   </main>
+  {# Bevestiging bij wissen (data-bevestig); de CSP laat geen inline script toe. #}
+  <script src="/static/app.js" defer></script>
 </body>
 </html>

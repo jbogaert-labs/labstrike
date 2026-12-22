@@ -17,8 +17,18 @@ as release notes; the app shows them on *About & updates*.
   dashboard asks for it when no such address lies within `SCOPE_ALLOWED_SUBNETS`. **Set this
   after upgrading an existing installation.**
 
+- **Action log**: every new line gets a seal (HMAC) with a key outside the database. Existing lines
+  stay valid. *Erase contact details* on the action log page removes contact details from
+  engagement forms without changing a line or the chain.
+- `SLEUTEL_DIR` (and `KEY_DIR` for the host folder in `.env`): where the app keeps the keys it makes
+  itself, apart from the results. Existing keys are taken over at the first start. **After
+  upgrading, delete the old copies**, see `docs/backup.md`.
+
 ### Changed
 
+- **Source stack: the orchestrator no longer mounts the Docker socket.** A new container,
+  `docker-proxy`, lets it run commands in the tool containers and refuses everything else. The
+  orchestrator also drops nearly all capabilities.
 - **Self-update** refuses a release tag that moved since this installation first saw it, or that is
   not on the default branch. With `deploy/release-signers` present, the tag must also be signed by
   one of those SSH keys. See *Verifying releases* in `docs/updaten.md`.
@@ -35,11 +45,16 @@ as release notes; the app shows them on *About & updates*.
   number left out, and there is a limit on such rows for all addresses together.
 - **Sign-in** counts attempts per client address before the password check and runs a limited
   number of checks at the same time (`LOKAAL_MAX_HASHES`, default 2).
-- **Compose files**: the orchestrator and database containers have a memory and process limit
-  (`ORCH_MEM_LIMIT`, default 2g, and `DB_MEM_LIMIT`, default 1g, in `.env`).
+- **Compose files**: every container has a limit on memory, processes and open files, including the
+  tool containers. Defaults and names are in `.env.example`; change them in `.env`.
+- **Backups made by an update** no longer contain the vault and session keys.
+- **Deep profile**: ZAP gets a fixed amount of memory (`DIEP_ZAP_GEHEUGEN_MB`, default 1024) instead
+  of a quarter of the host's.
 
 ### Fixed
 
+- **Cancel run** only accepts a run that is in progress. A request for a number that did not exist
+  yet could stop a later run.
 - **ClusterForge sync** only fills in the VM type and pentest window of an existing target when they
   are still empty. A different value is shown as a proposal on the target page.
 - **The autonomous cycle is no longer skipped by the light scans.** Both use the same slot and

@@ -153,6 +153,10 @@ def test_geslaagde_update(box):
     assert (bdir / "db.dump").read_text().strip() == "DUMP"
     assert (bdir / "commit.txt").read_text().strip() == box.v1
     assert (bdir / "config.tgz").exists()
+    # De sleutels horen niet naast de databasedump.
+    namen = subprocess.run(["tar", "-tzf", str(bdir / "config.tgz")], capture_output=True, text=True).stdout
+    assert "config/x.json" in namen
+    assert "geheim_sleutel" not in namen and "session_secret" not in namen
     assert oct((bdir / "db.dump").stat().st_mode)[-3:] == "600"
     # Back-up vóór de build; attacker mee omdat zijn Dockerfile wijzigde.
     i_dump = next(i for i, c in enumerate(calls) if "pg_dump" in c)

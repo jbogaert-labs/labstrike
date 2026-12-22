@@ -856,7 +856,7 @@ $$ LANGUAGE plpgsql;
 -- UPDATE / DELETE / TRUNCATE: altijd weigeren. Het logboek is append-only.
 CREATE OR REPLACE FUNCTION action_log_onveranderlijk() RETURNS trigger AS $$
 BEGIN
-    RAISE EXCEPTION 'action_log is onveranderlijk: % geweigerd', TG_OP
+    RAISE EXCEPTION '% is onveranderlijk: % geweigerd', TG_TABLE_NAME, TG_OP
         USING ERRCODE = 'insufficient_privilege';
 END;
 $$ LANGUAGE plpgsql;
@@ -877,6 +877,33 @@ CREATE OR REPLACE TRIGGER trg_action_log_geen_truncate
 -- eigenaar wordt door de triggers hierboven tegengehouden; als iemand die
 -- triggers uitschakelt, verraadt de hash-keten het.)
 REVOKE UPDATE, DELETE, TRUNCATE ON action_log FROM PUBLIC;
+
+-- Zegel per logregel: HMAC-SHA256 over "id:hash" met een sleutel die NIET in de database
+-- staat (backend/actielog.py). WAAROM: de keten hierboven gebruikt geen geheim, dus wie de
+-- triggers kan uitschakelen, kan ze helemaal opnieuw berekenen. Een zegel kan die niet maken.
+-- Aparte tabel: de kanonieke vorm, en dus elke bestaande hash, blijft gelijk.
+CREATE TABLE IF NOT EXISTS action_log_zegel (
+    action_id   BIGINT PRIMARY KEY REFERENCES action_log(id),
+    sleutel_id  TEXT NOT NULL,                  -- kort kenmerk van de sleutel, niet de sleutel zelf
+    hmac        TEXT NOT NULL
+);
+CREATE OR REPLACE TRIGGER trg_action_log_zegel_geen_wijziging
+    BEFORE UPDATE OR DELETE ON action_log_zegel
+    FOR EACH ROW EXECUTE FUNCTION action_log_onveranderlijk();
+CREATE OR REPLACE TRIGGER trg_action_log_zegel_geen_truncate
+    BEFORE TRUNCATE ON action_log_zegel
+    FOR EACH STATEMENT EXECUTE FUNCTION action_log_onveranderlijk();
+REVOKE UPDATE, DELETE, TRUNCATE ON action_log_zegel FROM PUBLIC;
+
+-- Contactgegevens die bij een logregel horen, bewust WEL te wissen. De regel in action_log
+-- houdt enkel 'ref' en een controlegetal met zout over; na een DELETE hier is de keten nog
+-- intact en zijn de gegevens weg.
+CREATE TABLE IF NOT EXISTS action_log_persoon (
+    ref         TEXT PRIMARY KEY,
+    zout        TEXT NOT NULL,
+    gegevens    TEXT NOT NULL,                  -- JSON: veldnaam -> waarde
+    ts          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 
 -- =============================================================================
 -- ONTDUBBELEN  (backend/ontdubbel.py)

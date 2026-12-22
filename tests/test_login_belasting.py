@@ -157,7 +157,7 @@ def test_compose_begrensd(pad):
     for naam in ("db", "orchestrator"):
         d = diensten[naam]
         assert re.search(r"\d+[mg]\}?$", str(d["mem_limit"])), naam
-        assert 0 < int(d["pids_limit"]) <= 1024, naam
+        assert 0 < int(re.search(r"(\d+)\}?$", str(d["pids_limit"])).group(1)) <= 1024, naam
 
 
 def test_route_429_en_503(monkeypatch):
