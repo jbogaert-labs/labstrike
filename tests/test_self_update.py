@@ -4,7 +4,7 @@
 # WAT:   draait het echte script tegen een echte lokale git-'origin' met release-tags,
 #        een nep-'docker compose' (logt zijn argumenten, kan falen) en een nep-curl
 #        (antwoordt /health met de commit die nu uitgecheckt is). Gedekt: geen verzoek,
-#        ongeldige tag, ClusterForge-installatie, onbestaande tag, mislukte back-up
+#        ongeldige, verplaatste, losse of niet-ondertekende tag, ClusterForge-installatie, onbestaande tag, mislukte back-up
 #        (niets gewijzigd), geslaagde update (back-up + status + release-modus),
 #        mislukte healthcheck (rollback incl. DB) en een mislukte rollback (exit 2).
 # WAAROM: dit script wijzigt een live installatie op één klik. Een fout erin merk je
@@ -21,6 +21,13 @@ import pytest
 SCRIPT = Path(__file__).resolve().parents[1] / "deploy" / "self-update.sh"
 pytestmark = pytest.mark.skipif(not (shutil.which("git") and shutil.which("flock")),
                                 reason="git en flock nodig")
+
+
+@pytest.fixture(autouse=True)
+def _eigen_git(monkeypatch):
+    # De git-instellingen van de machine (hooks, ondertekenprogramma) doen niet mee.
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
 
 
 def _git(cwd, *args):
@@ -173,3 +180,76 @@ def test_rollback_faalt_ook(box):
     code, _, err = box.draai()
     assert code == 2 and "handmatig" in err.lower()
     assert box.status()["fase"] == "rollback_mislukt"
+
+
+# --- Welke tag is te vertrouwen? -----------------------------------------------
+def _verplaats(box, tag):
+    _git(box.werk, "tag", "-f", tag)
+    _git(box.werk, "push", "-q", "-f", "origin", f"refs/tags/{tag}")
+
+
+def test_verplaatste_tag_geweigerd(box):
+    _git(box.stack, "fetch", "-q", "--tags", "origin")            # de box kent v1.1.0 al
+    box.commit({"backend/a.py": "anders"})
+    _verplaats(box, "v1.1.0")
+    box.verzoek("v1.1.0")
+    code, calls, err = box.draai()
+    assert code == 1 and box.head() == box.v1 and not any("up -d" in c for c in calls)
+    assert box.status()["fase"] == "geweigerd" and "verplaatst" in box.status()["stap"]
+    assert _git(box.stack, "rev-parse", "v1.1.0") == box.v2       # lokale tag blijft staan
+    _git(box.stack, "tag", "-d", "v1.1.0")                        # bewust aanvaard
+    box.verzoek("v1.1.0")
+    code, _, err = box.draai()
+    assert code == 0, err
+
+
+def test_andere_verplaatste_tag_blokkeert_niet(box):
+    _verplaats(box, "v1.0.0")
+    box.verzoek("v1.1.0")
+    code, _, err = box.draai()
+    assert code == 0, err
+    assert _git(box.stack, "rev-parse", "v1.0.0") == box.v1
+
+
+def test_tag_buiten_de_hoofdtak_geweigerd(box):
+    _git(box.werk, "checkout", "-q", "-b", "los")
+    (box.werk / "backend/a.py").write_text("los")
+    _git(box.werk, "commit", "-q", "-am", "los")
+    _git(box.werk, "tag", "v1.2.0")
+    _git(box.werk, "push", "-q", "origin", "v1.2.0")
+    box.verzoek("v1.2.0")
+    code, _, _ = box.draai()
+    assert code == 1 and box.head() == box.v1 and "hoofdtak" in box.status()["stap"]
+
+
+def test_origin_onbereikbaar(box):
+    box.origin.rename(box.tmp / "weg.git")
+    box.verzoek("v1.1.0")
+    code, _, _ = box.draai()
+    assert code == 1 and box.status()["fase"] == "mislukt" and box.head() == box.v1
+
+
+@pytest.mark.skipif(not shutil.which("ssh-keygen"), reason="ssh-keygen nodig")
+def test_ondertekende_tags(box):
+    for naam in ("goed", "fout"):
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(box.tmp / naam)], check=True)
+    (box.stack / "deploy").mkdir(exist_ok=True)
+    (box.stack / "deploy" / "release-signers").write_text("t@t " + (box.tmp / "goed.pub").read_text())
+
+    def teken(tag, sleutel):
+        _git(box.werk, "-c", "gpg.format=ssh", "-c", f"user.signingkey={box.tmp / sleutel}.pub",
+             "tag", "-s", "-m", tag, tag)
+        _git(box.werk, "push", "-q", "origin", f"refs/tags/{tag}")
+
+    def update(tag):
+        box.verzoek(tag)
+        return box.draai()[0]
+
+    assert update("v1.1.0") == 1 and "handtekening" in box.status()["stap"]     # niet ondertekend
+    teken("v1.2.0", "fout")
+    assert update("v1.2.0") == 1 and "handtekening" in box.status()["stap"]     # verkeerde sleutel
+    teken("v1.3.0", "goed")
+    _git(box.werk, "push", "-q", "origin", "refs/tags/v1.3.0:refs/tags/v1.4.0")
+    assert update("v1.4.0") == 1 and "handtekening" in box.status()["stap"]     # andere naam
+    assert box.head() == box.v1
+    assert update("v1.3.0") == 0 and box.head() == box.v2

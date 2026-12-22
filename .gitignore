@@ -31,6 +31,7 @@ deploy/.deploy-onvoltooid
 # Over & updates: verzoek/status van de zelfupdate en de release-modus van de box
 update/
 deploy/.release-modus
+deploy/release-signers
 __pycache__/
 *.pyc
 

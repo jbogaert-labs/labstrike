@@ -19,6 +19,9 @@ as release notes; the app shows them on *About & updates*.
 
 ### Changed
 
+- **Self-update** refuses a release tag that moved since this installation first saw it, or that is
+  not on the default branch. With `deploy/release-signers` present, the tag must also be signed by
+  one of those SSH keys. See *Verifying releases* in `docs/updaten.md`.
 - **Local accounts**: the lock after `LOKAAL_SLOT_POGINGEN` failed sign-ins allows a small fixed
   number of checks until it ends; the right password and code, or the new command
   `python -m backend.lokale_accounts ontgrendelen <name>`, lifts it. A lock is written to the
@@ -42,7 +45,7 @@ as release notes; the app shows them on *About & updates*.
 - **The autonomous cycle is no longer skipped by the light scans.** Both use the same slot and
   window; they now take turns, wait for each other inside the window and still never run at the
   same time. The dashboard says so when a cycle is skipped twice or more in a row.
-- **Self-update: a tag moved upstream no longer blocks the update.** `deploy/self-update.sh` now fetches with `git fetch --force --tags`. Before, Git refused to overwrite a local tag that had moved upstream ("would clobber existing tag"), so the update stopped with "git fetch failed".
+- **Self-update: another tag that moved upstream no longer blocks the update.** `deploy/self-update.sh` now fetches only the requested tag. Before, Git refused to overwrite a local tag that had moved upstream ("would clobber existing tag"), so the update stopped with "git fetch failed".
 
 ## [0.11.0] - 2026-12-21
 
