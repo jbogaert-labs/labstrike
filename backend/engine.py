@@ -165,6 +165,20 @@ def run_attack(ip: str, port, tool_template: str, *, target_id: int | None = Non
     except actielog.ActielogFout as e:
         raise EngineError(str(e))
 
+    try:
+        return _voer_aanval_uit(ip, commando, volledig, in_shell, pidpad, basis, xml_in_container,
+                                start_id, stop, target_id, run_id)
+    finally:
+        # Ook na een fout het afbreekverzoek vergeten.
+        if run_id is not None:
+            with _afbreken_lock:
+                _afbreken.discard(run_id)
+
+
+def _voer_aanval_uit(ip, commando, volledig, in_shell, pidpad, basis, xml_in_container,
+                     start_id, stop, target_id, run_id) -> dict:
+    """Het uitvoerende deel van run_attack (na de streng gelogde start)."""
+    is_nmap = xml_in_container is not None
     # De attacker-container ophalen en het commando starten. Faalt dit (container
     # weg/gestopt, socket onbereikbaar), dan gooien we EngineError zodat de run
     # netjes als 'mislukt' wordt vastgelegd en de snapshot alsnog opgeruimd wordt.
@@ -221,9 +235,6 @@ def run_attack(ip: str, port, tool_template: str, *, target_id: int | None = Non
         resultaat=("gestopt (STOP/afbreken), " if gestopt else "") + f"exit {resultaat.exit_code}",
         details={"start_id": start_id, "duur_s": duur, "logpad": logpad},
     )
-    if run_id is not None:
-        with _afbreken_lock:
-            _afbreken.discard(run_id)
 
     # XML uit de container halen en lokaal bewaren (voor de ClusterForge-upload).
     xml_pad = None

@@ -13,14 +13,18 @@
 #        sleutel, die apart staat.
 # SLEUTEL: GEHEIM_SLEUTEL_FILE (standaard config/geheim_sleutel, 600, read-only mount,
 #        NIET in de results-map). Ontbreekt die, dan maakt de app er één aan in
-#        RESULTS_DIR/sleutel/geheim_sleutel (700/600, andere map dan de geheimen) en
-#        waarschuwt één keer om hem naar config/ te verplaatsen. Oude bestanden in klare
+#        SLEUTEL_DIR/geheim_sleutel (700/600). Zonder SLEUTEL_DIR is dat RESULTS_DIR/sleutel,
+#        en dan waarschuwt ze één keer: een back-up van results/ bevat dan ook de sleutel.
+#        bereid_voor() neemt bij de start bestaande sleutels uit de oude map over; de oude
+#        kopie blijft staan tot de beheerder ze wist. Oude bestanden in klare
 #        tekst worden bij het lezen herkend en meteen versleuteld herschreven.
 # NOOIT: de waarde of de sleutel loggen; foutmeldingen noemen enkel het soort fout.
 # =============================================================================
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import os
 import secrets as _secrets
 import threading
@@ -41,8 +45,90 @@ class GeheimFout(RuntimeError):
     """Sleutel onbruikbaar of bestand niet te ontsleutelen (geen inhoud in de tekst)."""
 
 
+def _oude_map() -> str:
+    """Waar versies zonder SLEUTEL_DIR hun automatische sleutels bewaarden."""
+    return os.path.join(config.RESULTS_DIR, "sleutel")
+
+
+def _sleutelmap() -> str:
+    return config.SLEUTEL_DIR or _oude_map()
+
+
 def _auto_pad() -> str:
-    return os.path.join(config.RESULTS_DIR, "sleutel", "geheim_sleutel")
+    return os.path.join(_sleutelmap(), "geheim_sleutel")
+
+
+def bereid_voor() -> None:
+    """Bij de start, enkel met SLEUTEL_DIR: neem bestaande sleutels over uit de oude map en
+    zorg dat er een sessiesleutel staat. Bestaande installaties houden zo hun sleutels:
+    niemand hoeft opnieuw in te loggen en alle geheimen blijven leesbaar. De oude kopie
+    wissen we bewust niet zelf (terug naar een vorige versie moet kunnen); de log zegt
+    dat het mag. Nooit-fataal: lukt het niet, dan geldt het oude gedrag."""
+    if not config.SLEUTEL_DIR or os.path.realpath(config.SLEUTEL_DIR) == os.path.realpath(_oude_map()):
+        return
+    try:
+        os.makedirs(config.SLEUTEL_DIR, mode=0o700, exist_ok=True)
+        os.chmod(config.SLEUTEL_DIR, 0o700)
+    except OSError as e:
+        _log.warning("sleutelmap %s niet bruikbaar (%s)", config.SLEUTEL_DIR, type(e).__name__)
+        config.SLEUTEL_DIR = ""
+        return
+    achter = []
+    for naam in ("geheim_sleutel", "session_secret"):
+        oud, nieuw = os.path.join(_oude_map(), naam), os.path.join(config.SLEUTEL_DIR, naam)
+        try:
+            with open(oud, "rb") as fh:
+                inhoud = fh.read()
+        except OSError:
+            inhoud = b""
+        try:
+            if inhoud and not os.path.exists(nieuw):
+                _schrijf_nieuw(nieuw, inhoud)
+                _log.info("%s overgenomen in %s", naam, config.SLEUTEL_DIR)
+            with open(nieuw, "rb") as fh:
+                if inhoud and fh.read() == inhoud:
+                    achter.append(oud)
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            _log.warning("%s niet overgenomen in %s: %s", naam, config.SLEUTEL_DIR, type(e).__name__)
+            config.SLEUTEL_DIR = ""     # alles of niets: dan blijft de oude map in gebruik
+            return
+    if achter:
+        _log.warning("sleutels staan nu in %s; na een controle mag je de oude kopie wissen: %s",
+                     config.SLEUTEL_DIR, ", ".join(achter))
+    # Sessiesleutel: een ingesteld, bruikbaar bestand gaat voor.
+    if len(_lees_tekst(config.AUTH_SESSION_SECRET_FILE)) < 32:
+        pad = os.path.join(config.SLEUTEL_DIR, "session_secret")
+        try:
+            if not os.path.exists(pad):
+                _schrijf_nieuw(pad, _secrets.token_urlsafe(48).encode("ascii"))
+            config.AUTH_SESSION_SECRET_FILE = pad
+        except OSError as e:
+            _log.warning("sessiesleutel niet bewaard in %s: %s", config.SLEUTEL_DIR, type(e).__name__)
+
+
+def _lees_tekst(pad: str) -> str:
+    try:
+        with open(pad, encoding="utf-8") as fh:
+            return fh.read().strip()
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
+def _schrijf_nieuw(pad: str, inhoud: bytes) -> None:
+    """600 vanaf de eerste byte, volledig of niet (tijdelijk bestand + link). Bestaat het
+    pad intussen (ander proces), dan blijft dat staan."""
+    tmp = f"{pad}.{os.getpid()}.tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(inhoud)
+        os.link(tmp, pad)
+    except FileExistsError:
+        pass
+    finally:
+        os.unlink(tmp)
 
 
 def _lees_sleutelbestand(pad: str) -> bytes | None:
@@ -87,7 +173,8 @@ def sleutels() -> list[bytes]:
     automatische sleutel versleuteld zijn nadat Jonas config/geheim_sleutel zette
     (die worden bij het lezen meteen met de hoofdsleutel herschreven)."""
     global _sleutel_cache, _gewaarschuwd
-    sleutel_id = (config.GEHEIM_SLEUTEL_FILE, _auto_pad())
+    oud_pad = os.path.join(_oude_map(), "geheim_sleutel")
+    sleutel_id = (config.GEHEIM_SLEUTEL_FILE, _auto_pad(), oud_pad)
     if _sleutel_cache and _sleutel_cache[0] == sleutel_id:
         return _sleutel_cache[1]
     with _lock:
@@ -96,14 +183,26 @@ def sleutels() -> list[bytes]:
         if hoofd is None:
             hoofd = auto or _maak_auto()
             auto = None
-            if not _gewaarschuwd:
-                _log.warning("geheimsleutel staat in de results-map (automatisch aangemaakt); verplaats "
-                             "hem naar config/geheim_sleutel (600) zodat een back-up van results/ "
-                             "alleen niets ontsleutelt")
+            if not _gewaarschuwd and _sleutelmap() == _oude_map():
+                _log.warning("geheimsleutel staat in de results-map (automatisch aangemaakt); zet "
+                             "SLEUTEL_DIR op een andere map of verplaats hem naar config/geheim_sleutel "
+                             "(600), zodat een back-up van results/ alleen niets ontsleutelt")
                 _gewaarschuwd = True
-        lijst = [hoofd] + ([auto] if auto and auto != hoofd else [])
+        # Ook de sleutel uit de oude map kan nog nodig zijn om te lezen (SLEUTEL_DIR later gezet).
+        oud = _lees_sleutelbestand(oud_pad) if oud_pad != _auto_pad() else None
+        lijst = [hoofd]
+        for extra in (auto, oud):
+            if extra and extra not in lijst:
+                lijst.append(extra)
         _sleutel_cache = (sleutel_id, lijst)
         return lijst
+
+
+def afgeleide_sleutels(doel: str) -> list[bytes]:
+    """Aparte 32-byte sleutels voor een ander doel (bv. het zegel van het actielogboek),
+    afgeleid van de kluissleutels. Zo is er geen tweede sleutelbestand te bewaren, en
+    verraadt een afgeleide sleutel nooit de kluissleutel. De eerste is de huidige."""
+    return [hmac.new(k, b"afgeleid:" + doel.encode("utf-8"), hashlib.sha256).digest() for k in sleutels()]
 
 
 def versleutel(waarde: str, context: str) -> str:

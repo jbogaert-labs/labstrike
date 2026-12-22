@@ -66,7 +66,8 @@ def test_testssl_pint_ip_en_zap_passief():
     argv = scanner.cmd_testssl("app.example.com", 8443, "10.0.250.60", "/tmp/x.json", 60)
     assert argv[argv.index("--ip") + 1] == "10.0.250.60" and argv[-1] == "app.example.com:8443"
     zap = scanner.cmd_zap("https://app.example.com", "r.json", 60)
-    assert zap[2] == "zap-baseline.py" and "-silent" in zap and "-I" in zap
+    assert zap[2] == "zap-baseline.py" and "-I" in zap
+    assert zap[zap.index("-z") + 1] == "-silent -Xmx1024m"
     assert "zap-full-scan.py" not in zap and "-a" not in zap
 
 
@@ -290,7 +291,7 @@ def nep_tools(monkeypatch):
                                                  "riskcode": "2", "confidence": "2", "instances": []}]}]}),
     }
 
-    def voer_uit(container, argv, *, doel, stop, run_id):
+    def voer_uit(container, argv, *, doel, stop, run_id, omgeving=None):
         tool = {"nmap": "nmap", "testssl.sh": "testssl", "nuclei": "nuclei", "zap-baseline.py": "zap"}[argv[2]]
         gedraaid.append((tool, container, argv, doel, run_id))
         return 0, uitvoer.get(tool, "")
@@ -299,6 +300,7 @@ def nep_tools(monkeypatch):
         return bestanden["zap" if "zap" in pad else "testssl"]
     monkeypatch.setattr(scanner, "voer_uit", voer_uit)
     monkeypatch.setattr(scanner, "lees_bestand", lees)
+    monkeypatch.setattr(scanner, "zet_hosts", lambda *a: {})
     return gedraaid
 
 

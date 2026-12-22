@@ -217,13 +217,20 @@ def host_toegelaten(host: str | None) -> bool:
 
 
 def _log_geweigerd(scope, reden: str) -> None:
-    """Weigering in het actielogboek. Nooit-fataal: een kapotte log mag de
-    weigering zelf niet tegenhouden."""
+    """Weigering in het actielogboek, hooguit één rij per adres per minuut (deze laag
+    komt vóór de login). Nooit-fataal: een kapotte log mag de weigering zelf niet
+    tegenhouden."""
     try:
-        from . import actielog
+        from . import actielog, auth
+        adres = auth.client_adres(scope)
+        loggen, onderdrukt = actielog._anoniem_toelaten(adres, "(cross-site)")
+        if not loggen:
+            return
         actielog.log_actie("http.geweigerd", actor="web", doel=scope.get("path", ""),
                            commando=f"{scope.get('method')} {scope.get('path', '')}",
-                           resultaat=f"HTTP 403 cross-site: {reden}"[:300])
+                           resultaat=f"HTTP 403 cross-site: {reden}"[:300],
+                           details={"client_ip": adres,
+                                    **({"onderdrukt_vorige_minuut": onderdrukt} if onderdrukt else {})})
     except Exception as e:
         _log.warning("cross-site weigering niet gelogd: %s", e)
 

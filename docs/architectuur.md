@@ -18,7 +18,7 @@ Everything runs on the AI host as three containers from `docker-compose.yml`.
 | Component | What | Network | Trust |
 |---|---|---|---|
 | `db` (PostgreSQL 16) | Targets, catalogue, runs, findings, engagements, action log | Only the compose network, no port exposed | Holds the last line of defence (triggers) |
-| `orchestrator` (FastAPI) | Web UI, API, all gates, background threads | Port 8090 on the LAN (`WEB_PORT` in compose) | Decides whether something is allowed. Has the docker socket |
+| `orchestrator` (FastAPI) | Web UI, API, all gates, background threads | Port 8090 on the LAN (`WEB_PORT` in compose) | Decides whether something is allowed. Starts tools through `docker-proxy`, does not have the Docker socket |
 | `attacker` (Kali) | Only executes the commands the orchestrator gives it | `network_mode: host`, `NET_RAW`/`NET_ADMIN` | Not trusted with decisions. Knows no secrets |
 
 Outside the box:
@@ -193,7 +193,7 @@ orchestrator. The code only reads them when they are used.
 | NVD API key | `NVD_API_KEY_FILE` |
 | Metrics token | `METRICS_TOKEN_FILE` |
 | GitHub read token for the code-scan module (Scorecard, private repositories) | `CODESCAN_GITHUB_TOKEN_FILE` (passed only in the environment of the one command that needs it, never in argv or the action log) |
-| Key for the encrypted audit secrets (infra/db modules) | `GEHEIM_SLEUTEL_FILE` (32 bytes hex/base64; without a file: automatic key in `RESULTS_DIR/sleutel/` + a warning) |
+| Key for the encrypted audit secrets (infra/db modules) | `GEHEIM_SLEUTEL_FILE` (32 bytes hex/base64; without a file: automatic key in `SLEUTEL_DIR`, or in `RESULTS_DIR/sleutel/` + a warning when that is empty). The HMAC key of the action log is derived from it |
 
 Exception: the database password (`POSTGRES_PASSWORD`) lives in `config.env`, because the
 official postgres image only reads it that way. `config.env` is not in git.
@@ -282,9 +282,9 @@ list (`runner.execute_run`, #153).
 
 ### Known residual risks
 
-- The orchestrator has the docker socket and is therefore effectively root on the AI host.
-  That is accepted because the box is dedicated to this; whoever takes over the
-  orchestrator has the box.
+- Whoever takes over the orchestrator can run commands in the tool containers through
+  `docker-proxy`, also outside the gates. The proxy (`backend/dockerproxy.py`) refuses other
+  containers, new containers and privileged commands, so this does not give root on the host.
 - The attacker runs with `network_mode: host` and can therefore reach everything the box
   can reach. Only the gates in the orchestrator keep it within scope.
 - `AUTH_ENABLED=false` disables the login completely. Only use it as an emergency valve.

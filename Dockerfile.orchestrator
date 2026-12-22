@@ -63,7 +63,9 @@ ENV ORCH_APP_VERSIE=$APP_VERSIE ORCH_BUILD_DATUM=$BUILD_DATUM
 
 # Resultatenmap (ook als volume gemount in docker-compose.yml). Owned by the
 # non-root user: a fresh named volume copies this ownership on first mount.
-RUN mkdir -p /app/results && chown 10001:10001 /app/results
+# /app/sleutel (SLEUTEL_DIR in the compose files): keys, apart from the data they protect.
+RUN mkdir -p /app/results /app/sleutel && chown 10001:10001 /app/results /app/sleutel \
+ && chmod 700 /app/sleutel
 USER 10001:10001
 
 EXPOSE 8000

@@ -1,9 +1,10 @@
 # =============================================================================
 # docker-compose.yml  -  De hele fase-1-stack in één bestand
 # =============================================================================
-# WAT:   Vijf containers op de AI-box:
+# WAT:   De containers op de AI-box:
 #          - db          : PostgreSQL (de exploit-tracker)
 #          - orchestrator: FastAPI web-UI + API + aanval-logica
+#          - docker-proxy: beperkte toegang tot de Docker-socket (enkel tools starten)
 #          - attacker    : Kali-container die de aanval-commando's draait
 #          - scanner     : lichte nmap/testssl/nuclei-container (profiel 'diep', 13-12)
 #          - zap         : OWASP ZAP voor de passieve baseline (profiel 'diep', 13-12)
@@ -14,10 +15,22 @@
 #         attacker-container, niet op de host (dat was juist de reden om GEEN
 #         Kali-repo op de host te zetten).
 #
+# GRENZEN: elke dienst heeft een maximum aan geheugen, processen en open bestanden, zodat
+#         één tool de host niet kan stilleggen. Aan te passen in .env (zie .env.example).
+#
 # Starten:  cd orchestrator && cp config/config.env.example config/config.env
 #           (config invullen) && docker compose up -d --build
 # Bekijken: http://<AI-box-IP>:8000
 # =============================================================================
+
+# Open files: enough for a scanner with many connections. No core dumps (they can hold
+# passwords from memory).
+# Not above the limit of the Docker daemon itself: then no container would start.
+x-ulimits: &ulimits
+  nofile:
+    soft: ${NOFILE_LIMIT:-16384}
+    hard: ${NOFILE_LIMIT:-16384}
+  core: 0
 
 services:
 
@@ -32,7 +45,8 @@ services:
     # Grenzen: één dienst mag de host nooit zonder geheugen of processen zetten.
     # Meer nodig (bv. heel grote rapporten)? Zet DB_MEM_LIMIT in .env.
     mem_limit: ${DB_MEM_LIMIT:-1g}
-    pids_limit: 256
+    pids_limit: ${DB_PIDS_LIMIT:-256}
+    ulimits: *ulimits
     env_file: ./config/config.env
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -48,9 +62,8 @@ services:
 
   # ---------------------------------------------------------------------------
   # Orchestrator: de web-UI + API + aanval-logica.
-  # Mount de docker-socket zodat hij commando's in de attacker-container kan
-  # starten ('docker exec'). LET OP: toegang tot de docker-socket = root op de
-  # host. Aanvaardbaar op deze toegewijde AI-box; zie README (veiligheid).
+  # Start commando's in de toolcontainers via docker-proxy hieronder. De docker-socket
+  # zelf is hier NIET gemount: volle toegang daartoe is root op de host.
   # ---------------------------------------------------------------------------
   orchestrator:
     build:
@@ -65,25 +78,40 @@ services:
         APP_VERSIE: ${APP_VERSIE:-}
         BUILD_DATUM: ${BUILD_DATUM:-}
     container_name: pentest-orchestrator
-    # Root on purpose here (the image itself runs as uid 10001): this stack drives the
-    # attacker container through the Docker socket and writes to host bind mounts
-    # (./results, ./update) that are owned by root on existing installs.
+    # Root inside the container (the image itself runs as uid 10001), because ./config,
+    # ./results and ./update are host folders owned by root on existing installs. Without
+    # the Docker socket and with nearly every capability dropped, that root cannot leave
+    # the container. DAC_OVERRIDE and FOWNER: read and tidy up files in those folders
+    # that belong to another host user.
     user: "0:0"
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE, FOWNER]
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
     # Grenzen: één dienst mag de host nooit zonder geheugen of processen zetten.
     # Meer nodig (bv. heel grote rapporten)? Zet ORCH_MEM_LIMIT in .env.
     mem_limit: ${ORCH_MEM_LIMIT:-2g}
-    pids_limit: 512
+    pids_limit: ${ORCH_PIDS_LIMIT:-512}
+    ulimits: *ulimits
     env_file: ./config/config.env
+    environment:
+      DOCKER_HOST: unix:///run/docker-proxy/docker.sock
+      # Keys the app makes itself, outside ./results and ./config. Existing keys in
+      # ./results/sleutel are taken over at the first start (docs/backup.md).
+      SLEUTEL_DIR: /app/sleutel
     depends_on:
       db:
+        condition: service_healthy
+      docker-proxy:
         condition: service_healthy
     ports:
       - "${WEB_PORT:-8090}:8000"
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock   # om de attacker aan te sturen
+      - docker-proxy:/run/docker-proxy               # beperkte socket, zie docker-proxy
       - ./results:/app/results                       # ruwe aanval-output bewaren
       - ./config:/app/config:ro
+      # Elsewhere on the host, for example on another disk: KEY_DIR=/path in .env.
+      - ${KEY_DIR:-./keys}:/app/sleutel
       # Over & updates (13-12): hier legt de app een updateverzoek; de host-updater
       # (deploy/self-update.sh via de systemd-path-unit) schrijft er de status. Enkel
       # deze map is schrijfbaar; config/ blijft read-only.
@@ -91,6 +119,45 @@ services:
     extra_hosts:
       # Zodat de container de Ollama op de HOST kan bereiken (host.docker.internal).
       - "host.docker.internal:host-gateway"
+
+  # ---------------------------------------------------------------------------
+  # Docker proxy: the only service with the Docker socket. Passes on "run this command in
+  # a tool container" and refuses everything else, including privileged commands and other
+  # containers (backend/dockerproxy.py). No network; the orchestrator reaches it through a
+  # Unix socket in the shared volume.
+  # ---------------------------------------------------------------------------
+  docker-proxy:
+    build:
+      context: .
+      dockerfile: Dockerfile.orchestrator
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-onbekend}
+        APP_VERSIE: ${APP_VERSIE:-}
+        BUILD_DATUM: ${BUILD_DATUM:-}
+    container_name: pentest-docker-proxy
+    restart: unless-stopped
+    command: ["python", "-m", "backend.dockerproxy"]
+    # Root only to open the socket (root:docker, 660); no capabilities, read-only.
+    user: "0:0"
+    network_mode: none
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    mem_limit: 256m
+    pids_limit: 128
+    ulimits: *ulimits
+    # Same settings as the orchestrator: the names of the tool containers.
+    env_file: ./config/config.env
+    environment:
+      LOG_BESTAND: ""
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - docker-proxy:/run/docker-proxy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.socket(socket.AF_UNIX).connect('/run/docker-proxy/docker.sock')"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
 
   # ---------------------------------------------------------------------------
   # Attacker: langdraaiende Kali-container die de aanval-commando's uitvoert.
@@ -104,6 +171,9 @@ services:
       dockerfile: Dockerfile.attacker
     container_name: pentest-attacker
     restart: unless-stopped
+    mem_limit: ${ATTACKER_MEM_LIMIT:-2g}
+    pids_limit: ${ATTACKER_PIDS_LIMIT:-1024}
+    ulimits: *ulimits
     network_mode: host
     # WAAROM capabilities: nmap heeft voor -sS (SYN-scan) raw sockets nodig.
     cap_add:
@@ -124,6 +194,9 @@ services:
       dockerfile: Dockerfile.scanner
     container_name: pentest-scanner
     restart: unless-stopped
+    mem_limit: ${SCANNER_MEM_LIMIT:-2g}
+    pids_limit: ${SCANNER_PIDS_LIMIT:-1024}
+    ulimits: *ulimits
     network_mode: host
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -147,6 +220,9 @@ services:
       dockerfile: Dockerfile.codescan
     container_name: pentest-codescan
     restart: unless-stopped
+    mem_limit: ${CODESCAN_MEM_LIMIT:-4g}
+    pids_limit: ${CODESCAN_PIDS_LIMIT:-2048}
+    ulimits: *ulimits
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     read_only: true
@@ -166,6 +242,9 @@ services:
     image: ghcr.io/zaproxy/zaproxy:2.16.1
     container_name: pentest-zap
     restart: unless-stopped
+    mem_limit: ${ZAP_MEM_LIMIT:-2g}
+    pids_limit: ${ZAP_PIDS_LIMIT:-1024}
+    ulimits: *ulimits
     network_mode: host
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -188,6 +267,9 @@ services:
       dockerfile: Dockerfile.wireshark
     container_name: pentest-wireshark
     restart: unless-stopped
+    mem_limit: ${WIRESHARK_MEM_LIMIT:-1g}
+    pids_limit: ${WIRESHARK_PIDS_LIMIT:-256}
+    ulimits: *ulimits
     network_mode: host
     cap_drop: [ALL]
     cap_add: [NET_RAW, NET_ADMIN]
@@ -198,4 +280,5 @@ services:
 
 volumes:
   pgdata:
+  docker-proxy:
   codescan-data:

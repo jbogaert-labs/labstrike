@@ -8,9 +8,9 @@
 #             of main als er nog geen release is) als dit script niet al in een
 #             checkout draait;
 #          3. maakt config/config.env uit het voorbeeld met een WILLEKEURIG DB-
-#             wachtwoord, en config/session_secret (600) - nooit een vast geheim;
+#             wachtwoord, en een aparte map keys/ (700) voor de sleutels die de app maakt;
 #          4. start de stack (docker compose up -d --build) en toont de URL.
-#        Idempotent: een bestaande config/config.env of session_secret blijft staan.
+#        Idempotent: een bestaande config/config.env blijft staan.
 # WAAROM: Jonas 13-12 (publieke release): eenvoudige installatie met één regel:
 #          curl -fsSL https://raw.githubusercontent.com/<org>/pentesting/main/deploy/install.sh | sh
 # VEILIG: geen secrets in uitvoer of log; enkel POSIX sh; stopt bij de eerste fout.
@@ -61,10 +61,10 @@ if [ ! -f config/config.env ]; then
     grep -q '^DB_PASSWORD=' config/config.env && sed -i "s/^DB_PASSWORD=.*/DB_PASSWORD=$WW/" config/config.env
     unset WW
 fi
-if [ ! -s config/session_secret ]; then
-    geheim > config/session_secret
-    chmod 600 config/session_secret
-fi
+# Session and vault keys: the app makes them in keys/ at its first start, apart from the
+# data they protect (docs/backup.md). A key already in config/ stays in use.
+mkdir -p keys
+chmod 700 keys
 
 # --- 4. Starten -------------------------------------------------------------------
 if [ "${NO_START:-0}" = "1" ]; then

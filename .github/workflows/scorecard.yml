@@ -6,7 +6,7 @@
 #        the default branch and publishes the result to the Security tab and to
 #        the public Scorecard API (so a README badge can show it).
 # WHY:   an objective, external view on the repository's supply-chain hygiene,
-#        re-checked weekly and after every merge.
+#        re-checked weekly and on demand.
 # NOTE:  Scorecard verifies this workflow itself: keep the top-level permissions
 #        read-only and do not add top-level env or defaults, otherwise publishing
 #        the result is refused.
@@ -14,8 +14,6 @@
 name: Scorecard
 
 on:
-  push:
-    branches: [main]
   schedule:
     - cron: "29 4 * * 1"
   branch_protection_rule:
@@ -26,6 +24,7 @@ permissions: read-all
 jobs:
   analysis:
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     permissions:
       security-events: write   # upload the SARIF result
       id-token: write          # sign the result for the public Scorecard API

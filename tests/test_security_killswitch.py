@@ -131,3 +131,20 @@ def test_run_afbreken_doodt_enkel_die_run(traag, monkeypatch):
 def test_modules_stoppen_als_stand_onbekend(monkeypatch):
     monkeypatch.setattr(scheduler, "killswitch_actief", _db_weg)
     assert webpentest._killswitch() is True
+
+
+@pytest.mark.parametrize("rij, status, onthouden", [([], 404, False), ([{"status": "geslaagd"}], 303, False),
+                                                    ([{"status": "bezig"}], 303, True)])
+def test_afbreken_enkel_van_een_lopende_run(monkeypatch, rij, status, onthouden):
+    """Een nummer dat nog niet bestaat mag niet onthouden worden: het zou later die run stoppen."""
+    from fastapi.testclient import TestClient
+    from backend import actielog, main
+    monkeypatch.setattr(main.config, "AUTH_ENABLED", False)
+    monkeypatch.setattr(main.db, "query", lambda *a, **k: rij)
+    monkeypatch.setattr(actielog, "log_actie", lambda *a, **k: 1)
+    try:
+        r = TestClient(main.app).post("/runs/987654/afbreken", follow_redirects=False)
+        assert r.status_code == status and (987654 in engine._afbreken) is onthouden
+        assert TestClient(main.app).post(f"/runs/{2**40}/afbreken").status_code == 404
+    finally:
+        engine._afbreken.discard(987654)

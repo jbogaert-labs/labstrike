@@ -71,7 +71,11 @@ def check_in_scope(ip_str: str) -> None:
     #     catalogusaanvallen. Nu voor elke poort, los van SCOPE_NEVER_TOUCH.
     from .webscope import harde_nooit
     for net in harde_nooit():
-        if ip in ipaddress.ip_network(net, strict=False):
+        try:
+            verboden = ip in ipaddress.ip_network(net, strict=False)
+        except ValueError:   # fail-closed, zoals bij SCOPE_NEVER_TOUCH
+            raise ScopeError(f"foute regel in SCOPE_HOST_ADDRESSES ({net!r}): alles geblokkeerd")
+        if verboden:
             raise ScopeError(f"{ip} is de AI-server of de orchestrator zelf (harde nooit-aanraken-lijst)")
 
     # 4. Moet binnen minstens één toegestaan subnet vallen.

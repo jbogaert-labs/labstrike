@@ -8,7 +8,9 @@
 #          2. weigeren als deze installatie door ClusterForge beheerd wordt;
 #          3. BACK-UP: pg_dump van de DB (gecontroleerd met pg_restore --list) +
 #             tar van config/ + de huidige commit, in backup/update-<tijd>/ (600/700);
-#          4. git fetch --tags; enkel een tag die echt in origin staat;
+#          4. enkel de gevraagde tag ophalen; die moet in origin op de hoofdtak staan,
+#             niet verplaatst zijn sinds deze installatie hem kende, en ondertekend zijn
+#             als deploy/release-signers bestaat;
 #          5. checkout van de tag, schema + seeds (idempotent), orchestrator herbouwen
 #             (en attacker als zijn Dockerfile wijzigde), met APP_VERSIE/BUILD_DATUM;
 #          6. HEALTHCHECK: /health moet 200 geven met de nieuwe commit;
@@ -45,6 +47,9 @@ HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:${WEB_PORT:-8090}/health}"
 HEALTH_POGINGEN="${HEALTH_POGINGEN:-24}"     # x HEALTH_PAUZE s (standaard 2 minuten)
 HEALTH_PAUZE="${HEALTH_PAUZE:-5}"
 RELEASE_MODUS="${RELEASE_MODUS:-$STACK_DIR/deploy/.release-modus}"
+# Bestaat dit bestand (formaat 'allowed signers' van ssh-keygen), dan moet elke release-tag
+# met een van die sleutels ondertekend zijn. Zie docs/updaten.md.
+RELEASE_SIGNERS="${RELEASE_SIGNERS:-$STACK_DIR/deploy/release-signers}"
 
 log() {
     local regel; regel="$(printf '%s  %s' "$(date '+%F %T')" "$*")"
@@ -146,7 +151,9 @@ if ! $COMPOSE exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' 
     status mislukt "back-up mislukt - niets gewijzigd"
     exit 1
 fi
-tar -czf "$BDIR/config.tgz" config 2>/dev/null || { log "FOUT: config-back-up mislukt; update NIET uitgevoerd."; status mislukt "config-back-up mislukt - niets gewijzigd"; exit 1; }
+# Zonder de sleutels: naast de databasedump zouden ze alles ontsleutelen wat erin staat.
+# Een terugzetactie raakt config/ niet aan, dus ze blijven op hun plaats.
+tar -czf "$BDIR/config.tgz" --exclude=config/geheim_sleutel --exclude=config/session_secret config 2>/dev/null || { log "FOUT: config-back-up mislukt; update NIET uitgevoerd."; status mislukt "config-back-up mislukt - niets gewijzigd"; exit 1; }
 chmod 600 "$BDIR"/*
 log "back-up klaar: $BDIR"
 
@@ -224,16 +231,43 @@ terugzetten() {   # rollback naar $OUD + DB uit de dump
 
 # --- 4. Tag ophalen en controleren -----------------------------------------------
 status bezig "versie $TAG ophalen"
-if ! git fetch --quiet --force --tags origin 2>/dev/null; then
+# Enkel de gevraagde tag en de hoofdtak, elk in een eigen ref: andere tags doen niet mee
+# en een bekende lokale tag wordt nooit stil overschreven (--no-tags, geen refs/tags/).
+weiger() { log "geweigerd: $1"; status geweigerd "$2"; exit 1; }
+if ! git ls-remote --exit-code origin "refs/tags/$TAG" >/dev/null 2>&1; then
+    git ls-remote origin HEAD >/dev/null 2>&1 && weiger "tag $TAG bestaat niet in origin." "tag $TAG bestaat niet"
+    log "FOUT: origin niet bereikbaar; niets gewijzigd."
+    status mislukt "git fetch mislukt - niets gewijzigd"
+    exit 1
+fi
+if ! git fetch --quiet --no-tags origin "+refs/tags/$TAG:refs/zelfupdate/tag" "+HEAD:refs/zelfupdate/hoofdtak" 2>/dev/null; then
     log "FOUT: git fetch mislukt; niets gewijzigd."
     status mislukt "git fetch mislukt - niets gewijzigd"
     exit 1
 fi
-if ! NIEUW="$(git rev-parse --verify --quiet "refs/tags/$TAG^{commit}")"; then
-    log "geweigerd: tag $TAG bestaat niet in origin."
-    status geweigerd "tag $TAG bestaat niet"
-    exit 1
+NIEUW="$(git rev-parse --verify --quiet "refs/zelfupdate/tag^{commit}")" \
+    || weiger "tag $TAG wijst niet naar een commit." "tag $TAG wijst niet naar een commit"
+# Een release die deze installatie al kende, mag niet van commit veranderd zijn.
+BEKEND="$(git rev-parse --verify --quiet "refs/tags/$TAG^{commit}" || true)"
+[[ -z "$BEKEND" || "$BEKEND" == "$NIEUW" ]] \
+    || weiger "tag $TAG is in origin verplaatst (${BEKEND:0:9} -> ${NIEUW:0:9}). Klopt dat? Wis dan de lokale tag: git tag -d $TAG" \
+              "tag $TAG is in origin verplaatst (${BEKEND:0:9} - ${NIEUW:0:9})"
+# Een release staat altijd op de hoofdtak: een tag op een losse commit weigeren we.
+git merge-base --is-ancestor "$NIEUW" refs/zelfupdate/hoofdtak \
+    || weiger "tag $TAG staat niet op de hoofdtak van origin." "tag $TAG staat niet op de hoofdtak"
+# Optioneel: vertrouwde SSH-sleutels opgegeven = enkel een door hen ondertekende tag.
+# De naam IN de tag moet ook kloppen: anders telt een oude, geldig ondertekende release
+# onder een nieuwe naam mee.
+if [[ -e "$RELEASE_SIGNERS" ]]; then
+    if ! git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile="$RELEASE_SIGNERS" \
+             verify-tag refs/zelfupdate/tag >/dev/null 2>&1 \
+       || [[ "$(git cat-file tag refs/zelfupdate/tag | sed -n '1,/^$/s/^tag //p')" != "$TAG" ]]; then
+        weiger "tag $TAG heeft geen geldige handtekening van een sleutel in $RELEASE_SIGNERS." \
+               "tag $TAG heeft geen geldige handtekening"
+    fi
+    log "handtekening van $TAG gecontroleerd."
 fi
+[[ -n "$BEKEND" ]] || git update-ref "refs/tags/$TAG" "$(git rev-parse refs/zelfupdate/tag)"
 GEWIJZIGD="$(git diff --name-only "$OUD" "$NIEUW")"
 
 # Vanaf hier wordt er iets gewijzigd: elke fout = rollback.

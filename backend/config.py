@@ -107,6 +107,10 @@ class Config:
     SCOPE_NEVER_TOUCH = [
         s.strip() for s in os.environ.get("SCOPE_NEVER_TOUCH", "").split(",") if s.strip()
     ]
+    # Adressen van de HOST waarop de orchestrator draait (IP's of CIDR's, komma's of spaties). In een container ziet de app enkel zijn eigen containeradres; deze adressen komen in dezelfde harde lijst: nooit een doel, voor geen enkele module. Een foute regel blokkeert alles (fail-closed).
+    SCOPE_HOST_ADDRESSES = [
+        s for s in os.environ.get("SCOPE_HOST_ADDRESSES", "").replace(",", " ").split() if s
+    ]
     # Enkel privé-adressen (RFC 1918) toelaten als doel; vangnet tegen een typfout naar een publiek IP.
     ONLY_PRIVATE_RANGES = _bool_veilig("ONLY_PRIVATE_RANGES", True)
     # De eigen adressen van de orchestrator-machine zijn nooit een doel (harde lijst, samen met de AI-server uit OLLAMA_URL). Enkel uitzetten om te testen.
@@ -508,6 +512,8 @@ class Config:
     # de results-map, zodat een back-up of kopie van results/ alleen niets ontsleutelt.
     # Pad naar de 32-byte sleutel (hex of base64, 600). Ontbreekt hij: automatische sleutel in RESULTS_DIR/sleutel/ + waarschuwing.
     GEHEIM_SLEUTEL_FILE = os.environ.get("GEHEIM_SLEUTEL_FILE", "/app/config/geheim_sleutel")
+    # Map waarin de app zelf haar sleutels bewaart (geheimkluis en sessie) als er geen sleutelbestand is ingesteld. Kies een map buiten RESULTS_DIR, zodat een back-up van de resultaten de sleutels niet bevat. Leeg = RESULTS_DIR/sleutel (zoals vroeger). Bestaande sleutels worden bij de start overgenomen.
+    SLEUTEL_DIR = os.environ.get("SLEUTEL_DIR", "").strip()
     # --- Profiel "diep (niet-destructief)" van de web-pentest (backend/scanner.py, 13-12) ---
     # WAAROM: Jonas (logreview 13-12) wil dieper scannen (nmap -p-, testssl, nuclei, ZAP
     # baseline) zonder Kali-image en zonder iets kapot te maken. De tools draaien in een
@@ -533,6 +539,8 @@ class Config:
         "DIEP_NUCLEI_TAGS", "tech,misconfig,exposure,ssl,tls,panel,config,disclosure,headers,cors,takeover")
     # ZAP baseline: hoeveel minuten de spider hooguit rondkijkt.
     DIEP_ZAP_MINUTEN = max(1, _int("DIEP_ZAP_MINUTEN", "2"))
+    # Geheugen (MB) voor Java in de ZAP-container. Hou het ruim onder ZAP_MEM_LIMIT (.env): zonder vaste waarde neemt ZAP een kwart van het geheugen van de host en kan het de containergrens raken.
+    DIEP_ZAP_GEHEUGEN_MB = max(512, _int("DIEP_ZAP_GEHEUGEN_MB", "1024"))
     # --- Database-pentestmodule eigen clusters (backend/dbpentest.py, 13-12) ---
     # WAAROM: Jonas controleert zijn eigen PostgreSQL- (Patroni) en MariaDB-clusters
     # (Galera): auth, pg_hba/bind, TLS, rechten, versies, replicatiepoorten en

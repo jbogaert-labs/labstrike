@@ -45,6 +45,7 @@ permissions:
 jobs:
   controle:
     runs-on: ubuntu-24.04
+    timeout-minutes: 3
     outputs:
       versie: ${{ steps.v.outputs.versie }}
       eigenaar: ${{ steps.v.outputs.eigenaar }}
@@ -75,6 +76,7 @@ jobs:
   images:
     needs: controle
     runs-on: ubuntu-24.04
+    timeout-minutes: 35
     permissions:
       contents: read
       packages: write
@@ -182,6 +184,7 @@ jobs:
     # Digests onder de release-notes; de tekst die Jonas schreef blijft staan.
     needs: [controle, images]
     runs-on: ubuntu-24.04
+    timeout-minutes: 3
     permissions:
       contents: write
     steps:
@@ -202,13 +205,14 @@ jobs:
   docs:
     needs: controle
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     permissions:
       contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy-retry.outputs.page_url }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -221,5 +225,20 @@ jobs:
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
           path: site
+          # A name per attempt: a re-run uploads a second artifact, and deploy-pages refuses
+          # two with the same name.
+          name: github-pages-${{ github.run_attempt }}
+      # GitHub does not always list a new artifact right away. Try once more before failing
+      # the release.
       - id: deploy
+        continue-on-error: true
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
+      - if: steps.deploy.outcome == 'failure'
+        run: sleep 30
+      - id: deploy-retry
+        if: steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}

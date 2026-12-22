@@ -11,7 +11,8 @@ The full, generated reference (every key, default and explanation) is in
 |---|---|
 | `APP_TAAL` | Default language (`en`, `nl`); every user can pick their own. |
 | `SCOPE_ALLOWED_SUBNETS` | Only these subnets can ever be a target. |
-| `SCOPE_NEVER_TOUCH` | Never attack these IPs/CIDRs (put the host itself here). |
+| `SCOPE_HOST_ADDRESSES` | LAN addresses of the host the orchestrator runs on; never a target for any module. The dashboard warns while none is inside the scope. |
+| `SCOPE_NEVER_TOUCH` | Never attack these IPs/CIDRs. |
 | `AUTH_ENABLED` | `auto` (default), `true`, `false`. Local accounts always work. |
 | `UPDATE_BEHEER` | `auto`, `zelf` (one-click update) or `clusterforge`. |
 | `UPDATE_RELEASES_URL` | Where to look for new releases (GitHub Releases API). |

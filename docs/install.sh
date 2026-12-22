@@ -234,9 +234,10 @@ PORT=${PORT:-8090}
 BIND_ADDRESS=0.0.0.0
 APP_TAAL=${APP_TAAL:-en}
 
-# Scope: empty = nothing in scope. Comma-separated CIDRs. Always put this host
-# itself in SCOPE_NEVER_TOUCH.
+# Scope: empty = nothing in scope. Comma-separated CIDRs. SCOPE_HOST_ADDRESSES:
+# LAN addresses of this host, never a target (check the detected value).
 SCOPE_ALLOWED_SUBNETS=
+SCOPE_HOST_ADDRESSES=$(host_addresses)
 SCOPE_NEVER_TOUCH=
 
 # What is yours. Empty = nothing can be scanned. Only add systems you own.
@@ -265,6 +266,14 @@ images_present() {
     for image in $images; do
         "${DOCKER[@]}" image inspect "$image" >/dev/null 2>&1 || return 1
     done
+}
+
+# LAN addresses of this host, comma-separated (empty if they cannot be read). Docker's own
+# bridges are left out: those are not addresses other machines use.
+host_addresses() {
+    command -v ip >/dev/null 2>&1 || return 0
+    ip -o -4 addr show scope global 2>/dev/null \
+        | awk '$2 !~ /^(docker|br-|veth)/ {split($4, a, "/"); print a[1]}' | sort -u | paste -sd, - || true
 }
 
 start_stack() {

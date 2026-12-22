@@ -469,6 +469,7 @@ def normaliseer_inventory(raw: dict | None) -> list[dict]:
             "proxmox_node": prox.get("node") or prox.get("host") or n.get("proxmox_node") or "",
             "vm_id": prox.get("vmid") or prox.get("vm_id") or n.get("vm_id"),
             "vm_type": vm_type,
+            "vm_type_bekend": bool(vm_type_ruw),   # zonder opgave is 'qemu' maar een aanname
             "doeltype": "wegwerp" if wegwerp else "productie",
             "pentest_allowed": pentest_aan,
             "pentest_venster": venster,
@@ -535,7 +536,7 @@ def sync_targets_vanuit_cf() -> dict:
         else:
             n_productie += 1
         bestaat = db.query("""SELECT id, doeltype, pentest_allowed, rollback_allowed,
-                                     vm_id, proxmox_node FROM targets WHERE ip = %s""", (d["ip"],))
+                                     vm_id, proxmox_node, vm_type, pentest_venster FROM targets WHERE ip = %s""", (d["ip"],))
         if bestaat:
             # PT-06 (security review 21-12): CF STELT VOOR, de beheerder BESLIST.
             # Vroeger overschreef de sync doeltype, aanval- en rollbackrecht, vm_id en
@@ -543,8 +544,10 @@ def sync_targets_vanuit_cf() -> dict:
             #   - INTREKKEN mag automatisch (kloon -> productie, recht aan -> uit);
             #   - TOEKENNEN nooit: dat komt in cf_voorstel en de beheerder zet het zelf
             #     aan op de doelpagina (komt dan in het actielogboek);
-            #   - vm_id en proxmox_node enkel invullen als ze nog leeg zijn (die kiezen
-            #     welke gast snapshot en rollback raken, zie PT-07).
+            #   - vm_id, proxmox_node, vm_type en pentest_venster enkel invullen als ze
+            #     nog leeg zijn (de eerste drie kiezen welke gast snapshot en rollback
+            #     raken). vm_type is nooit leeg in de DB (standaard 'qemu'): zolang er
+            #     geen vm_id staat, is het nog niet ingevuld.
             oud = bestaat[0]
             oud_wegwerp = (oud.get("doeltype") or "productie") == "wegwerp"
             doeltype = "wegwerp" if (oud_wegwerp and d["doeltype"] == "wegwerp") else "productie"
@@ -557,7 +560,13 @@ def sync_targets_vanuit_cf() -> dict:
                 voorstel["pentest_allowed"] = True
             if d["rollback_allowed"] and not rollback:
                 voorstel["rollback_allowed"] = True
-            for veld in ("vm_id", "proxmox_node"):
+            vm_type = oud.get("vm_type") or "qemu"
+            if d.get("vm_type_bekend") and d["vm_type"] != vm_type:
+                if oud.get("vm_id"):
+                    voorstel["vm_type"] = d["vm_type"]
+                elif d["vm_id"]:
+                    vm_type = d["vm_type"]
+            for veld in ("vm_id", "proxmox_node", "pentest_venster"):
                 if d[veld] and oud.get(veld) and str(d[veld]) != str(oud.get(veld)):
                     voorstel[veld] = d[veld]
             db.execute(
@@ -570,13 +579,13 @@ def sync_targets_vanuit_cf() -> dict:
                        vm_type = %s,
                        doeltype = %s,
                        pentest_allowed = %s,
-                       pentest_venster = NULLIF(%s,''),
+                       pentest_venster = COALESCE(NULLIF(pentest_venster,''), NULLIF(%s,'')),
                        rollback_allowed = %s,
                        cf_node_id = COALESCE(NULLIF(%s,''), cf_node_id),
                        cf_voorstel = %s
                    WHERE ip = %s""",
                 (d["hostname"], d["vlan"], d["rol"], d["proxmox_node"],
-                 d["vm_id"], d["vm_type"], doeltype,
+                 d["vm_id"], vm_type, doeltype,
                  pentest, d["pentest_venster"], rollback,
                  d["cf_node_id"], json.dumps(voorstel) if voorstel else None, d["ip"]),
             )

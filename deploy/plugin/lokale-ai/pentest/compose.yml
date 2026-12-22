@@ -22,14 +22,23 @@
 # VERSIE: de image-tags hieronder zijn gelijk aan VERSION (test_plugin_release bewaakt dat).
 # =============================================================================
 
+# Open files, and no core dumps (they can hold passwords from memory).
+# Not above the limit of the Docker daemon itself: then no container would start.
+x-ulimits: &ulimits
+  nofile:
+    soft: ${NOFILE_LIMIT:-16384}
+    hard: ${NOFILE_LIMIT:-16384}
+  core: 0
+
 services:
 
   db:
     image: ghcr.io/jbogaert-labs/pentest-db:0.11.0
     restart: unless-stopped
     # Grenzen: één dienst mag de host nooit zonder geheugen of processen zetten.
-    mem_limit: 1g
-    pids_limit: 256
+    mem_limit: ${DB_MEM_LIMIT:-1g}
+    pids_limit: ${DB_PIDS_LIMIT:-256}
+    ulimits: *ulimits
     # Geen netwerk en geen TCP-poort: enkel containers die het socket-volume mounten
     # (migrate + orchestrator) kunnen de DB bereiken. Daarom is 'trust' op de socket
     # veilig en hoeft de gebruiker geen DB-wachtwoord te kiezen.
@@ -55,18 +64,20 @@ services:
     restart: "no"
     mem_limit: 512m
     pids_limit: 128
+    ulimits: *ulimits
     network_mode: none
     # Before migrating: hand the results volume to the orchestrator's non-root user
     # (uid 10001). WHY here: this one-shot service already runs as root with the
     # default capabilities, so the orchestrator itself needs no CHOWN capability.
     # Also fixes volumes created by older versions, when the app still ran as root.
-    command: ["sh", "-c", "chown -R 10001:10001 /app/results && exec /pentest-db/migreer.sh"]
+    command: ["sh", "-c", "chown -R 10001:10001 /app/results /app/sleutel && exec /pentest-db/migreer.sh"]
     environment:
       POSTGRES_DB: orchestrator
       POSTGRES_USER: orchestrator
     volumes:
       - pgsock:/var/run/postgresql
       - results:/app/results
+      - keys:/app/sleutel
     depends_on:
       db:
         condition: service_healthy
@@ -75,8 +86,9 @@ services:
     image: ghcr.io/jbogaert-labs/pentest-orchestrator:0.11.0
     restart: unless-stopped
     # Grenzen: één dienst mag de host nooit zonder geheugen of processen zetten.
-    mem_limit: 2g
-    pids_limit: 512
+    mem_limit: ${ORCH_MEM_LIMIT:-2g}
+    pids_limit: ${ORCH_PIDS_LIMIT:-512}
+    ulimits: *ulimits
     # Host-netwerk: bereikt de eigen netwerken (scans) en Ollama op 127.0.0.1 van de
     # host, zoals de andere Lokale-AI-plugins. Poort via PORT, adres via BIND_ADDRESS.
     network_mode: host
@@ -105,6 +117,8 @@ services:
       # --- Scope: leeg = niets in scope (fail-closed). Komma-gescheiden CIDR's. ---
       SCOPE_ALLOWED_SUBNETS: ${SCOPE_ALLOWED_SUBNETS:-}
       SCOPE_NEVER_TOUCH: ${SCOPE_NEVER_TOUCH:-}
+      # LAN-adres(sen) van de host zelf: nooit een doel (de container ziet die niet).
+      SCOPE_HOST_ADDRESSES: ${SCOPE_HOST_ADDRESSES:-}
       WEBPENTEST_ALLOWLIST: ${WEBPENTEST_ALLOWLIST:-}
       WEBPENTEST_LAN_VIPS: ${WEBPENTEST_LAN_VIPS:-}
       DBPENTEST_ALLOWLIST: ${DBPENTEST_ALLOWLIST:-}
@@ -134,10 +148,14 @@ services:
       # via de app: er is bewust geen ./update-map gemount, dus de updateknop blijft dicht.
       UPDATE_BEHEER: zelf
       RESULTS_DIR: /app/results
+      # Keys in their own volume, so a backup of the results volume does not hold them.
+      # Existing keys are taken over at the first start.
+      SLEUTEL_DIR: /app/sleutel
     volumes:
       - pgsock:/var/run/postgresql
       # Resultaten, logs en de automatisch gemaakte sleutels (sessie, geheimkluis).
       - results:/app/results
+      - keys:/app/sleutel
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/health' % os.environ['PORT'], timeout=4)\""]
       interval: 30s
@@ -149,3 +167,4 @@ volumes:
   pgdata:
   pgsock:
   results:
+  keys:
