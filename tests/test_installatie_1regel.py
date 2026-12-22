@@ -6,7 +6,7 @@
 #            dezelfde veilige stand als de plugin, geheimen via compose-secrets uit .env,
 #            geen eigen IP's/hostnamen;
 #          - docs/install.sh: bash met set -euo pipefail, shellcheck -S warning schoon,
-#            haalt deploy/compose.yaml van main, maakt .env (600) met willekeurige
+#            haalt deploy/compose.yaml van de laatste release, maakt .env (600) met willekeurige
 #            geheimen en overschrijft een bestaande .env NOOIT; zonder Docker en zonder
 #            terminal een duidelijke fout;
 #          - docs/install.ps1: RandomNumberGenerator, winget-aanbod, geen 'exit';
@@ -68,6 +68,13 @@ def test_compose_images_gepind_en_veilig():
                  "SCHEDULER_DESTRUCTIVE_SUBNETS": "", "CLUSTERFORGE_ENABLED": "false",
                  "AUTH_ENABLED": "auto", "AUTH_PROXY_IPS": "", "ONLY_PRIVATE_RANGES": "true"}.items():
         assert env[k] == v, k
+    # Elke module kan in deze editie zijn eigen hosts krijgen; standaard leeg = niets.
+    for k in ("WEBPENTEST_ALLOWLIST", "WEBPENTEST_LAN_VIPS", "DBPENTEST_ALLOWLIST", "SEGMENT_ALLOWLIST",
+              "DOCKER_ALLOWLIST", "SSH_ALLOWLIST", "PROXMOX_ALLOWLIST", "AUTHENTIK_ALLOWLIST",
+              "NPM_ALLOWLIST", "VERKEER_ALLOWLIST"):
+        assert env[k] == f"${{{k}:-}}", k
+    # PRIVACY.md: enkel naar NVD/FIRST als de gebruiker het aanzet.
+    assert env["CVE_ENRICH_ENABLED"] == "${CVE_ENRICH_ENABLED:-false}"
     assert orch["cap_drop"] == ["ALL"] and not orch.get("privileged")
     assert c["services"]["db"]["network_mode"] == "none" and "ports" not in c["services"]["db"]
     # Geheimen als bestand uit de .env, niet als omgevingsvariabele.
@@ -87,7 +94,8 @@ def test_geen_interne_ips_of_hostnamen(pad):
         except ValueError:
             continue
         # 10.20.30.0/24 = het demonet van db/seed_demo.sql (README-screenshots), geen echt adres.
-        demo = ip in ipaddress.ip_network("10.20.30.0/24")
+        # 10.0.0.0/16 = het voorbeeldnet van de docs (.release-allow).
+        demo = any(ip in ipaddress.ip_network(n) for n in ("10.20.30.0/24", "10.0.0.0/16"))
         assert not ip.is_private or ip.is_loopback or ip.is_unspecified or demo, (pad, kand)
     assert not re.search(r"\b[a-z0-9-]+\.(lan|home|intern|local)\b", tekst, re.I), pad
     # Van jbogaert.be enkel docs.jbogaert.be.
@@ -102,7 +110,11 @@ def test_install_sh_basis():
     assert "\nset -euo pipefail\n" in tekst
     assert "/dev/tty" in tekst and "NONINTERACTIVE" in tekst and "get.docker.com" in tekst
     assert 'INSTALL_DIR:-/opt/$REPO' in tekst
-    assert f"raw.githubusercontent.com/{NS}/pentest/main/deploy/compose.yaml" in tekst
+    # De laatste release, nooit de ontwikkelversie op main.
+    assert f"raw.githubusercontent.com/{NS}/pentest" in tekst and "/pentest/main/" not in tekst
+    assert '"$REPO_URL/releases/latest"' in tekst
+    assert "Only scan systems you own" in tekst
+    assert "ghcr.io and pkg-containers.githubusercontent.com (firewall, proxy, DNS)" in tekst
     # Laatste regel start main: een afgebroken 'curl | bash' voert niets half uit.
     assert tekst.rstrip().splitlines()[-1] == 'main "$@"'
 
@@ -122,16 +134,20 @@ def _bin(tmp: Path, met_docker: bool) -> Path:
             continue
         for naam in os.listdir(map_):
             doel = b / naam
-            if naam in ("docker", "curl", "sudo") or doel.exists():
+            if naam in ("docker", "curl", "sudo", "systemctl") or doel.exists():
                 continue
             try:
                 doel.symlink_to(os.path.join(map_, naam))
             except OSError:
                 pass
-    # curl: kopieert deploy/compose.yaml naar het -o-pad (geen netwerk in de test).
+    # curl: kopieert het gevraagde bestand uit deploy/ naar het -o-pad (geen netwerk in de
+    # test); /releases/latest geeft de tag terug zoals GitHub dat doet. Logt elke URL.
     (b / "curl").write_text(
-        "#!/bin/sh\nuit=''\nwhile [ $# -gt 0 ]; do [ \"$1\" = -o ] && uit=\"$2\"; shift; done\n"
-        f"cp '{COMPOSE}' \"$uit\"\n")
+        "#!/bin/sh\nuit=''\nurl=''\nwhile [ $# -gt 0 ]; do case \"$1\" in -o) uit=\"$2\"; shift;; "
+        "-w) shift;; http*) url=\"$1\";; esac; shift; done\n"
+        f"echo \"$url\" >> '{tmp}/curl.log'\n"
+        "case \"$url\" in */releases/latest) echo \"${url%latest}tag/v9.8.7\"; exit 0;; esac\n"
+        f"cp '{ROOT}/deploy/'\"${{url##*/}}\" \"$uit\"\n")
     (b / "sudo").write_text('#!/bin/sh\nexec "$@"\n')
     if met_docker:
         # docker: 'compose pull/up' en 'info' slagen; logt elke aanroep.
@@ -143,9 +159,10 @@ def _bin(tmp: Path, met_docker: bool) -> Path:
     return b
 
 
-def _draai(tmp: Path, b: Path):
+def _draai(tmp: Path, b: Path, **extra):
     env = {"PATH": str(b), "HOME": str(tmp), "INSTALL_DIR": str(tmp / "opt" / "pentest"),
-           "NONINTERACTIVE": "1", "IGNORE_REQUIREMENTS": "1"}
+           "NONINTERACTIVE": "1", "IGNORE_REQUIREMENTS": "1",
+           "UNIT_DIR": str(tmp / "units"), **extra}
     return subprocess.run(["bash", str(SH)], capture_output=True, text=True, env=env,
                           stdin=subprocess.DEVNULL, timeout=60)
 
@@ -165,6 +182,12 @@ def test_install_sh_maakt_env_en_overschrijft_nooit(tmp_path):
     assert len(sessie) == 96 and len(sleutel) == 64
     # Geen geheimen in de uitvoer.
     assert sessie not in r.stdout + r.stderr and sleutel not in r.stdout + r.stderr
+    urls = (tmp_path / "curl.log").read_text()
+    assert f"{NS}/pentest/v9.8.7/deploy/compose.yaml" in urls and "/main/" not in urls
+    # Eigen systemen: leeg met uitleg, zodat de gebruiker ze zonder zoeken invult.
+    for k in ("WEBPENTEST_ALLOWLIST", "WEBPENTEST_LAN_VIPS", "DBPENTEST_ALLOWLIST"):
+        assert re.search(rf"^# .+\n{k}=$", inhoud, re.M), k
+    assert "Only scan systems you own" in r.stdout
     log = (tmp_path / "docker.log").read_text()
     assert "compose pull" in log and "compose up -d" in log
     # Tweede run (= update): .env blijft byte voor byte gelijk.
@@ -195,6 +218,79 @@ def test_install_sh_zonder_docker_en_zonder_terminal_duidelijke_fout(tmp_path):
     assert not (tmp_path / "x" / ".env").exists()
 
 
+@pytest.mark.skipif(os.uname().sysname != "Linux", reason="enkel Linux")
+def test_install_sh_nachtelijke_backup(tmp_path):
+    """Nieuwe installatie: timer aan. Bestaande: enkel met BACKUP=1. BACKUP=0: nooit."""
+    b = _bin(tmp_path, met_docker=True)
+    (b / "systemctl").write_text(f"#!/bin/sh\necho \"$*\" >> '{tmp_path}/systemctl.log'\n")
+    (b / "systemctl").chmod(0o755)
+    units = tmp_path / "units"
+    units.mkdir()
+    d = tmp_path / "opt" / "pentest"
+    log = tmp_path / "systemctl.log"
+
+    assert _draai(tmp_path, b, BACKUP="0").returncode == 0
+    assert not list(units.iterdir()) and (d / "db-backup.sh").stat().st_mode & 0o100
+    r = _draai(tmp_path, b)            # .env bestaat nu: niets aanzetten, wel zeggen hoe
+    assert r.returncode == 0 and "BACKUP=1" in r.stdout and not list(units.iterdir())
+    r = _draai(tmp_path, b, BACKUP="1")
+    assert r.returncode == 0, r.stdout + r.stderr
+    dienst = (units / "pentest-backup.service").read_text()
+    assert f'STACK_DIR={d}"' in dienst and f'ExecStart="{d}/db-backup.sh"' in dienst
+    assert "enable --now pentest-backup.timer" in log.read_text()
+
+    (d / ".env").unlink()              # nieuwe installatie
+    for f in units.iterdir():
+        f.unlink()
+    r = _draai(tmp_path, b)
+    assert r.returncode == 0 and {f.name for f in units.iterdir()} == {"pentest-backup.service",
+                                                                       "pentest-backup.timer"}
+
+
+@pytest.mark.skipif(os.uname().sysname != "Linux", reason="enkel Linux")
+def test_install_sh_cve_instelling_blijft(tmp_path):
+    """Nieuw: CVE-opzoeking uit. Bestaande .env zonder de regel: blijft aan (zoals voorheen),
+    één keer toegevoegd. Een eigen keuze blijft staan."""
+    b = _bin(tmp_path, met_docker=True)
+    env = tmp_path / "opt" / "pentest" / ".env"
+
+    def regels():
+        r = _draai(tmp_path, b)
+        assert r.returncode == 0, r.stdout + r.stderr
+        return re.findall(r"^CVE_ENRICH_ENABLED=.*$", env.read_text(), re.M)
+    assert regels() == ["CVE_ENRICH_ENABLED=false"]
+    assert regels() == ["CVE_ENRICH_ENABLED=false"]      # opnieuw draaien zet het niet aan
+
+    geheim = "SESSION_SECRET=" + "a" * 96 + "\nGEHEIM_SLEUTEL=" + "b" * 64
+    oud = geheim + "\n# CVE_ENRICH_ENABLED=false\nPORT=8090"   # geen regeleinde op het einde
+    env.write_text(oud)
+    assert regels() == ["CVE_ENRICH_ENABLED=true"]
+    assert env.read_text().startswith(oud + "\n") and oct(env.stat().st_mode & 0o777) == "0o600"
+    assert regels() == ["CVE_ENRICH_ENABLED=true"]       # niet dubbel
+
+    env.write_text(geheim + "\nCVE_ENRICH_ENABLED=false\n")
+    assert regels() == ["CVE_ENRICH_ENABLED=false"]
+
+
+@pytest.mark.skipif(os.uname().sysname != "Linux", reason="enkel Linux")
+def test_install_sh_mislukte_pull(tmp_path):
+    """Pull mislukt en geen images: stoppen met uitleg. Staan ze er al: gewoon starten."""
+    b = _bin(tmp_path, met_docker=True)
+
+    def docker(images_er: int):
+        (b / "docker").write_text(f"#!/bin/sh\necho \"$*\" >> '{tmp_path}/docker.log'\n"
+                                  "case \"$*\" in *--short*) echo 2.30.0;; 'compose pull') exit 1;; "
+                                  f"*--images*) echo een twee;; 'image inspect'*) exit {images_er};; esac\n")
+    docker(1)
+    r = _draai(tmp_path, b)
+    assert r.returncode != 0 and "Could not download the images from ghcr.io." in r.stderr
+    assert "compose up" not in (tmp_path / "docker.log").read_text()
+    docker(0)
+    r = _draai(tmp_path, b)
+    assert r.returncode == 0 and "already on this machine" in r.stderr
+    assert "compose up -d" in (tmp_path / "docker.log").read_text()
+
+
 # --- install.ps1 ------------------------------------------------------------------
 
 def test_install_ps1_basis():
@@ -202,8 +298,12 @@ def test_install_ps1_basis():
     assert "RandomNumberGenerator" in tekst
     assert "winget install -e --id Docker.DockerDesktop" in tekst
     assert "Join-Path $env:USERPROFILE $Repo" in tekst
-    assert f"raw.githubusercontent.com/{NS}/pentest/main/deploy/compose.yaml" in tekst
+    assert f"raw.githubusercontent.com/{NS}/pentest/$tag/deploy/compose.yaml" in tekst
+    assert f"repos/{NS}/pentest/releases/latest" in tekst and "/pentest/main/" not in tekst
+    assert "ghcr.io and pkg-containers.githubusercontent.com (firewall, proxy, DNS)" in tekst
     assert "if (Test-Path $envPath)" in tekst and "Start-Process $url" in tekst
+    # Nieuw: uit; bestaande .env zonder de regel: aan laten staan.
+    assert "'CVE_ENRICH_ENABLED=false'," in tekst and "`nCVE_ENRICH_ENABLED=true`n" in tekst
     # 'exit' zou bij 'irm | iex' het PowerShell-venster van de gebruiker sluiten.
     assert not re.search(r"^\s*exit\b", tekst, re.M | re.I)
     assert tekst.rstrip().splitlines()[-1] == "Install-Pentesting"

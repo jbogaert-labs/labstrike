@@ -140,6 +140,16 @@ services:
       WEBPENTEST_ALLOWLIST: ${WEBPENTEST_ALLOWLIST:-}
       WEBPENTEST_LAN_VIPS: ${WEBPENTEST_LAN_VIPS:-}
       DBPENTEST_ALLOWLIST: ${DBPENTEST_ALLOWLIST:-}
+      # --- Infra modules: own hosts per module (IP or CIDR, comma-separated). Empty = nothing. ---
+      SEGMENT_ALLOWLIST: ${SEGMENT_ALLOWLIST:-}
+      DOCKER_ALLOWLIST: ${DOCKER_ALLOWLIST:-}
+      SSH_ALLOWLIST: ${SSH_ALLOWLIST:-}
+      PROXMOX_ALLOWLIST: ${PROXMOX_ALLOWLIST:-}
+      AUTHENTIK_ALLOWLIST: ${AUTHENTIK_ALLOWLIST:-}
+      NPM_ALLOWLIST: ${NPM_ALLOWLIST:-}
+      VERKEER_ALLOWLIST: ${VERKEER_ALLOWLIST:-}
+      # --- Look up CVE details at NVD and FIRST. Off unless turned on (see PRIVACY.md). ---
+      CVE_ENRICH_ENABLED: ${CVE_ENRICH_ENABLED:-false}
       # --- Lichte (read-only) scans: standaard uit tot de gebruiker ze aanzet ---
       LICHTE_SCANS_ENABLED: ${LICHTE_SCANS_ENABLED:-false}
       # --- AI (Ollama, optioneel). Standaard uit: in een container wijst 127.0.0.1
