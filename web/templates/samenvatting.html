@@ -30,7 +30,7 @@
   {% include "_gebruiker.html" %}
   <p><a href="/">{{ _t('alg.terug_dashboard') }}</a></p>
   <h1>{{ _t('week.kop') }}</h1>
-  <p class="muted">{% if aan %}{{ _t('week.aan', dag=dag, uur=uur, zone=tijdzone_naam()) }}{% else %}{{ _t('week.uit') }}{% endif %}.
+  <p class="muted">{% if aan %}{{ _t('week.aan', dag=dag|_w, uur=uur, zone=tijdzone_naam()) }}{% else %}{{ _t('week.uit') }}{% endif %}.
     {{ _t('week.enkel_lezen') }}</p>
   <form method="post" action="/samenvatting/nu"><button>{{ _t('week.nu') }}</button></form>
 
@@ -66,7 +66,7 @@
   </table>
   <p class="muted">{{ _t('week.uitleg') }}</p>
   {% else %}
-  <p class="muted">{{ _t('week.nog_geen', dag=dag, uur=uur, zone=tijdzone_naam()) }}</p>
+  <p class="muted">{{ _t('week.nog_geen', dag=dag|_w, uur=uur, zone=tijdzone_naam()) }}</p>
   {% endif %}
 </main>
 </body>

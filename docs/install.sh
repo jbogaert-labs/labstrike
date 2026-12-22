@@ -287,7 +287,7 @@ host_timezone() {
     zone="$(timedatectl show --property=Timezone --value 2>/dev/null || true)"
     [ -n "$zone" ] || zone="$(cat /etc/timezone 2>/dev/null || true)"
     # Only a plain zone name goes into .env.
-    if printf '%s' "$zone" | grep -Eq '^[A-Za-z0-9_+/-]{1,64}$'; then printf '%s' "$zone"; fi
+    if [[ "$zone" =~ ^[A-Za-z0-9_+/-]{1,64}$ ]]; then printf '%s' "$zone"; fi
 }
 
 # LAN addresses of this host, comma-separated (empty if they cannot be read). Docker's own
@@ -371,7 +371,7 @@ show_result() {
     printf '  Web UI:         http://%s:%s\n' "$ip" "$port"
     printf '  Documentation:  %s\n' "$DOCS_URL"
     printf '  Folder:         %s (settings in .env)\n' "$INSTALL_DIR"
-    printf '  First account:  cd %s && %s compose exec orchestrator python -m backend.lokale_accounts aanmaken <name>\n' \
+    printf '  First account:  cd %s && %s compose exec orchestrator python -m backend.lokale_accounts create <name>\n' \
         "$INSTALL_DIR" "${DOCKER[*]}"
     printf '  Update later:   run the same install command again.\n'
     printf '\n%sOnly scan systems you own%s, or whose owner gave you written permission.\n' "$B" "$N"

@@ -266,7 +266,7 @@ def versleutel_bestaande() -> int:
         if herschrijf and _herschrijf_totp(rij, geheim):
             n += 1
     if n:
-        _log.info("%d MFA-geheim(en) versleuteld herschreven", n)
+        _log.info("%d MFA secret(s) now stored encrypted", n)
     return n
 
 
@@ -684,31 +684,66 @@ def _lees_wachtwoord() -> str:
     return sys.stdin.readline().rstrip("\r\n")
 
 
+# Opdracht op de regel -> naam in de code.
+_CLI_ACTIES = {"create": "aanmaken", "password": "wachtwoord", "mfa-reset": "mfa-opnieuw",
+               "unlock": "ontgrendelen", "disable": "uitschakelen", "enable": "inschakelen",
+               "unlink": "ontkoppelen", "list": "lijst", "token-create": "token-maken",
+               "tokens": "tokens", "token-revoke": "token-intrekken"}
+_CLI_ROLLEN = {"admin": "beheer", "read": "lezen"}
+
+
+def _toon_qr(uri: str) -> None:
+    """QR-code in de terminal, zodat je het geheim niet hoeft over te typen. Enkel op een
+    scherm: in een bestand of een pijp hoort het geheim niet nog eens als plaatje. Kan de
+    terminal de blokjes niet tonen, dan blijven het geheim en de link over."""
+    if not sys.stdout.isatty():
+        return
+    try:
+        import io
+
+        import segno
+        beeld = io.StringIO()
+        segno.make(uri, error="l", micro=False).terminal(out=beeld, compact=True)
+        beeld.getvalue().encode(sys.stdout.encoding or "ascii")
+    except Exception:
+        return
+    print("\n" + _m("Of scan de QR-code:"))
+    print(beeld.getvalue())
+
+
 def _toon_mfa(info: dict) -> None:
     print("\n" + _m("Zet dit EENMALIG in je authenticator-app (het wordt niet opnieuw getoond):"))
     print("  " + _m("geheim") + " : " + info["totp_geheim"])
     print("  link   : " + info["otpauth"])
+    _toon_qr(info["otpauth"])
 
 
 def hoofd(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="python -m backend.lokale_accounts",
                                 description=_m("Lokale accounts (wachtwoord + MFA) beheren."))
     sub = p.add_subparsers(dest="actie", required=True)
-    a = sub.add_parser("aanmaken")
-    a.add_argument("naam")
-    a.add_argument("--rol", choices=ROLLEN, default="beheer")
+    # Engelse namen; de Nederlandse van vroeger blijven werken (scripts, oude handleidingen).
+    def opdracht(actie: str) -> argparse.ArgumentParser:
+        engels = next(e for e, n in _CLI_ACTIES.items() if n == actie)
+        return sub.add_parser(engels, aliases=[actie] if actie != engels else [])
+
+    a = opdracht("aanmaken")
+    a.add_argument("naam", metavar="name")
+    a.add_argument("--role", "--rol", dest="rol", type=lambda r: _CLI_ROLLEN.get(r, r),
+                   choices=ROLLEN, default="beheer", metavar="{admin,read}")
     for actie in ("wachtwoord", "mfa-opnieuw", "ontgrendelen", "uitschakelen", "inschakelen", "ontkoppelen"):
-        sub.add_parser(actie).add_argument("naam")
-    sub.add_parser("lijst")
+        opdracht(actie).add_argument("naam", metavar="name")
+    opdracht("lijst")
     # V5: API-tokens. Het token zelf wordt enkel bij het aanmaken getoond.
-    tm = sub.add_parser("token-maken")
-    tm.add_argument("naam")
+    tm = opdracht("token-maken")
+    tm.add_argument("naam", metavar="name")
     tm.add_argument("--label", default="")
-    sub.add_parser("tokens").add_argument("naam")
-    ti = sub.add_parser("token-intrekken")
-    ti.add_argument("naam")
+    opdracht("tokens").add_argument("naam", metavar="name")
+    ti = opdracht("token-intrekken")
+    ti.add_argument("naam", metavar="name")
     ti.add_argument("id", type=int)
     args = p.parse_args(argv)
+    args.actie = _CLI_ACTIES.get(args.actie, args.actie)
     # Actielogboek: elke wijziging aan een account is een beheeractie. Het
     # wachtwoord of het geheim komt er nooit in, enkel de naam en wat er gebeurde.
     from . import actielog
@@ -716,7 +751,7 @@ def hoofd(argv: list[str] | None = None) -> int:
         if args.actie == "aanmaken":
             info = aanmaken(args.naam, _lees_wachtwoord(), args.rol)
             actielog.log_actie("account.aangemaakt", actor="cli", resultaat=f"{info['naam']} ({info['rol']})")
-            print(_m("Account '{naam}' aangemaakt (rol {rol}).", naam=info["naam"], rol=info["rol"]))
+            print(_m("Account '{naam}' aangemaakt (rol {rol}).", naam=info["naam"], rol=i18n.waarde(info["rol"])))
             _toon_mfa(info)
         elif args.actie == "wachtwoord":
             zet_wachtwoord(args.naam, _lees_wachtwoord())
@@ -760,7 +795,7 @@ def hoofd(argv: list[str] | None = None) -> int:
             for r in lijst():
                 staat = _m("UIT") if r["uitgeschakeld"] else _m("SLOT") if r["op_slot"] else _m("aan")
                 gekoppeld = _m("gekoppeld") if r["gekoppeld"] else "-"
-                print(f"{r['naam']:<24} {r['rol']:<7} {staat:<4} {gekoppeld:<10} "
+                print(f"{r['naam']:<24} {i18n.waarde(r['rol']):<7} {staat:<4} {gekoppeld:<10} "
                       + _m("laatste login: {wanneer}", wanneer=r["laatste_login"] or "-"))
     except AccountFout as e:
         print(_m("FOUT: {reden}", reden=i18n.reden(str(e))), file=sys.stderr)

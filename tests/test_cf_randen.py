@@ -176,7 +176,7 @@ def test_start_periodieke_sync(monkeypatch, caplog):
     monkeypatch.setattr(config, "CLUSTERFORGE_INVENTORY_URL", "https://cf.test/nodes")
     monkeypatch.setattr(cf, "inventory_enabled", lambda: False)
     cf.start_periodieke_sync()
-    assert gestart == [] and "geen sleutelbestand" in caplog.text
+    assert gestart == [] and "no key file" in caplog.text
 
     monkeypatch.setattr(cf, "inventory_enabled", lambda: True)
     cf.start_periodieke_sync()

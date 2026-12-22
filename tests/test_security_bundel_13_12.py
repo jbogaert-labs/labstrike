@@ -218,7 +218,7 @@ def test_opstart_meldt_dubbels_zonder_waarde(tmp_path, caplog, monkeypatch):
     import logging
     with caplog.at_level(logging.WARNING):
         main._meld_ongeldige_config()
-    assert "SCHEDULER_ENABLED staat 2 keer" in caplog.text and "geheim" not in caplog.text
+    assert "SCHEDULER_ENABLED is set 2 times" in caplog.text and "geheim" not in caplog.text
 
 
 # --- ronde 2 -----------------------------------------------------------------------

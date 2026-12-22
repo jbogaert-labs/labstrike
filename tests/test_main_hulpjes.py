@@ -71,7 +71,7 @@ def test_actielog_anker_bij_start(monkeypatch, caplog, v, niveau, tekst):
 def test_actielog_anker_db_weg(monkeypatch, caplog):
     monkeypatch.setattr(main.actielog, "verifieer_keten", _weg)
     main._actielog_bij_start()
-    assert "overgeslagen" in caplog.text
+    assert "skipped" in caplog.text
 
 
 def test_scope_waarschuwing(monkeypatch, caplog):
@@ -83,7 +83,7 @@ def test_scope_waarschuwing(monkeypatch, caplog):
     assert "10.0.250.161" not in caplog.text
     monkeypatch.setattr(main.db, "query", _weg)
     main._waarschuw_scope_mismatch()
-    assert "overgeslagen" in caplog.text
+    assert "skipped" in caplog.text
 
 
 # ---------------------------------------------------------------- (3) meldingen

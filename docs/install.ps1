@@ -227,7 +227,7 @@ function Install-Pentesting {
     Write-Host "  Web UI:         $url"
     Write-Host "  Documentation:  $DocsUrl"
     Write-Host "  Folder:         $InstallDir (settings in .env)"
-    Write-Host "  First account:  cd `"$InstallDir`"; docker compose exec orchestrator python -m backend.lokale_accounts aanmaken <name>"
+    Write-Host "  First account:  cd `"$InstallDir`"; docker compose exec orchestrator python -m backend.lokale_accounts create <name>"
     Write-Host '  Update later:   run the same install command again.'
     Write-Host ''
     Write-Host 'Only scan systems you own, or whose owner gave you written permission.' -ForegroundColor Yellow

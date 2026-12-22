@@ -196,17 +196,17 @@ def start() -> None:
     global _thread
     minuten = drempel_min()
     if minuten <= 0:
-        _log.info("run-watchdog staat uit (RUN_WATCHDOG_MIN=0)")
+        _log.info("run watchdog is off (RUN_WATCHDOG_MIN=0)")
         return
     if _thread and _thread.is_alive():
         return
     if minuten != config.RUN_WATCHDOG_MIN:
-        _log.warning("RUN_WATCHDOG_MIN=%s ligt onder ATTACK_TIMEOUT+5 min -> drempel opgetrokken tot %s min",
+        _log.warning("RUN_WATCHDOG_MIN=%s is below ATTACK_TIMEOUT + 5 min: limit raised to %s min",
                      config.RUN_WATCHDOG_MIN, minuten)
     _stop.clear()
     _thread = threading.Thread(target=_loop, name="run-watchdog", daemon=True)
     _thread.start()
-    _log.info("run-watchdog gestart (drempel %s min zonder voortgang, elke %s s)",
+    _log.info("run watchdog started (limit %s min without progress, every %s s)",
               minuten, config.RUN_WATCHDOG_INTERVAL_SEC)
 
 

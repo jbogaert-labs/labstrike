@@ -252,7 +252,7 @@ def _meld_ongeldige_config() -> None:
     # SCHEDULER_INCLUDE_DESTRUCTIVE twee keer na een env-merge). Docker neemt stil de
     # laatste; luid melden met enkel de sleutelnaam (nooit de waarde).
     for sleutel, nrs in _dubbele_config_sleutels().items():
-        _log.warning("config.env: %s staat %s keer (regels %s); de laatste geldt. Opruimen: "
+        _log.warning("config.env: %s is set %s times (lines %s); the last one counts. Clean up: "
                      "python3 scripts/config_ontdubbel.py config/config.env --schrijf",
                      sleutel, len(nrs), ", ".join(map(str, nrs)))
 
@@ -278,53 +278,54 @@ def _startup():
     _log_setup()
     # Crashreporter meteen na de logging: ook een fout tijdens het opstarten telt.
     crashrapport.installeer()
-    _log.info("orchestrator start op")
-    # Luid melden of de login aan/uit/onvolledig is (zie auth.py).
-    auth.log_status_bij_opstart()
+    _log.info("LabStrike is starting")
     _meld_ongeldige_config()
     # PT-08: toon de effectieve harde nooit-aanraken-lijst (AI-server + eigen adressen);
     # leeg = waarschuwen, want dan hangt alles af van SCOPE_NEVER_TOUCH.
     harde = webscope.harde_nooit()
     if harde:
-        _log.info("harde nooit-aanraken-lijst (AI-server + orchestrator): %s", ", ".join(harde))
+        _log.info("fixed never-touch list (AI server + this app): %s", ", ".join(harde))
     else:
-        _log.warning("harde nooit-aanraken-lijst is LEEG (OLLAMA_URL niet op te lossen, eigen "
-                     "adressen niet leesbaar): zet de AI-server en deze host in SCOPE_NEVER_TOUCH")
+        _log.warning("the fixed never-touch list is EMPTY (OLLAMA_URL does not resolve, own addresses "
+                     "not readable): put the AI server and this host in SCOPE_NEVER_TOUCH")
     if webscope.host_onbeschermd():
-        _log.error("LET OP: de harde nooit-aanraken-lijst bevat geen enkel adres binnen "
-                   "SCOPE_ALLOWED_SUBNETS. De host waarop de orchestrator draait is dan niet "
-                   "beschermd: zet zijn LAN-adres(sen) in SCOPE_HOST_ADDRESSES.")
+        _log.error("WARNING: the fixed never-touch list has no address within SCOPE_ALLOWED_SUBNETS, "
+                   "so the host this app runs on is not protected: put its LAN address(es) in "
+                   "SCOPE_HOST_ADDRESSES.")
     # PT-22: bevindingen gaan naar het taalmodel; over gewoon http naar een andere host
     # gaan ze leesbaar over het netwerk.
     from urllib.parse import urlsplit as _us
     _ai = _us(config.OLLAMA_URL or "")
     if _ai.scheme == "http" and (_ai.hostname or "") not in ("localhost", "127.0.0.1", "::1",
                                                               "host.docker.internal", "ollama"):
-        _log.warning("OLLAMA_URL gebruikt http naar een andere host: bevindingen gaan onversleuteld "
-                     "over het netwerk. Gebruik https of een model op dezelfde host.")
+        _log.warning("OLLAMA_URL uses http to another host: findings cross the network unencrypted. "
+                     "Use https or a model on the same host.")
     # Wacht tot de database klaar is voor we requests afhandelen.
     db.wait_until_ready()
+    # Luid melden of de login aan/uit/onvolledig is (zie auth.py). Pas nu: of er een lokaal
+    # account is, staat in de database.
+    auth.log_status_bij_opstart()
     # Eenmalige migratie: de homelab wordt opdracht 'Homelab' (idempotent, niet-fataal).
     try:
         engagements.migreer_homelab()
     except Exception as e:
-        _log.error("opdrachten-migratie mislukt (fail-safe: zonder actieve opdracht draait niets): %s", e)
+        _log.error("preparing the engagements failed (fail-safe: nothing runs without an active engagement): %s", e)
     # MFA-geheimen van lokale accounts van vóór de versleuteling nu versleutelen.
     try:
         from . import lokale_accounts
         lokale_accounts.versleutel_bestaande()
     except Exception as e:
-        _log.warning("MFA-geheimen niet nagekeken: %s", type(e).__name__)
+        _log.warning("MFA secrets not checked: %s", type(e).__name__)
     # Backlog G3: oude toestemmingsdocumenten/logo's (van vóór #97) op 600/700 zetten.
     try:
         engagements.beveilig_opslag()
     except Exception as e:
-        _log.warning("rechten opdracht-opslag niet nagekeken: %s", e)
+        _log.warning("permissions of the engagement storage not checked: %s", e)
     # Q9: vervangen/verwijderde huisstijl-logo's van vroeger opruimen (niet-fataal).
     try:
         huisstijl.ruim_alle_oude_logos()
     except Exception as e:
-        _log.warning("oude logo's niet opgeruimd: %s", e)
+        _log.warning("old logos not cleaned up: %s", e)
     # Sanity-check op de scope: luid waarschuwen bij een misconfiguratie.
     _waarschuw_scope_mismatch()
     # Actielogboek: keten controleren en de kop (laatste id + hash) in de containerlog
@@ -362,16 +363,16 @@ def _actielog_bij_start() -> None:
     try:
         v = actielog.verifieer_keten()
         if v["ok"]:
-            _log.info("ACTIELOG-ANKER: keten intact, %s regels, kop #%s hash %s",
+            _log.info("ACTION LOG ANCHOR: chain intact, %s lines, head #%s hash %s",
                       v["aantal"], v["laatste_id"], v["laatste_hash"])
         else:
-            _log.error("ACTIELOG: KETEN GEBROKEN bij regel #%s: %s", v["breuk_id"], v["reden"])
+            _log.error("ACTION LOG: CHAIN BROKEN at line #%s: %s", v["breuk_id"], i18n.reden(str(v["reden"]), "en"))
         actielog.log_actie("systeem.start", actor="systeem",
                            resultaat="keten intact" if v["ok"] else f"KETEN GEBROKEN bij #{v['breuk_id']}",
                            details={"kop_id": v["laatste_id"], "kop_hash": v["laatste_hash"],
                                     "aantal": v["aantal"]})
     except Exception as e:
-        _log.warning("actielog-controle bij opstart overgeslagen: %s", e)
+        _log.warning("action log check at start-up skipped: %s", e)
 
 
 def _waarschuw_scope_mismatch() -> None:
@@ -384,15 +385,15 @@ def _waarschuw_scope_mismatch() -> None:
     try:
         rijen = db.query("SELECT ip FROM targets WHERE in_scope = TRUE")
     except Exception as e:  # DB nog niet 100% klaar of query-fout: niet fataal
-        _log.warning("scope-sanity-check overgeslagen (DB-fout): %s", e)
+        _log.warning("scope check at start-up skipped (database error): %s", e)
         return
     for r in rijen:
         reden = scope.waarom_geblokkeerd(str(r["ip"]))
         if reden:
             _log.warning(
-                "SCOPE-MISMATCH: target %s staat in_scope=TRUE maar wordt door de "
-                "scope-poort geweigerd (%s). Zet in_scope=FALSE of pas de scope aan.",
-                r["ip"], reden,
+                "SCOPE-MISMATCH: target %s is marked in scope but the scope gate refuses it "
+                "(%s). Mark it out of scope or change the scope settings.",
+                r["ip"], i18n.reden(reden, "en"),
             )
 
 
@@ -1853,6 +1854,14 @@ def cleanup_snapshots():
 # de versie en de VM-lijst van de node op, zodat je ziet of de token werkt en
 # welke vm_id's beschikbaar zijn.
 # -----------------------------------------------------------------------------
+def _proxmox_token_leesbaar() -> bool:
+    """Staat er een bruikbaar token? Alleen ja of nee, nooit de inhoud."""
+    try:
+        return bool(proxmox._token_secret())
+    except proxmox.ProxmoxError:
+        return False
+
+
 @app.get("/proxmox/test")
 def proxmox_test(request: Request, node: str = ""):
     # PT-01: deze GET gebruikt het bewaarde Proxmox-token en toont de VM-lijst van
@@ -1883,6 +1892,12 @@ def proxmox_test(request: Request, node: str = ""):
             ],
         }
     except proxmox.ProxmoxError as e:
+        # In de browser een leesbare melding; scripts en curl krijgen JSON zoals altijd.
+        if "text/html" in request.headers.get("accept", ""):
+            if not config.PROXMOX_HOST or not _proxmox_token_leesbaar():
+                return _fout_html(request, "Proxmox is nog niet ingesteld. Vul PROXMOX_HOST en het "
+                                  "API-token in je instellingen in en probeer opnieuw.", 200, terug=True)
+            return _fout_html(request, "Geen verbinding met Proxmox: {reden}", 200, terug=True, reden=e)
         return {"ok": False, "fout": str(e)}
 
 

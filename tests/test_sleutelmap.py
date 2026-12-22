@@ -46,7 +46,7 @@ def test_bestaande_installatie_neemt_over(mappen, monkeypatch, caplog):
     monkeypatch.setattr(geheimkluis, "_sleutel_cache", None)
     with caplog.at_level("INFO"):
         geheimkluis.bereid_voor()
-    assert "oude kopie wissen" in caplog.text
+    assert "delete the old copies" in caplog.text
     assert auth.sessie_sleutel() == sessie
     oud = mappen / "results" / "sleutel"
     assert (oud / "geheim_sleutel").read_text() == (mappen / "keys" / "geheim_sleutel").read_text()

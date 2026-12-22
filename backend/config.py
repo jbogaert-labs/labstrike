@@ -437,7 +437,7 @@ class Config:
     # of foute MFA-code) gaat het account tijdelijk op slot.
     LOKAAL_SLOT_POGINGEN = max(1, _int("LOKAAL_SLOT_POGINGEN", "5"))
     # Hoe lang dat slot duurt (minuten). Een beheerder kan het meteen opheffen met
-    # 'python -m backend.lokale_accounts wachtwoord <naam>'.
+    # 'python -m backend.lokale_accounts password <naam>'.
     LOKAAL_SLOT_MIN = max(1, _int("LOKAAL_SLOT_MIN", "15"))
     # Lokale aanmeldpogingen per client-adres binnen LOKAAL_SLOT_MIN minuten (lopende
     # pogingen tellen mee, een geslaagde login niet). Daarna antwoordt de loginpagina dat

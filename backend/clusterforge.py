@@ -792,7 +792,7 @@ def start_periodieke_sync() -> None:
     interval = config.CF_SYNC_INTERVAL_MIN
     if interval <= 0 or not inventory_enabled():
         if config.CLUSTERFORGE_INVENTORY_URL and interval > 0:
-            _log.warning("CF-inventaris-URL gezet maar geen sleutelbestand: periodieke sync uit")
+            _log.warning("ClusterForge inventory URL set but no key file: periodic sync is off")
         return
     if _sync_thread and _sync_thread.is_alive():
         return
@@ -801,7 +801,7 @@ def start_periodieke_sync() -> None:
     _sync_thread = _threading.Thread(target=_sync_lus, args=(interval,),
                                      name="cf-periodieke-sync", daemon=True)
     _sync_thread.start()
-    _log.info("periodieke CF-inventaris-sync gestart (elke %s min)", interval)
+    _log.info("periodic ClusterForge inventory sync started (every %s min)", interval)
 
 
 def stop_periodieke_sync() -> None:

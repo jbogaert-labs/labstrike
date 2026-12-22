@@ -526,7 +526,7 @@ def start() -> None:
     staat (CVE_ENRICH_ENABLED=false of interval 0)."""
     global _thread
     if not config.CVE_ENRICH_ENABLED or config.CVE_ENRICH_INTERVAL_MIN <= 0:
-        _log.info("CVE-verrijking staat uit")
+        _log.info("CVE lookup is off")
         return
     if _thread and _thread.is_alive():
         return
@@ -534,9 +534,9 @@ def start() -> None:
     interval = max(config.CVE_ENRICH_INTERVAL_MIN, 5)   # nooit vaker dan elke 5 min
     _thread = threading.Thread(target=_loop, args=(interval,), name="cve-verrijking", daemon=True)
     _thread.start()
-    _log.info("CVE-verrijking gestart (elke %s min, cache %s u, %s)", interval,
+    _log.info("CVE lookup started (every %s min, cache %s h, %s)", interval,
               config.CVE_CACHE_TTL_UUR,
-              "met NVD-sleutel" if _nvd_sleutel() else "zonder NVD-sleutel")
+              "with an NVD key" if _nvd_sleutel() else "without an NVD key")
 
 
 def stop() -> None:

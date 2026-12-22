@@ -702,8 +702,8 @@ def start_periodieke_sweep() -> None:
         name="ai-periodieke-sweep", daemon=True,
     )
     _periodiek_thread.start()
-    _log.info("periodieke AI-sweep gestart (elke %s min, backoff tot max %s min, "
-              "pauze na %s fouten op rij)", interval, config.AI_SWEEP_BACKOFF_MAX_MIN,
+    _log.info("periodic AI sweep started (every %s min, back-off up to %s min, "
+              "pause after %s errors in a row)", interval, config.AI_SWEEP_BACKOFF_MAX_MIN,
               config.AI_SWEEP_MAX_FOUTEN)
 
 

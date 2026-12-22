@@ -14,7 +14,7 @@ leeg = de meldpagina op GitHub van `BRONCODE_URL`.
 ## Checklist hardening
 
 - **Login**: maak een lokaal account met MFA aan voor je het dashboard openzet
-  (`docker compose exec orchestrator python -m backend.lokale_accounts aanmaken <naam>`).
+  (`docker compose exec orchestrator python -m backend.lokale_accounts create <naam>`).
   Authentik/OIDC is optioneel en komt erbovenop; het vervangt de lokale login nooit.
   Zonder login is het dashboard vergrendeld: het toont enkel een instelpagina en de
   STOP-knop, geen doelen, bevindingen, rapporten of logboek.

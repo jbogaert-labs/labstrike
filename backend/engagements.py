@@ -463,7 +463,7 @@ def beveilig_opslag() -> dict:
             if not os.path.islink(p):
                 zet(p, 0o600, "bestanden")
     if uit["mappen"] or uit["bestanden"]:
-        _log.warning("opdracht-opslag dichtgezet: %s map(pen) -> 700, %s bestand(en) -> 600",
+        _log.warning("engagement storage closed off: %s folder(s) -> 700, %s file(s) -> 600",
                      uit["mappen"], uit["bestanden"])
     return uit
 

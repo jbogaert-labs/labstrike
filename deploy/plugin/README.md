@@ -35,7 +35,7 @@ The workflow prints the image digests (`sha256:...`) in the run summary.
 There is no default account. Create one with MFA (the TOTP secret is shown once):
 
 ```sh
-docker exec -it lai-pentest-orchestrator-1 python -m backend.lokale_accounts aanmaken <name>
+docker exec -it lai-pentest-orchestrator-1 python -m backend.lokale_accounts create <name>
 ```
 
 (Outside Lokale AI the container name depends on your compose project name.)

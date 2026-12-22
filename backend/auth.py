@@ -1388,17 +1388,17 @@ def logout(request: Request):
 def log_status_bij_opstart() -> None:
     """Eén duidelijke logregel bij het opstarten over de login-toestand."""
     if not config.AUTH_ENABLED:
-        _log.warning("LOGIN STAAT UIT (AUTH_ENABLED=false): het dashboard en de API "
-                     "zijn zonder login bereikbaar voor iedereen op het netwerk.")
+        _log.warning("SIGN-IN IS OFF (AUTH_ENABLED=false): anyone on the network can open the "
+                     "dashboard and the API without signing in.")
         return
     for net in config.WEB_PROXY_IPS:
         try:
             if ipaddress.ip_network(net, strict=False).prefixlen == 0:
                 raise ValueError
         except ValueError:
-            _log.error("WEB_PROXY_IPS: ongeldige of te brede waarde %r genegeerd", net)
+            _log.error("WEB_PROXY_IPS: invalid or too wide value %r ignored", net)
     if config.AUTH_PROXY_IPS:
-        _log.info("forward-auth actief: header %s vertrouwd van %s",
+        _log.info("forward auth active: header %s trusted from %s",
                   config.AUTH_PROXY_USER_HEADER, ", ".join(config.AUTH_PROXY_IPS))
         # Docker-netwerk (172.16.0.0/12) als 'proxy' vertrouwen is gevaarlijk: met de
         # userland-proxy van Docker lijkt ELKE LAN-client van daar te komen.
@@ -1406,23 +1406,32 @@ def log_status_bij_opstart() -> None:
         for net in config.AUTH_PROXY_IPS:
             try:
                 if ipaddress.ip_network(net, strict=False).overlaps(docker):
-                    _log.error("AUTH_PROXY_IPS bevat %s (Docker-netwerk): dan kan mogelijk "
-                               "elke client zich als gebruiker voordoen. Gebruik het LAN-IP "
-                               "van NPM.", net)
+                    _log.error("AUTH_PROXY_IPS contains %s (Docker network): any client may then be "
+                               "able to pose as a user. Use the LAN address of the reverse proxy.", net)
             except ValueError:
-                _log.error("AUTH_PROXY_IPS: ongeldige waarde %r genegeerd", net)
+                _log.error("AUTH_PROXY_IPS: invalid value %r ignored", net)
     if not config.AUTH_BEHEER_GROUPS and (config.AUTH_PROXY_IPS or config.AUTH_OIDC_ISSUER):
-        _log.warning("AUTH_BEHEER_GROUPS is leeg: gebruikers via Authentik/forward-auth zijn "
-                     "alleen-lezen (PT-18). Zet een beheergroep om via SSO te kunnen beheren; "
-                     "lokale beheeraccounts werken zoals altijd.")
+        _log.warning("AUTH_BEHEER_GROUPS is empty: users who sign in through Authentik or forward auth "
+                     "are read-only. Set an admin group to manage through SSO; local admin accounts "
+                     "work as always.")
     mist = ontbrekende_config()
     if mist and config.AUTH_MODUS == "auto":
-        _log.warning("login (OIDC) niet volledig ingesteld (%s): dashboard VERGRENDELD "
-                     "(alleen-lezen, STOP werkt)%s.", ", ".join(mist),
-                     " behalve via de forward-auth-proxy" if config.AUTH_PROXY_IPS else "")
+        # Vergrendeld is de app enkel zonder lokaal account; met een account is SSO gewoon
+        # een keuze die je niet gemaakt hebt.
+        try:
+            account = lokaal_mogelijk()
+        except Exception:
+            account = False
+        if account:
+            _log.info("sign-in with local accounts; Authentik (OIDC) is not configured")
+        else:
+            _log.warning("LOCKED: no local account yet and Authentik (OIDC) not configured (%s). The "
+                         "dashboard is view-only and STOP works%s. Create an account: "
+                         "python -m backend.lokale_accounts create <name>", ", ".join(mist),
+                         "; the forward auth proxy can sign in" if config.AUTH_PROXY_IPS else "")
     elif mist:
-        _log.error("AUTH_ENABLED=true maar config onvolledig (%s): dashboard blijft "
-                   "dicht (503) tot dit is ingevuld.", ", ".join(mist))
+        _log.error("AUTH_ENABLED=true but the configuration is incomplete (%s): the dashboard "
+                   "stays closed (503) until it is filled in.", ", ".join(mist))
     else:
-        _log.info("login via Authentik actief (issuer %s, client %s)",
+        _log.info("sign-in through Authentik active (issuer %s, client %s)",
                   config.AUTH_OIDC_ISSUER, config.AUTH_OIDC_CLIENT_ID)

@@ -76,7 +76,7 @@ def test_auto_zonder_login_is_vergrendeld(geen_oidc):
     c = TestClient(_app())
     # PT-01: vergrendeld = enkel de instelpagina, geen dashboard-inhoud meer.
     r = c.get("/")
-    assert r.status_code == 403 and "lokale_accounts aanmaken" in r.text and "ok" != r.text
+    assert r.status_code == 403 and "lokale_accounts create" in r.text and "ok" != r.text
     r = c.post("/run")
     assert r.status_code == 403 and "Vergrendeld" in r.text
     assert "/scheduler/stop" in r.text              # STOP-knop op de weigerpagina

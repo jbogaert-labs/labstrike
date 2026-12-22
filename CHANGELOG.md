@@ -64,14 +64,14 @@ as release notes; the app shows them on *About & updates*.
 - **Audit logins** (Proxmox, Authentik, MySQL/MariaDB) remember the server's certificate at the
   first login and stop when it changes, before anything is sent. A renewed certificate from a
   public CA for the configured host name is accepted. After an expected change, run
-  `python -m backend.certpin vergeet <ip>:<port>`. MySQL/MariaDB audit logins require TLS.
+  `python -m backend.certpin forget <ip>:<port>`. MySQL/MariaDB audit logins require TLS.
 - **Local accounts**: the lock after `LOKAAL_SLOT_POGINGEN` failed sign-ins allows a small fixed
   number of checks until it ends; the right password and code, or the new command
-  `python -m backend.lokale_accounts ontgrendelen <name>`, lifts it. A lock is written to the
+  `python -m backend.lokale_accounts unlock <name>`, lifts it. A lock is written to the
   action log.
 - **MFA secrets** are stored encrypted with the key in `GEHEIM_SLEUTEL_FILE`, like the audit
   secrets. Existing accounts are converted at start-up and keep working. **Back up that key
-  together with the database**: a restored database without the key needs `mfa-opnieuw` per account.
+  together with the database**: a restored database without the key needs `mfa-reset` per account.
 - **Deep profile**: ZAP uses the address from the scope check instead of resolving the host name
   itself, and finds no other host.
 - **Action log**: refused requests from one address are recorded at most once a minute, with the

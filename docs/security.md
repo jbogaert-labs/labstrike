@@ -14,7 +14,7 @@ empty means the GitHub reporting page of `BRONCODE_URL`.
 ## Hardening checklist
 
 - **Login**: create a local account with MFA before you expose the dashboard
-  (`docker compose exec orchestrator python -m backend.lokale_accounts aanmaken <name>`).
+  (`docker compose exec orchestrator python -m backend.lokale_accounts create <name>`).
   Authentik/OIDC is optional and comes on top; it never replaces the local login.
   Without any login the dashboard is locked: it shows only a set-up page and the STOP
   button, no targets, findings, reports or logs.

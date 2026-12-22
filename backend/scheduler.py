@@ -633,14 +633,14 @@ def start() -> None:
     _stop.clear()
     _thread = threading.Thread(target=_loop, name="orchestrator-scheduler", daemon=True)
     _thread.start()
-    _log.info("scheduler gestart (venster minuut %s-%s, destructief-autonoom=%s, "
-              "wegwerp-VLAN=%s, kill-switch-bestand=%s)",
+    _log.info("scheduler started (window minute %s-%s, autonomous destructive=%s, "
+              "disposable subnets=%s, stop file=%s)",
               config.SCHEDULER_WINDOW_START_MIN, config.SCHEDULER_WINDOW_END_MIN,
               config.SCHEDULER_INCLUDE_DESTRUCTIVE,
               ",".join(config.SCHEDULER_DESTRUCTIVE_SUBNETS),
               config.SCHEDULER_KILLSWITCH_FILE)
     if killswitch_actief():
-        _log.warning("LET OP: kill-switch staat AAN bij opstart -> scheduler draait niets tot die uit is")
+        _log.warning("NOTE: the kill switch is ON at start-up; the scheduler runs nothing until it is off")
 
 
 def stop() -> None:

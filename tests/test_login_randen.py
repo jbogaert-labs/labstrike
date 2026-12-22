@@ -154,13 +154,18 @@ def _opstart(monkeypatch, caplog, **kw):
 
 
 def test_opstartmelding(monkeypatch, caplog):
-    assert "LOGIN STAAT UIT" in _opstart(monkeypatch, caplog, AUTH_ENABLED=False)
+    assert "SIGN-IN IS OFF" in _opstart(monkeypatch, caplog, AUTH_ENABLED=False)
 
     monkeypatch.setattr(auth, "ontbrekende_config", lambda: [])
     t = _opstart(monkeypatch, caplog, AUTH_PROXY_IPS=["172.16.0.0/12", "rommel", "10.0.10.20"])
-    assert "Docker-netwerk" in t and "ongeldige waarde 'rommel'" in t
-    assert "login via Authentik actief" in t
+    assert "Docker network" in t and "invalid value 'rommel'" in t
+    assert "sign-in through Authentik active" in t
 
     monkeypatch.setattr(auth, "ontbrekende_config", lambda: ["AUTH_OIDC_ISSUER"])
-    assert "VERGRENDELD" in _opstart(monkeypatch, caplog, AUTH_MODUS="auto")
+    # Vergrendeld enkel zonder lokaal account: met een account werkt aanmelden gewoon.
+    monkeypatch.setattr(auth, "lokaal_mogelijk", lambda: False)
+    assert "LOCKED" in _opstart(monkeypatch, caplog, AUTH_MODUS="auto")
+    monkeypatch.setattr(auth, "lokaal_mogelijk", lambda: True)
+    t = _opstart(monkeypatch, caplog, AUTH_MODUS="auto")
+    assert "LOCKED" not in t and "local accounts" in t
     assert "(503)" in _opstart(monkeypatch, caplog, AUTH_MODUS="aan")

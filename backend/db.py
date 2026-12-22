@@ -8,6 +8,7 @@
 # WAAROM apart bestand: de rest van de code (main.py) hoeft niet te weten hóé de
 #        database werkt, enkel welke functies er zijn.
 # =============================================================================
+import atexit
 import threading
 import time
 from contextlib import contextmanager
@@ -49,6 +50,9 @@ def sluit_pools() -> None:
         _pools.clear()
     for p in pools:
         p.close(timeout=2)
+
+
+atexit.register(sluit_pools)      # scripts en tests sluiten de app niet af via main.py
 
 
 @contextmanager

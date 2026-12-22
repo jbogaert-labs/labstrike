@@ -51,7 +51,7 @@ def test_vergrendeld_toont_enkel_instelpagina(vergrendeld, monkeypatch, pad):
     monkeypatch.setattr(proxmox, "test_connection", lambda: geroepen.append(1) or {})
     r = vergrendeld.get(pad)
     assert r.status_code == 403
-    assert "lokale_accounts aanmaken" in r.text
+    assert "lokale_accounts create" in r.text
     assert "/scheduler/stop" in r.text          # STOP blijft bereikbaar
     assert geroepen == []                       # geen Proxmox-call zonder login
 

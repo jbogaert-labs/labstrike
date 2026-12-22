@@ -567,7 +567,7 @@ def start() -> None:
     _stop.clear()
     _thread = threading.Thread(target=_loop, name="lichte-scans", daemon=True)
     _thread.start()
-    _log.info("lichte scans autonoom aan (vensters %s, elke %s u, modules %s)",
+    _log.info("automatic light scans on (windows %s, every %s h, modules %s)",
               config.LICHTE_SCANS_VENSTERS, config.LICHTE_SCANS_INTERVAL_UUR,
               ",".join(config.LICHTE_SCANS_MODULES))
 

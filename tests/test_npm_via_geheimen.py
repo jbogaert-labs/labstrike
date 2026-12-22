@@ -50,7 +50,7 @@ def test_infra_geheim_versleuteld_en_hint(kluis, caplog):
     # Automatische sleutel: apart van de geheimen, 600, met één waarschuwing.
     auto = kluis / "results" / "sleutel" / "geheim_sleutel"
     assert stat.S_IMODE(os.stat(auto).st_mode) == 0o600
-    assert caplog.text.count("verplaats hem naar config/geheim_sleutel") == 1
+    assert caplog.text.count("move the key to config/geheim_sleutel") == 1
     assert GEHEIM not in caplog.text
 
 

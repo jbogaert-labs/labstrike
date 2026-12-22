@@ -134,19 +134,19 @@ or the reverse proxy is down.
 
 | What you see | Cause | Fix |
 |---|---|---|
-| Page "Locked" instead of the dashboard | Mode `auto`, Authentik not configured and no local account | Create a local account (`python -m backend.lokale_accounts aanmaken <name>` in the container) or set up OIDC/forward auth (above) |
+| Page "Locked" instead of the dashboard | Mode `auto`, Authentik not configured and no local account | Create a local account (`python -m backend.lokale_accounts create <name>` in the container) or set up OIDC/forward auth (above) |
 | 503 "Sign-in not configured" | `AUTH_ENABLED=true` but the issuer, client id, redirect URL or `config/authentik_client_secret` is missing, and there is no local account | Add the missing value and restart the orchestrator, or create a local account |
 | "No access" after signing in | You are not in `AUTH_ALLOWED_GROUPS`, or the Authentik application has no group binding for you | Add the group in Authentik |
 | Signed in but "read-only" | Single sign-on users only get admin rights through a group in `AUTH_BEHEER_GROUPS`; when it is empty, every SSO user is read-only (local accounts keep their own role) | Set `AUTH_BEHEER_GROUPS` and add the group in Authentik, sign out and in again |
 | Signed out after every restart | `config/session_secret` is missing and `keys/` is not writable | Make `keys/` writable or create the file, see [5](#5-rotating-secrets) |
 | "Authentik unreachable", or Authentik is down | Authentik server down or unreachable from the container | STOP still works. Need the buttons: sign in with a **local account** at `http://10.0.0.5:8090/auth/aanmelden` (the 502 page links to it too). Only if there is no local account: emergency valve `AUTH_ENABLED=false` and restart; the dashboard is then open to everyone on the LAN, so go straight back to `auto` and create a local account first. |
 | NPM/nginx is down | Proxy down; forward auth does not work | Go directly to `:8090` and sign in locally. |
-| Local sign-in says "incorrect" even with the right details | Your phone clock is more than 30 s off, or the account is locked and its remaining checks are used up | Set the phone clock to automatic; `ontgrendelen <name>` lifts the lock, `wachtwoord <name>` also resets the password |
+| Local sign-in says "incorrect" even with the right details | Your phone clock is more than 30 s off, or the account is locked and its remaining checks are used up | Set the phone clock to automatic; `unlock <name>` lifts the lock, `password <name>` also resets the password |
 | "Too many attempts" for everyone behind the reverse proxy, or the action log shows the proxy as address | The proxy address is not in `WEB_PROXY_IPS`, so everyone shares one address | Set `WEB_PROXY_IPS` to the address the container sees (action log, `client_ip`) and let the proxy send `X-Forwarded-For`. With Docker's own address (172.16.0.0/12) direct visitors could choose their address: then bind the port to the proxy only |
 | "Sign-in is busy" (HTTP 503) on the sign-in page | More sign-ins at once than `LOKAAL_MAX_HASHES` allows | Try again after a few seconds |
 | "Too many attempts" (HTTP 429) on the sign-in page | More than `LOKAAL_IP_POGINGEN` failed attempts from your address within `LOKAAL_SLOT_MIN` minutes | Wait `LOKAAL_SLOT_MIN` minutes, or restart the orchestrator (the counter lives in memory) |
-| Local sign-in says "database unreachable?" and the log mentions the secret store | The key in `GEHEIM_SLEUTEL_FILE` is not the one the MFA secrets were stored with (for example after a restore) | Put the old key back, or run `mfa-opnieuw <name>` per account |
-| Lost the phone with the authenticator | MFA secret gone | Run `mfa-opnieuw <name>` and add the new secret to the app; also review your API tokens |
+| Local sign-in says "database unreachable?" and the log mentions the secret store | The key in `GEHEIM_SLEUTEL_FILE` is not the one the MFA secrets were stored with (for example after a restore) | Put the old key back, or run `mfa-reset <name>` per account |
+| Lost the phone with the authenticator | MFA secret gone | Run `mfa-reset <name>` and add the new secret to the app; also review your API tokens |
 
 STOP always keeps working through `config/SCHEDULER_STOP`, also without signing in.
 
@@ -156,27 +156,27 @@ Managed inside the orchestrator container, by an administrator on the host. Ever
 written to the action log, never the password or the secret:
 
 ```
-python -m backend.lokale_accounts aanmaken <name> [--rol beheer|lezen]   # create
-python -m backend.lokale_accounts lijst                                  # list
-python -m backend.lokale_accounts wachtwoord <name>       # new password, also lifts a lock
-python -m backend.lokale_accounts ontgrendelen <name>     # lift a lock, password unchanged
-python -m backend.lokale_accounts mfa-opnieuw <name>      # new MFA secret
-python -m backend.lokale_accounts uitschakelen|inschakelen <name>        # disable / enable
-python -m backend.lokale_accounts ontkoppelen <name>      # remove the link with Authentik
-python -m backend.lokale_accounts token-maken <name> [--label x] | tokens <name> | token-intrekken <name> <id>
+python -m backend.lokale_accounts create <name> [--role admin|read]   # create
+python -m backend.lokale_accounts list                                   # list
+python -m backend.lokale_accounts password <name>       # new password, also lifts a lock
+python -m backend.lokale_accounts unlock <name>     # lift a lock, password unchanged
+python -m backend.lokale_accounts mfa-reset <name>      # new MFA secret
+python -m backend.lokale_accounts disable|enable <name>        # disable / enable
+python -m backend.lokale_accounts unlink <name>      # remove the link with Authentik
+python -m backend.lokale_accounts token-create <name> [--label x] | tokens <name> | token-revoke <name> <id>
 ```
 
 - **No default account.** Create at least one `beheer` (admin) account on the first
   install: that is your emergency access when Authentik or NPM is down. As long as no
   local account exists, sign-in behaves as described above for mode `auto`.
 - **Password** at least 12 characters, stored as a scrypt hash. **MFA is mandatory**: on
-  `aanmaken` and `mfa-opnieuw` a secret and an `otpauth://` link for your authenticator app
+  `create` and `mfa-reset` a secret and an `otpauth://` link for your authenticator app
   (Aegis, Google Authenticator, 1Password, ...) are shown once. Each code works only once.
 - **Lock**: after `LOKAAL_SLOT_POGINGEN` (default 5) failed attempts the account is locked
   for `LOKAAL_SLOT_MIN` (default 15) minutes. During the lock only a few more attempts are
   checked (2 per address, 4 x `LOKAAL_SLOT_POGINGEN` in total); the right password and code
   together lift the lock. After that nothing is checked until the lock ends or an
-  administrator runs `ontgrendelen <name>`.
+  administrator runs `unlock <name>`.
 - **MFA secret** is stored encrypted with the key in `GEHEIM_SLEUTEL_FILE` (see
   [configuration](configuration.md)). Back that key up together with the database.
 - **Role** comes from the account (`beheer` = admin or `lezen` = read-only), not from
@@ -186,9 +186,9 @@ python -m backend.lokale_accounts token-maken <name> [--label x] | tokens <name>
   on "Who am I". Linking grants no extra rights; the action log keeps `ui:<name>`
   (Authentik) and `ui:lokaal:<name>` (local) apart.
 - **API tokens** for extensions and scripts: `Authorization: Bearer orl_...`. Create them on
-  "Who am I" (signed in locally, with password + code) or with `token-maken`. The token is
+  "Who am I" (signed in locally, with password + code) or with `token-create`. The token is
   shown once, has the role of the account and appears in the action log as
-  `api:lokaal:<name>`. Leaked: run `token-intrekken` at once (or use the button on
+  `api:lokaal:<name>`. Leaked: run `token-revoke` at once (or use the button on
   "Who am I").
 - **Signing out** of a local account does not go through Authentik.
 
