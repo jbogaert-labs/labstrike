@@ -142,6 +142,7 @@ or the reverse proxy is down.
 | "Authentik unreachable", or Authentik is down | Authentik server down or unreachable from the container | STOP still works. Need the buttons: sign in with a **local account** at `http://10.0.0.5:8090/auth/aanmelden` (the 502 page links to it too). Only if there is no local account: emergency valve `AUTH_ENABLED=false` and restart; the dashboard is then open to everyone on the LAN, so go straight back to `auto` and create a local account first. |
 | NPM/nginx is down | Proxy down; forward auth does not work | Go directly to `:8090` and sign in locally. |
 | Local sign-in says "incorrect" even with the right details | Your phone clock is more than 30 s off (a locked account still accepts the correct password and code) | Set the phone clock to automatic; `wachtwoord <name>` resets the password and the failure counter |
+| "Sign-in is busy" (HTTP 503) on the sign-in page | More sign-ins at once than `LOKAAL_MAX_HASHES` allows | Try again after a few seconds |
 | "Too many attempts" (HTTP 429) on the sign-in page | More than `LOKAAL_IP_POGINGEN` failed attempts from your address within `LOKAAL_SLOT_MIN` minutes | Wait `LOKAAL_SLOT_MIN` minutes, or restart the orchestrator (the counter lives in memory) |
 | Lost the phone with the authenticator | MFA secret gone | Run `mfa-opnieuw <name>` and add the new secret to the app; also review your API tokens |
 

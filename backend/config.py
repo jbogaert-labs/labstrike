@@ -419,8 +419,13 @@ class Config:
     # Hoe lang dat slot duurt (minuten). Een beheerder kan het meteen opheffen met
     # 'python -m backend.lokale_accounts wachtwoord <naam>'.
     LOKAAL_SLOT_MIN = max(1, _int("LOKAAL_SLOT_MIN", "15"))
-    # Mislukte lokale logins per client-IP binnen LOKAAL_SLOT_MIN minuten; daarna weigert de loginpagina dat IP tot het venster voorbij is (HTTP 429), zonder het wachtwoord te controleren.
+    # Lokale aanmeldpogingen per client-adres binnen LOKAAL_SLOT_MIN minuten (lopende
+    # pogingen tellen mee, een geslaagde login niet). Daarna antwoordt de loginpagina dat
+    # adres met HTTP 429, zonder het wachtwoord te controleren.
     LOKAAL_IP_POGINGEN = max(1, _int("LOKAAL_IP_POGINGEN", "10"))
+    # Hoeveel wachtwoordcontroles tegelijk mogen rekenen (elk ~32 MB geheugen en ~0,1 s
+    # CPU). Meer gelijktijdige aanmeldingen wachten even of krijgen "probeer opnieuw".
+    LOKAAL_MAX_HASHES = max(1, _int("LOKAAL_MAX_HASHES", "2"))
     # Cookie enkel over HTTPS sturen. Zet op true zodra het dashboard achter HTTPS
     # (bv. de reverse proxy) staat; op plain http :8090 moet dit false blijven.
     # Backlog E8: true zet ook de HSTS-header aan (zie webbeveiliging.py).

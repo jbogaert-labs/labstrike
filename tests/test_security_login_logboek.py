@@ -18,18 +18,7 @@ from backend import actielog, auth, infra_npm, lokale_accounts, rapport
 config = auth.config  # het object dat de middleware leest (zie test_sessiecookie: reload)
 
 
-# ----------------------------------------------------------------------- PT-13
-def test_ip_rem(monkeypatch):
-    monkeypatch.setattr(config, "LOKAAL_IP_POGINGEN", 3)
-    monkeypatch.setattr(config, "LOKAAL_SLOT_MIN", 15)
-    auth._ip_mislukt.clear()
-    for _ in range(3):
-        assert not auth._ip_geremd("10.0.20.9")
-        auth._ip_fout("10.0.20.9")
-    assert auth._ip_geremd("10.0.20.9") and not auth._ip_geremd("10.0.20.10")
-    auth._ip_mislukt.clear()
-
-
+# ------------------------------------------------- rem per adres: zie test_login_belasting.py
 class NepDB:
     def __init__(self, op_slot):
         self.op_slot, self.mislukt = op_slot, 0

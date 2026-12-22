@@ -7,6 +7,13 @@ as release notes; the app shows them on *About & updates*.
 
 ## [Unreleased]
 
+### Changed
+
+- **Sign-in** counts attempts per client address before the password check and runs a limited
+  number of checks at the same time (`LOKAAL_MAX_HASHES`, default 2).
+- **Compose files**: the orchestrator and database containers have a memory and process limit
+  (`ORCH_MEM_LIMIT`, default 2g, and `DB_MEM_LIMIT`, default 1g, in `.env`).
+
 ### Fixed
 
 - **Self-update: a tag moved upstream no longer blocks the update.** `deploy/self-update.sh` now fetches with `git fetch --force --tags`. Before, Git refused to overwrite a local tag that had moved upstream ("would clobber existing tag"), so the update stopped with "git fetch failed".

@@ -40,7 +40,9 @@ import re
 import secrets
 import struct
 import sys
+import threading
 import time
+from contextlib import contextmanager
 from urllib.parse import quote
 
 from . import db, i18n
@@ -72,19 +74,59 @@ def _b64(b: bytes) -> str:
     return base64.b64encode(b).decode("ascii")
 
 
+class LoginBezet(Exception):
+    """Alle rekenplaatsen voor wachtwoordcontrole zijn bezet: later opnieuw proberen.
+    Bewust geen LoginFout: dit zegt niets over de gegevens en telt niet als poging."""
+
+
+# Eén scrypt-berekening kost ~32 MB en ~0,1 s CPU. Hooguit LOKAAL_MAX_HASHES tegelijk,
+# en hooguit _MAX_WACHTENDEN threads die daarop wachten: de rest krijgt meteen "bezet".
+# WAAROM ook een grens op het wachten: elke wachtende houdt een thread van de
+# webserver vast; zonder grens zou ook de rest van het dashboard (en STOP) wachten.
+_HASH_WACHT_SEC = 5.0
+_MAX_WACHTENDEN = 8
+_hash_cond = threading.Condition()
+_hash_bezig = 0
+_hash_wachtend = 0
+
+
+@contextmanager
+def _hash_plaats():
+    global _hash_bezig, _hash_wachtend
+    with _hash_cond:
+        if _hash_bezig >= config.LOKAAL_MAX_HASHES:
+            if _hash_wachtend >= _MAX_WACHTENDEN:
+                raise LoginBezet()
+            _hash_wachtend += 1
+            try:
+                if not _hash_cond.wait_for(lambda: _hash_bezig < config.LOKAAL_MAX_HASHES,
+                                           timeout=_HASH_WACHT_SEC):
+                    raise LoginBezet()
+            finally:
+                _hash_wachtend -= 1
+        _hash_bezig += 1
+    try:
+        yield
+    finally:
+        with _hash_cond:
+            _hash_bezig -= 1
+            _hash_cond.notify()
+
+
 def hash_wachtwoord(wachtwoord: str) -> str:
     """'scrypt$n$r$p$zout$hash' (base64). Gooit AccountFout bij een te kort wachtwoord."""
     if not isinstance(wachtwoord, str) or len(wachtwoord) < MIN_WACHTWOORD:
         raise AccountFout(f"wachtwoord moet minstens {MIN_WACHTWOORD} tekens hebben")
     zout = secrets.token_bytes(16)
-    h = hashlib.scrypt(wachtwoord.encode("utf-8"), salt=zout, n=_SCRYPT_N, r=_SCRYPT_R,
-                       p=_SCRYPT_P, maxmem=_SCRYPT_MAXMEM, dklen=32)
+    with _hash_plaats():
+        h = hashlib.scrypt(wachtwoord.encode("utf-8"), salt=zout, n=_SCRYPT_N, r=_SCRYPT_R,
+                           p=_SCRYPT_P, maxmem=_SCRYPT_MAXMEM, dklen=32)
     return f"scrypt${_SCRYPT_N}${_SCRYPT_R}${_SCRYPT_P}${_b64(zout)}${_b64(h)}"
 
 
 def controleer_wachtwoord(wachtwoord: str, opgeslagen: str | None) -> bool:
-    """Klopt het wachtwoord met de hash? Nooit een uitzondering: elk vreemd formaat
-    (leeg, beschadigd, onbekend algoritme) telt als 'fout'."""
+    """Klopt het wachtwoord met de hash? Elk vreemd formaat (leeg, beschadigd, onbekend
+    algoritme) telt als 'fout'. Enige uitzondering: LoginBezet (geen rekenplaats vrij)."""
     try:
         alg, n, r, p, zout, h = str(opgeslagen or "").split("$")
         if alg != "scrypt":
@@ -94,9 +136,13 @@ def controleer_wachtwoord(wachtwoord: str, opgeslagen: str | None) -> bool:
         if not (2 ** 10 <= n <= 2 ** 20 and 1 <= r <= 16 and 1 <= p <= 4):
             return False
         verwacht = base64.b64decode(h, validate=True)
-        echt = hashlib.scrypt(str(wachtwoord).encode("utf-8"), salt=base64.b64decode(zout, validate=True),
-                              n=n, r=r, p=p, maxmem=_SCRYPT_MAXMEM * 4, dklen=len(verwacht))
+        zout_b = base64.b64decode(zout, validate=True)
+        with _hash_plaats():
+            echt = hashlib.scrypt(str(wachtwoord).encode("utf-8"), salt=zout_b,
+                                  n=n, r=r, p=p, maxmem=_SCRYPT_MAXMEM * 4, dklen=len(verwacht))
         return hmac.compare_digest(echt, verwacht)
+    except LoginBezet:
+        raise
     except Exception:
         return False
 

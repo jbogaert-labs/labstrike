@@ -29,6 +29,10 @@ services:
     image: postgres:16
     container_name: pentest-db
     restart: unless-stopped
+    # Grenzen: één dienst mag de host nooit zonder geheugen of processen zetten.
+    # Meer nodig (bv. heel grote rapporten)? Zet DB_MEM_LIMIT in .env.
+    mem_limit: ${DB_MEM_LIMIT:-1g}
+    pids_limit: 256
     env_file: ./config/config.env
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -66,6 +70,10 @@ services:
     # (./results, ./update) that are owned by root on existing installs.
     user: "0:0"
     restart: unless-stopped
+    # Grenzen: één dienst mag de host nooit zonder geheugen of processen zetten.
+    # Meer nodig (bv. heel grote rapporten)? Zet ORCH_MEM_LIMIT in .env.
+    mem_limit: ${ORCH_MEM_LIMIT:-2g}
+    pids_limit: 512
     env_file: ./config/config.env
     depends_on:
       db:

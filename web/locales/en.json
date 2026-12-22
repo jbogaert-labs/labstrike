@@ -2709,5 +2709,6 @@
   "run.afbreken_bevestig": "Stop this attack now? The command in the attacker container is stopped; the rollback runs as usual.",
   "doel.cf_voorstel": "ClusterForge proposes (not applied)",
   "doel.cf_voorstel_uitleg": "Granting permissions or changing the VM never happens automatically: check it and edit the target yourself if it is right.",
-  "auth.te_veel_pogingen": "Too many failed attempts from this address. Try again later."
+  "auth.te_veel_pogingen": "Too many failed attempts from this address. Try again later.",
+  "auth.even_bezet": "Sign-in is busy right now. Wait a few seconds and try again."
 }

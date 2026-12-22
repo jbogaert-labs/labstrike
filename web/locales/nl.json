@@ -2709,5 +2709,6 @@
   "run.afbreken_bevestig": "Deze aanval nu stoppen? Het commando in de attacker-container wordt gestopt; de rollback loopt zoals altijd.",
   "doel.cf_voorstel": "ClusterForge stelt voor (niet toegepast)",
   "doel.cf_voorstel_uitleg": "Rechten toekennen of de VM wijzigen gebeurt nooit automatisch: controleer het en pas het doel zelf aan als het klopt.",
-  "auth.te_veel_pogingen": "Te veel mislukte pogingen vanaf dit adres. Probeer het later opnieuw."
+  "auth.te_veel_pogingen": "Te veel mislukte pogingen vanaf dit adres. Probeer het later opnieuw.",
+  "auth.even_bezet": "Aanmelden is nu even bezet. Wacht enkele seconden en probeer opnieuw."
 }
