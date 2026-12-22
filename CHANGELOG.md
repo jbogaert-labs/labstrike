@@ -12,11 +12,15 @@ as release notes; the app shows them on *About & updates*.
 - `WEB_PROXY_IPS`: address of the reverse proxy whose `X-Forwarded-For` is used as the visitor's
   address, for sign-in limits and the action log. `AUTH_PROXY_IPS` counts as well. Without either
   the header is ignored, also from 127.0.0.1. **Behind a reverse proxy, set this after upgrading.**
+- **One-line install**: a new installation gets a nightly, verified database backup (systemd timer,
+  03:30, 14 days). An existing installation gets it by running the command once with `BACKUP=1`.
+- **One-line install**: a new `.env` lists `WEBPENTEST_ALLOWLIST`, `WEBPENTEST_LAN_VIPS` and
+  `DBPENTEST_ALLOWLIST` with an explanation, and `compose.yaml` passes on the allowlists of the
+  seven infra modules.
 - `SCOPE_HOST_ADDRESSES`: the addresses of the machine the app runs on. They are never a target,
   like the AI server and the app's own addresses. New installations fill it in automatically; the
   dashboard asks for it when no such address lies within `SCOPE_ALLOWED_SUBNETS`. **Set this
   after upgrading an existing installation.**
-
 - **Action log**: every new line gets a seal (HMAC) with a key outside the database. Existing lines
   stay valid. *Erase contact details* on the action log page removes contact details from
   engagement forms without changing a line or the chain.
@@ -26,6 +30,12 @@ as release notes; the app shows them on *About & updates*.
 
 ### Changed
 
+- **The installers** use `compose.yaml` of the latest release instead of the development branch, and
+  say which hosts must be reachable when the images cannot be downloaded.
+- **One-line install**: a new installation no longer looks up CVE details at NVD and FIRST unless
+  `CVE_ENRICH_ENABLED=true` is in `.env`. **Existing installations keep the lookup on**: the install
+  command adds that line when it is missing. If you replace `compose.yaml` by hand, add it yourself.
+  The stack from source keeps its setting.
 - **Source stack: the orchestrator no longer mounts the Docker socket.** A new container,
   `docker-proxy`, lets it run commands in the tool containers and refuses everything else. The
   orchestrator also drops nearly all capabilities.

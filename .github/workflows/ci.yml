@@ -155,6 +155,10 @@ jobs:
       # Backlog D7: met dekkingsmeting. Onder de ondergrens uit .coveragerc (fail_under)
       # faalt deze stap.
       - name: Tests (incl. DB- en end-to-end-tests) + dekking
+        env:
+          # Python 3.12: the default tracer makes the large report tests about eight times
+          # slower than the monitoring API, close to their time limit.
+          COVERAGE_CORE: sysmon
         run: python -m pytest -q --cov --cov-report=xml --cov-report=term tests backend/tests
 
       # Enkel bij een PR: de regels die deze PR toevoegt of wijzigt moeten voor

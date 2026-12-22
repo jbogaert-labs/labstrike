@@ -99,4 +99,4 @@ echo '5: eth1    inet 10.0.30.5/24 scope global eth1'
                        capture_output=True, env={"PATH": f"{tmp_path}:{os.environ['PATH']}"})
     assert r.returncode == 0 and r.stdout.strip() == "10.0.20.5,10.0.30.5"
     assert "SCOPE_HOST_ADDRESSES=$(host_addresses)" in bron
-    assert "SCOPE_HOST_ADDRESSES=$hostAdressen" in (ROOT / "docs/install.ps1").read_text()
+    assert "SCOPE_HOST_ADDRESSES=$hostAddresses" in (ROOT / "docs/install.ps1").read_text()
