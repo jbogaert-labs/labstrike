@@ -652,6 +652,8 @@
   "idx.stil_kop": "Scheduler valt stil",
   "idx.stil_onbereikbaar": "elk doel in scope van de actieve opdracht was bij de laatste run onbereikbaar ({n}); de cycli draaien maar testen niets:",
   "idx.stil_onbereikbaar_fix": "Zet het doel aan of controleer de firewall, of haal het uit scope.",
+  "idx.stil_overgeslagen": "de autonome cyclus werd {n} keer na elkaar overgeslagen omdat ander werk zijn plaats bezet hield, sinds",
+  "idx.stil_overgeslagen_fix": "Kijk welke scan of cyclus loopt (Infra, Webpentest) en stop die, of maak het venster ruimer.",
   "idx.stil_hangt": "cyclus #{id} loopt al meer dan een uur, sinds",
   "idx.stil_hangt_fix": "Bekijk de containerlog; de volgende cyclus start pas als deze klaar is.",
   "idx.stil_geen_cyclus": "aan, maar al meer dan 2 uur geen cyclus gestart. Laatste cyclus:",

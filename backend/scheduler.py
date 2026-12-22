@@ -25,6 +25,7 @@ from __future__ import annotations
 import ipaddress
 import os
 import threading
+import time
 from datetime import datetime, timedelta, timezone
 
 from . import db
@@ -201,6 +202,110 @@ def _al_gedraaid_dit_uur(nu: datetime) -> bool:
 # de eerste aan zou buiten het venster kunnen doorlopen.
 _cyclus_slot = threading.Lock()
 CYCLUS_BEZIG = "er loopt al een cyclus"
+
+
+# -----------------------------------------------------------------------------
+# Om de beurt met de autonome lichte scans (lichtescans.py)
+# -----------------------------------------------------------------------------
+# WAT:   beide lussen gebruiken hetzelfde slot (nooit tegelijk) en meestal hetzelfde
+#        venster. De regels:
+#          - standaard is de cyclus eerst; de lichte scans wachten dan op hem;
+#          - draaide de cyclus het vorige uur nog en kwam er sindsdien geen lichte scan
+#            aan bod terwijl er wel werk is, dan mogen de lichte scans eerst;
+#          - loopt er een lichte scan, dan wacht de cyclus binnen het venster; de lichte
+#            ronde stopt na die ene scan zodra de cyclus wacht.
+# WAAROM: zonder beurten nam wie het eerst keek het slot voor het hele venster, en dat
+#        was door de vaste poll-tik elk uur dezelfde. Zo komt elk van beide hooguit één
+#        venster na elkaar niet aan bod.
+_cyclus_wacht = threading.Event()   # de cyclus wacht tot een lopende lichte scan klaar is
+_WACHT_STAP_SEC = 5
+_VOORSPRONG_SPELING_SEC = 15
+
+
+def _begin_uur(nu: datetime) -> datetime:
+    return _utc(nu).replace(minute=0, second=0, microsecond=0)
+
+
+def licht_beurt(nu: datetime | None = None) -> bool:
+    """Mogen de lichte scans vóór de cyclus? Bij twijfel (DB-fout) niet."""
+    if not config.LICHTE_SCANS_ENABLED:
+        return False
+    try:
+        from . import lichtescans   # hier: lichtescans importeert zelf de scheduler
+        nu = _utc(nu)
+        if not (lichtescans.instellingen()["draait"] and lichtescans.mag_nu_starten(nu)):
+            return False
+        vorige = db.query("SELECT max(started_at) AS t FROM scheduler_log WHERE trigger = 'auto'")
+        t = vorige[0]["t"] if vorige else None
+        if t is None or t < _begin_uur(nu) - timedelta(hours=1):
+            return False            # de cyclus miste het vorige uur: hij gaat voor
+        if db.query("SELECT 1 FROM lichte_scans WHERE trigger = 'auto' AND gestart_op >= %s LIMIT 1", (t,)):
+            return False            # de lichte scans kwamen sinds die cyclus al aan bod
+        return lichtescans.heeft_werk(nu)
+    except Exception as e:
+        _log.warning("beurt van de lichte scans niet te bepalen: %s", type(e).__name__)
+        return False
+
+
+def licht_ruimte(nu: datetime | None = None) -> int | None:
+    """Voor de lichte ronde: hoeveel seconden mag een nieuwe scan duren zonder de cyclus
+    zijn beurt te ontnemen? None = geen grens, 0 = nu niet starten."""
+    if not config.SCHEDULER_ENABLED or not (_thread and _thread.is_alive()):
+        return None
+    if _cyclus_wacht.is_set():
+        return 0
+    nu, v = _utc(nu), _venster()
+    if v is None or nu.minute >= min(v[1], config.SCHEDULER_LAATSTE_START_MIN):
+        return None
+    if _al_gedraaid_dit_uur(nu) or licht_beurt(nu):
+        return None
+    return max(0, v[0] * 60 - nu.minute * 60 - nu.second)
+
+
+def _wacht_op_beurt() -> bool:
+    """Wacht, zolang er nog een cyclus mag starten, tot het slot vrij is en de cyclus aan
+    de beurt is. False = niet gestart (STOP, afsluiten, of het startvenster is voorbij)."""
+    begin = time.monotonic()
+    while True:
+        bezet = _cyclus_slot.locked()
+        if not bezet:
+            # Voorsprong voor de lichte scans: net lang genoeg voor hun volgende poll-tik,
+            # en nooit zo lang dat de cyclus zelf zijn startvenster mist.
+            voorsprong = (time.monotonic() - begin < config.SCHEDULER_POLL_SECONDS + _VOORSPRONG_SPELING_SEC
+                          and mag_cyclus_starten(datetime.now(timezone.utc) + timedelta(minutes=2)))
+            if not (voorsprong and licht_beurt()):
+                return True
+        else:
+            _cyclus_wacht.set()
+        if _stop.wait(_WACHT_STAP_SEC) or killswitch_actief():
+            return False
+        if not mag_cyclus_starten():
+            if bezet:
+                _noteer_overgeslagen()
+            return False
+
+
+def _noteer_overgeslagen() -> None:
+    """Een autonome cyclus kwam dit venster niet aan bod: teller +1 voor het dashboard."""
+    _log.warning("autonome cyclus overgeslagen: ander werk hield het slot bezet tot minuut %s",
+                 config.SCHEDULER_LAATSTE_START_MIN)
+    actielog.log_actie("scheduler.cyclus_overgeslagen", actor="scheduler",
+                       resultaat="ander werk hield het slot bezet")
+    db.execute("""UPDATE scheduler_control SET overgeslagen = overgeslagen + 1,
+                      overgeslagen_sinds = coalesce(overgeslagen_sinds, now()) WHERE id = 1""")
+
+
+def _autonome_cyclus() -> None:
+    """Eén autonome cyclus, zodra hij aan de beurt is."""
+    try:
+        if not _wacht_op_beurt():
+            return
+        res = run_cycle("auto") or {}
+        if res.get("reden") != CYCLUS_BEZIG:
+            db.execute("UPDATE scheduler_control SET overgeslagen = 0, overgeslagen_sinds = NULL "
+                       "WHERE id = 1 AND overgeslagen > 0")
+    finally:
+        _cyclus_wacht.clear()
 
 
 def run_cycle(trigger: str = "auto") -> dict:
@@ -399,12 +504,14 @@ def _ai_sweep_op_achtergrond() -> threading.Thread:
 # Before, the dashboard said "scheduler active" and showed the last cycle time,
 # and you had to work out yourself that nothing had happened for hours. stilval()
 # returns None when all is well, otherwise a reason code plus details. Read-only.
+OVERGESLAGEN_VANAF = 2   # skipped windows in a row before the dashboard says so
 STIL_NA_UUR = 2   # no cycle started for this long while enabled = idle
 
 
 def stilval(nu: datetime | None = None) -> dict | None:
     """Reason codes: 'cyclus_hangt' (a cycle has been running for over an hour),
     'geen_cyclus' (enabled, no kill switch, but no cycle for STIL_NA_UUR hours),
+    'overgeslagen' (OVERGESLAGEN_VANAF windows in a row other work kept the slot),
     'onbereikbaar' (the last run on every in-scope target of the active engagement
     found the target unreachable: cycles run but test nothing), or None.
     Never raises: a dashboard helper must not break the dashboard."""
@@ -419,6 +526,10 @@ def stilval(nu: datetime | None = None) -> dict | None:
         if laatste and laatste[0]["finished_at"] is None \
                 and nu - laatste[0]["started_at"] > timedelta(hours=1):
             return {"reden": "cyclus_hangt", "sinds": laatste[0]["started_at"], "cyclus": laatste[0]["id"]}
+        over = db.query("SELECT overgeslagen, overgeslagen_sinds FROM scheduler_control WHERE id = 1")
+        if over and (over[0]["overgeslagen"] or 0) >= OVERGESLAGEN_VANAF:
+            return {"reden": "overgeslagen", "aantal": over[0]["overgeslagen"],
+                    "sinds": over[0]["overgeslagen_sinds"]}
         opdracht = engagements.actief()
         doelen = db.query(
             """SELECT DISTINCT ON (t.id) t.id, host(t.ip) AS ip, t.hostname, r.id AS run_id,
@@ -461,8 +572,8 @@ def _loop():
             # mag_cyclus_starten i.p.v. in_venster: geen late inhaalcyclus na een
             # herstart (bv. om :57) die tot na :00 doorloopt.
             elif mag_cyclus_starten(nu) and not _al_gedraaid_dit_uur(nu):
-                _log.info("venster open (:%02d) -> autonome cyclus start", nu.minute)
-                run_cycle("auto")
+                _log.info("venster open (:%02d) -> autonome cyclus", nu.minute)
+                _autonome_cyclus()
         except Exception as e:
             # Een fout in één cyclus mag de scheduler-thread niet doden; de volgende
             # ronde probeert opnieuw. (De runner logt de details per run al.)

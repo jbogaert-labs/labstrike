@@ -26,7 +26,7 @@
 #     op te slaan; een doel dat intussen buiten scope valt, wordt 'geweigerd'.
 #   - Kill-switch (STOP-knop of config/SCHEDULER_STOP) = niets starten, lopende scan stopt.
 #   - Eén scan tegelijk: in het proces via het cyclus-slot van de scheduler (dus ook
-#     nooit tegelijk met een autonome aanvalscyclus), tussen processen (CLI naast de
+#     nooit tegelijk met een autonome aanvalscyclus; om de beurt, zie scheduler.py), tussen processen (CLI naast de
 #     web-app) via een bestandslot.
 #   - Een autonome scan stopt zelf als het venster sluit (timer -> module.stop()).
 #   - Meldingen bevatten nooit IP's: enkel module, doelnaam, ernst, titel (en voor
@@ -185,6 +185,16 @@ def achterstallig(soort: str, doel: dict, nu: datetime | None = None) -> bool:
     if fout and fout["gestart_op"] > nu - timedelta(hours=config.LICHTE_SCANS_HERPROBEER_UUR):
         return False
     return True
+
+
+def _autonome_soorten() -> list[str]:
+    toegelaten = {ALIASSEN.get(s, s) for s in config.LICHTE_SCANS_MODULES}
+    return [s for s in SOORTEN if s in toegelaten]
+
+
+def heeft_werk(nu: datetime | None = None) -> bool:
+    """Is er minstens één doel dat autonoom gescand moet worden?"""
+    return any(achterstallig(s, d, nu) for s in _autonome_soorten() for d in doelen(s))
 
 
 # =============================================================================
@@ -349,8 +359,7 @@ def ronde(trigger: str = "auto", *, soorten=None, doel_naam: str = "",
     gekozen = [normaliseer_soort(s) for s in (soorten or SOORTEN)]
     if trigger == "auto":
         # Autonoom enkel de modules die in LICHTE_SCANS_MODULES staan.
-        toegelaten = {ALIASSEN.get(s, s) for s in config.LICHTE_SCANS_MODULES}
-        gekozen = [s for s in gekozen if s in toegelaten]
+        gekozen = [s for s in gekozen if s in _autonome_soorten()]
     uit: list[dict] = []
     with _slot():
         for soort in gekozen:
@@ -366,10 +375,14 @@ def ronde(trigger: str = "auto", *, soorten=None, doel_naam: str = "",
                     return uit
                 max_sec = None
                 if trigger == "auto":
-                    if not mag_nu_starten():
+                    # De aanvalscyclus krijgt zijn beurt (scheduler.licht_ruimte): stoppen
+                    # als hij wacht, en geen scan die tot in zijn startvenster loopt.
+                    ruimte = scheduler.licht_ruimte()
+                    if not mag_nu_starten() or (
+                            ruimte is not None and ruimte < config.LICHTE_SCANS_MIN_REST_MIN * 60):
                         _meld(per_soort, soort)
                         return uit
-                    max_sec = rest_seconden()
+                    max_sec = rest_seconden() if ruimte is None else min(ruimte, rest_seconden())
                 res = scan_doel(soort, doel, trigger=trigger, max_sec=max_sec)
                 res.update(soort=soort, doel=doel["naam"], sleutel=doel["sleutel"])
                 per_soort.append(res)
@@ -495,7 +508,8 @@ _stop = threading.Event()
 def _loop() -> None:
     while not _stop.is_set():
         try:
-            if not scheduler.killswitch_actief() and mag_nu_starten():
+            if (not scheduler.killswitch_actief() and mag_nu_starten()
+                    and scheduler.licht_ruimte() != 0):   # 0 = de cyclus is eerst
                 ronde("auto")
         except LichteScanFout as e:
             _log.info("lichte-scanronde niet gestart: %s", e)   # bv. aanvalscyclus bezig
