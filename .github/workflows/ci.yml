@@ -11,7 +11,7 @@
 #            starten zoals Lokale AI dat doet (niet pushen);
 #        (5) scanner-image en wireshark-image (enkel als hun Dockerfile wijzigt): bouwen
 #            en een rooktest (niet-root, read-only, zonder capabilities).
-# WAAROM: Jonas 20-12: jbogaert-labs/pentest is de bron (CI gratis op een publieke
+# WAAROM: jbogaert-labs/pentest is de bron (CI gratis op een publieke
 #        repo). De volle CI van de vroegere privé-repo (DB-tests, dekking, UI-rooktest,
 #        plugin-start, gitleaks) is hier samengevoegd met de publieke image-jobs, zodat
 #        niets meer enkel lokaal getest wordt.
@@ -31,7 +31,7 @@ on:
 permissions:
   contents: read
 
-# Backlog H3: per PR (of per branch bij een push op main) maar één run tegelijk.
+# Per PR (of per branch bij een push op main) maar één run tegelijk.
 # WAAROM: bij gestapelde PR's start elke push een volle run (Postgres, tests,
 # Chromium, image). Een nieuwere push maakt de vorige run van dezelfde PR
 # waardeloos; die bleef toch in de wachtrij staan en hield de andere PR's op
@@ -79,7 +79,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          # Backlog D7: volledige historiek, zodat diff-cover de PR met zijn base kan vergelijken.
+          # Volledige historiek, zodat diff-cover de PR met zijn base kan vergelijken.
           fetch-depth: 0
 
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -97,7 +97,7 @@ jobs:
         # sqlmap: enkel voor de twee-listener-regressietest (PT-02, loopback).
         run: pip install -r backend/requirements.txt pytest pytest-cov==7.1.0 diff-cover==10.6.0 ruff==0.17.6 sqlmap==1.10.12
 
-      # Backlog D6: bekende kwetsbaarheden in de vastgezette Python-pakketten (ook de
+      # Bekende kwetsbaarheden in de vastgezette Python-pakketten (ook de
       # onderliggende) kleuren de build rood. Een upgrade hoort in dezelfde PR.
       - name: Kwetsbaarheden in afhankelijkheden (pip-audit)
         run: |
@@ -107,13 +107,13 @@ jobs:
           # Weghalen zodra er een vaste versie is.
           pip-audit -r backend/requirements.txt --progress-spinner off --ignore-vuln CVE-2026-137940
 
-      # Backlog L10: ook scripts/ (configref, detectieregels), zoals docs/testen.md al
+      # Ook scripts/ (configref, detectieregels), zoals docs/testen.md al
       # zegt. Die scripts bewaken zelf twee docs; een ongedefinieerde naam erin zou
       # pas opvallen als de controle stil niets meer controleert.
       - name: Statische check (enkel echte fouten)
         run: ruff check --select F backend tests scripts
 
-      # Backlog L10: syntaxcontrole van de shell-scripts op de box (auto-deploy draait
+      # Syntaxcontrole van de shell-scripts op de box (auto-deploy draait
       # onbewaakt elke 5 minuten; een syntaxfout zou elke uitrol stilleggen).
       - name: Shell-scripts syntactisch geldig
         run: for f in deploy/*.sh; do bash -n "$f" || exit 1; done
@@ -121,12 +121,12 @@ jobs:
       - name: shellcheck (installer en deploy-scripts)
         run: shellcheck -S warning docs/install.sh deploy/*.sh
 
-      # Backlog B12: docs/configuratie.md wordt uit de code gegenereerd. Rood als
+      # Docs/configuratie.md wordt uit de code gegenereerd. Rood als
       # iemand een sleutel toevoegt zonder de doc te hergenereren (of zonder uitleg).
       - name: Configuratiereferentie actueel
         run: python scripts/configref.py --controle
 
-      # Backlog K9: docs/detectieregels.md wordt uit backend/findings.py gegenereerd.
+      # Docs/detectieregels.md wordt uit backend/findings.py gegenereerd.
       - name: Detectieregels actueel
         run: python scripts/detectieregels.py --controle
 
@@ -152,7 +152,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -q -f db/seed_web.sql
           psql -v ON_ERROR_STOP=1 -q -f db/seed_hardening.sql
 
-      # Backlog D7: met dekkingsmeting. Onder de ondergrens uit .coveragerc (fail_under)
+      # Met dekkingsmeting. Onder de ondergrens uit .coveragerc (fail_under)
       # faalt deze stap.
       - name: Tests (incl. DB- en end-to-end-tests) + dekking
         env:
@@ -171,7 +171,7 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: diff-cover coverage.xml --compare-branch="origin/$BASE_REF" --fail-under=80
 
-      # Backlog B10: rooktest in een echte browser (Chromium via Playwright) tegen
+      # Rooktest in een echte browser (Chromium via Playwright) tegen
       # de orchestrator in de standaard login-stand (vergrendeld). WAAROM apart:
       # dit vangt een kapotte app.js / CSP-blokkade die de HTML-tests niet zien.
       # Enkel localhost; geen aanvallen (zie tests/ui/test_rooktest.py).

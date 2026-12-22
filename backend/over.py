@@ -13,7 +13,7 @@
 #            De voortgang schrijft hij in UPDATE_DIR/status.json, die we hier lezen.
 #          - instellingen koffie_url / docs_url: instelbaar door een beheerder (tabel
 #            app_instellingen), met de omgeving (KOFFIE_URL / DOCS_URL) als standaard.
-# WAAROM: Jonas (13-12): installaties zonder ClusterForge moeten zichzelf veilig
+# WAAROM: installaties zonder ClusterForge moeten zichzelf veilig
 #        kunnen bijwerken; installaties met ClusterForge blijven via ClusterForge
 #        bijwerken (geen knop, enkel "Beheerd door ClusterForge").
 # VEILIG: - De release-check gebeurt ENKEL als iemand op "Nu controleren" drukt (geen

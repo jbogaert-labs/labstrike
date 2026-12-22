@@ -1,8 +1,8 @@
 # =============================================================================
 # backend/infra_segmentatie.py  -  Module netwerksegmentatie (VLAN's/firewall)
 # =============================================================================
-# WAT:   Vergelijkt wat er ECHT bereikbaar is tussen Jonas' VLAN's met wat zijn
-#        BELEID zegt. Jonas beschrijft:
+# WAT:   Vergelijkt wat er ECHT bereikbaar is tussen jouw VLAN's met wat zijn
+#        BELEID zegt. De beheerder beschrijft:
 #          - zones: naam + CIDR + een paar proefhosts per zone (bv. de gateway, een
 #            server), geen sweep van het hele net;
 #          - beleid: welke zone naar welke zone mag, op welke poorten (alles/geen/lijst);
@@ -12,7 +12,7 @@
 #        de andere zones op een vaste poortlijst en meldt elke open poort die het
 #        beleid niet toestaat. Extra meetpunten: scripts/segmentatie-meetpunt.py op
 #        een host in een ander VLAN, resultaat plakken op de modulepagina.
-# WAAROM: Jonas' voorstel 6 (13-12): een segmentatiefout (beheer-VLAN bereikbaar vanuit
+# WAAROM: voorstel 6 (13-12): een segmentatiefout (beheer-VLAN bereikbaar vanuit
 #        het IoT- of DMZ-VLAN) is het grootste risico in een homelab; dat zie je niet
 #        door één host te scannen, enkel door bereikbaarheid tussen zones te meten.
 # VEILIG: enkel TCP-connect (SYN + afbreken), geen payload. Proefhosts moeten in hun
@@ -118,7 +118,7 @@ def valideer(ruw: dict) -> tuple[dict, list[str]]:
     beleid = _parse_beleid(ruw.get("beleid", ""), namen)
     eigen = (ruw.get("eigen_zone") or "").strip().lower()
     if eigen not in namen:
-        # 13-12: duidelijkere melding; Jonas liep vast op deze eis. De eigen zone moet
+        # 13-12: duidelijkere melding; de beheerder liep vast op deze eis. De eigen zone moet
         # zelf een regel in de zonelijst zijn (met CIDR + minstens één proefhost).
         raise k.InfraError(
             f"de eigen zone van de orchestrator ({eigen or 'leeg'}) staat niet in de zonelijst: voeg een regel "
@@ -223,7 +223,7 @@ def beoordeel(r: k.Run, bron: str, metingen: list[dict]) -> None:
 def standaardbeleid(zones: list[dict], eigen: str) -> list[str]:
     """Voorstel voor een eerste beleid: beheerzones (en de zone van de orchestrator)
     mogen overal heen, de andere zones nooit naar een beheerzone, en web (80/443) naar
-    zones met 'dmz' of 'web' in de naam. Enkel een voorstel: Jonas past het aan."""
+    zones met 'dmz' of 'web' in de naam. Enkel een voorstel: de beheerder past het aan."""
     beheer = [z["naam"] for z in zones if _BEHEER.search(z["naam"]) or z["naam"] == eigen]
     regels = [f"{b} -> * : alles" for b in beheer]
     for z in zones:

@@ -93,7 +93,7 @@ def opdrachten_pagina(request: Request, bewerk: int | None = None):
         "request": request,
         "opdrachten": lijst,
         "actief": actief,
-        # Backlog F8: mag er nu iets draaien, en zo nee wanneer weer (voor de banner).
+        # Mag er nu iets draaien, en zo nee wanneer weer (voor de banner).
         "nu_open": engagements.nu_open(actief),
         "activeerbaar": activeerbaar,
         "bewerk": engagements.get(bewerk) if bewerk else None,
@@ -197,7 +197,7 @@ async def opdracht_toestemming(request: Request, eid: int, document: UploadFile 
     return _terug(f"ok={quote('Toestemming bewaard (sha256 ' + sha[:12] + '…)')}&bewerk={eid}")
 
 
-# Backlog D8: doelen importeren via CSV. Stap 1 'voorbeeld' toont per regel wat er
+# Doelen importeren via CSV. Stap 1 'voorbeeld' toont per regel wat er
 # zou gebeuren (niets opgeslagen); stap 2 'opslaan' beoordeelt ALLES opnieuw (de tekst
 # komt terug uit het formulier) en slaat enkel goedgekeurde regels op. Nieuwe doelen
 # altijd 'productie'; 'in scope' enkel als expliciet aangevinkt.
@@ -227,7 +227,7 @@ async def opdracht_doelen_import(request: Request, eid: int, actie: str = Form("
     })
 
 
-# Rapport in klantstijl (backlog A1). Puur cosmetisch, dus ook bij een actieve
+# Rapport in klantstijl. Puur cosmetisch, dus ook bij een actieve
 # opdracht toegestaan. Logo optioneel; "logo_weg" haalt het huidige logo weg.
 @router.post("/opdrachten/{eid}/huisstijl")
 async def opdracht_huisstijl(request: Request, eid: int, kleur: str = Form(""),
@@ -249,7 +249,7 @@ def opdracht_toestemming_download(request: Request, eid: int):
     e = engagements.get(eid)
     if not e or not e.get("toestemming_bestand") or not os.path.isfile(e["toestemming_bestand"]):
         return _terug(f"fout={quote('geen toestemmingsdocument')}")
-    # Backlog G2: wie haalde welk getekend document op? Een GET logt de middleware
+    # Wie haalde welk getekend document op? Een GET logt de middleware
     # niet vanzelf (zelfde reden als bij het archief hieronder). Naam + hash, nooit
     # het serverpad. Niet-streng: net als het archief mag een logfout de download
     # niet blokkeren; de fout komt dan als waarschuwing in de containerlog.

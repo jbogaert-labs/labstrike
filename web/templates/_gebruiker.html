@@ -13,7 +13,7 @@
 {% if _logo %}<a href="/" style="float:left;margin-right:10px"><img src="{{ _logo }}" alt="LabStrike" style="max-height:40px;max-width:min(200px,30vw);display:block"></a>{% endif %}
 {% if _g %}
   <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;font-size:13px;color:var(--gedempt);margin:4px 0 8px">
-    {# Naam linkt naar /ik (backlog B11): groepen, rol en sessie in één oogopslag. #}
+    {# Naam linkt naar /ik: groepen, rol en sessie in één oogopslag. #}
     <span>{{ _t('balk.ingelogd_als') }} <a href="/ik" style="color:var(--tekst);font-weight:700" title="{{ _t('balk.wie_ben_ik') }}">{{ _g.naam }}</a>{% if _g.email %} ({{ _g.email }}){% endif %}{% if _g.via == 'lokaal' %} · {{ _t('balk.lokaal_account') }}{% endif %}</span>
     {# Rollen (AUTH_BEHEER_GROUPS): zonder beheergroep enkel kijken; STOP mag wel. #}
     {% if mag_beheren is defined and not mag_beheren(request) %}<span style="color:var(--geel-tekst-2)">· {{ _t('balk.alleen_lezen') }}</span>{% endif %}

@@ -7,7 +7,7 @@
 #        (3) AI-sweep slaat bevindingen op nooit-aanraken-doelen over (geen herhaalde
 #            waarschuwing, geen verdringing van echte bevindingen);
 #        (4) dubbele sleutels in config.env: gemeld (enkel naam) en op te ruimen.
-# WAAROM: Jonas' security-bundel na de lichte scan van 13-12; elk punt mag niet
+# WAAROM: jouw security-bundel na de lichte scan van 13-12; elk punt mag niet
 #        stil terugkomen.
 # =============================================================================
 import os
@@ -139,7 +139,7 @@ def test_lichte_scanronde_ruimt_eigen_wezen_op(monkeypatch, tmp_path):
     van_ons = db.execute("INSERT INTO infra_runs (module, doel_naam, profiel, gestart_door, bevestigd_naam, status) "
                          "VALUES ('docker', %s, 'licht', 'cli:licht', %s, 'bezig') RETURNING id", (naam, naam))["id"]
     van_ui = db.execute("INSERT INTO infra_runs (module, doel_naam, profiel, gestart_door, bevestigd_naam, status) "
-                        "VALUES ('docker', %s, 'licht', 'ui:jonas', %s, 'bezig') RETURNING id", (naam, naam))["id"]
+                        "VALUES ('docker', %s, 'licht', 'ui:alice', %s, 'bezig') RETURNING id", (naam, naam))["id"]
     monkeypatch.setattr(lichtescans, "doelen", lambda s: [])
     lichtescans.ronde("cli")
     st = {r["id"]: r["status"] for r in db.query("SELECT id, status FROM infra_runs WHERE id IN (%s, %s)",

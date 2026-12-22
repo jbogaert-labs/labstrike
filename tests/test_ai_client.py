@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_ai_client.py  -  AI-beoordeling tegen een nep-Ollama (backlog E3)
+# tests/test_ai_client.py  -  AI-beoordeling tegen een nep-Ollama
 # =============================================================================
 # WAT:   backend/ai.py zonder echte Ollama: de call zelf (payload, elke foutsoort),
 #        het normaliseren van rommel-antwoorden, en de remmen van de sweep: stoppen

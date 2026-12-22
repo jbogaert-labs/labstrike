@@ -7,7 +7,7 @@
 #                     Observatory (CSP, HSTS, framing, nosniff, referrer, cookies).
 #        Komt in oordeel['scores'] van de run (geen schemawijziging) en dus ook in de
 #        wekelijkse lichte webscan per domein.
-# WAAROM (Jonas 14-12): de box moet deze scores zelf wekelijks meten zodat ze in de
+# WAAROM: de box moet deze scores zelf wekelijks meten zodat ze in de
 #        README's bijgehouden kunnen worden. GEEN externe dienst (SSL Labs/Observatory
 #        zouden je domeinnamen te zien krijgen): alles lokaal, vanaf de box.
 # LET OP: een benadering, geen kopie van hun algoritme. De regels staan hieronder

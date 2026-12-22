@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_dashboard_veel_doelen.py  -  Dashboard met veel doelen (backlog S2)
+# tests/test_dashboard_veel_doelen.py  -  Dashboard met veel doelen
 # =============================================================================
 # WAT:   het dashboard ("/") doet evenveel DB-verbindingen met 1 extra doel als met
 #        31 extra doelen (elk met bevindingen). We tellen db.connect-aanroepen.

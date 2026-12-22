@@ -2,7 +2,7 @@
 # tests/test_changelog_engels.py  -  CHANGELOG en release-notes blijven Engels
 # =============================================================================
 # WAT:   geen typisch Nederlandse woorden in CHANGELOG.md buiten `code`.
-# WAAROM: Jonas 20-12: alles wat publiek op GitHub staat (CHANGELOG, release-notes,
+# WAAROM: alles wat publiek op GitHub staat (CHANGELOG, release-notes,
 #        die uit de CHANGELOG gekopieerd worden) is Engels; de app zelf blijft
 #        tweetalig NL/EN. Een NL-regel sloop er al eens in; deze test vangt dat.
 # =============================================================================

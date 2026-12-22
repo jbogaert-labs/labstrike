@@ -14,7 +14,7 @@
 #        begint (standaard 'preattack-'). Snapshots die jij zelf maakte blijven
 #        ongemoeid. 'current' (de live-staat) wordt door list_snapshots al
 #        weggefilterd en kan sowieso niet verwijderd worden.
-#        Backlog E4 (gevonden bij het testen), ook altijd laten staan:
+#        Ook altijd laten staan:
 #          - een snapshot zonder (geldige) snaptime: leeftijd onbekend = niet oud.
 #            Vroeger gold "geen snaptime" als oud genoeg en werd hij gewist.
 #          - de snapshot van een run die nog 'bezig' is: dat is het terugrolpunt

@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_csv_injectie.py  -  CSV-injectie vanuit scaninhoud (backlog K7)
+# tests/test_csv_injectie.py  -  CSV-injectie vanuit scaninhoud
 # =============================================================================
 # WAT:   export._cel() maakt van elke tekst die een spreadsheet als formule leest
 #        gewone tekst (met een ' vooraan): ook na witruimte of een regeleinde

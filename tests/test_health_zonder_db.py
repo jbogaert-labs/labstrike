@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_health_zonder_db.py  -  /health als de DB weg is (backlog P8)
+# tests/test_health_zonder_db.py  -  /health als de DB weg is
 # =============================================================================
 # WAT:   (1) /health geeft 503 met JSON, zonder DSN, wachtwoord, host of foutdetail;
 #        (2) de kill-switch is "onbekend" (None) zonder DB, of True als het

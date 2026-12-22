@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_rundiff_randen.py  -  Run-verschil met rare invoer (backlog R6)
+# tests/test_rundiff_randen.py  -  Run-verschil met rare invoer
 # =============================================================================
 # WAT:   (1) een ernst in kleine letters of een onbekende ernst staat genormaliseerd
 #            in het verschil (HOOG of INFO), niet letterlijk;

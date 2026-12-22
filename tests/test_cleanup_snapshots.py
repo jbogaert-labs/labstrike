@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_cleanup_snapshots.py  -  verlaten snapshots opruimen (backlog E4)
+# tests/test_cleanup_snapshots.py  -  verlaten snapshots opruimen
 # =============================================================================
 # WAT:   cleanup.ruim_verlaten_snapshots() met een nep-Proxmox en nep-DB: enkel
 #        eigen 'preattack-'-snapshots ouder dan de grens gaan weg; snapshots van
@@ -33,7 +33,7 @@ def omgeving(monkeypatch):
                {"name": "preattack-zondertijd"},
                {"name": "preattack-rommeltijd", "snaptime": "gisteren"},
                {"name": "preattack-lopend", "snaptime": NU - 72 * UUR},
-               {"name": "jonas-voor-upgrade", "snaptime": NU - 900 * UUR}],
+               {"name": "alice-voor-upgrade", "snaptime": NU - 900 * UUR}],
         9104: [{"name": "preattack-oud2", "snaptime": NU - 30 * UUR}],
     }
     gewist, db_updates = [], []

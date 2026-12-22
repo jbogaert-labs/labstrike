@@ -28,7 +28,7 @@ DO $$ BEGIN
          'Gefixt','Opgelost','Geaccepteerd risico','Buiten scope');
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 -- Idempotente upgrade (bevindingen opvolgen): 'Buiten scope' toevoegen aan een al
--- bestaande enum. WAAROM: Jonas' opvolgstatussen zijn open / aanvaard risico /
+-- bestaande enum. WAAROM: jouw opvolgstatussen zijn open / aanvaard risico /
 -- opgelost / buiten scope; die laatste bestond nog niet. Een bevinding op een host of
 -- dienst die niet tot de opdracht hoort, wordt zo bewust (en gelogd) uit de werklijst
 -- gehaald i.p.v. ze als 'Vals positief' te misbruiken. ADD VALUE IF NOT EXISTS is
@@ -93,23 +93,23 @@ CREATE TABLE IF NOT EXISTS targets (
 -- je dit schema opnieuw draaien op een draaiende DB zonder data te verliezen.
 ALTER TABLE targets ADD COLUMN IF NOT EXISTS vm_type TEXT NOT NULL DEFAULT 'qemu';
 
--- Twijfeldoelen: doelen die Jonas eerst expliciet als wegwerp moet BEVESTIGEN voor
+-- Twijfeldoelen: doelen die de beheerder eerst expliciet als wegwerp moet BEVESTIGEN voor
 -- ze aangevallen mogen worden (bv. doelen in het beheer-VLAN 10, waar de AI-box en
 -- de nooit-aanraken-hosts staan). Zolang bevestiging_vereist = TRUE houden we
 -- in_scope bewust op FALSE; de UI toont ze apart met een expliciete 'bevestig'-knop
--- die Jonas zélf indrukt (zijn getypte go), die in_scope op TRUE zet.
+-- die de beheerder zélf indrukt (zijn getypte go), die in_scope op TRUE zet.
 ALTER TABLE targets ADD COLUMN IF NOT EXISTS bevestiging_vereist BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- Doeltype: HARDE grens tussen aanvalbaar en scan-only. WAAROM default 'productie':
 -- fail-safe. Een doel krijgt nooit per ongeluk een destructieve aanval; pas als
--- Jonas het expliciet op 'wegwerp' (gekloonde template-VM) zet, laten de runner,
+-- De beheerder het expliciet op 'wegwerp' (gekloonde template-VM) zet, laten de runner,
 -- de scheduler én de DB-trigger intrusive/exploit toe. Productie-nodes blijven
 -- read-only scans, hoe dan ook. De AI kan dit niet omzeilen.
 ALTER TABLE targets ADD COLUMN IF NOT EXISTS doeltype doeltype_t NOT NULL DEFAULT 'productie';
 
 -- CF-gestuurde aanval-toestemming (fase CF-integratie). Twee extra, HARDE remmen
 -- bovenop doeltype. WAAROM beide default FALSE = fail-safe: zelfs een wegwerp-doel
--- wordt niet destructief aangevallen tenzij Jonas (lokaal of via ClusterForge)
+-- wordt niet destructief aangevallen tenzij de beheerder (lokaal of via ClusterForge)
 -- pentest_allowed aanzet; en er wordt alleen teruggerold als rollback_allowed aan
 -- staat (terugrollen stopt+herstart de VM/CT, dus dat mag enkel op wegwerpklonen).
 --   pentest_allowed  : mag dit doel überhaupt destructief aangevallen worden?
@@ -124,7 +124,7 @@ ALTER TABLE targets ADD COLUMN IF NOT EXISTS rollback_allowed BOOLEAN NOT NULL D
 ALTER TABLE targets ADD COLUMN IF NOT EXISTS cf_node_id TEXT;
 
 -- Eigen-projecten-plugin (backend/eigenprojecten.py): koppelt een target aan een
--- van Jonas' eigen software-projecten uit config/eigen-projecten.json (slug, bv.
+-- van je eigen software-projecten uit config/eigen-projecten.json (slug, bv.
 -- 'homepage' of 'vaultx'). WAAROM een aparte kolom i.p.v. 'notes': het is
 -- queryable (status-telling per project) en los van de vrije notitie. NULL = niet
 -- aan een eigen project gekoppeld. Verandert NIETS aan de veiligheid: doeltype,
@@ -269,7 +269,7 @@ BEGIN
               NEW.target_id, dt;
         END IF;
         -- (1b) Aanval-toestemming: ook een wegwerp-doel moet expliciet pentest_allowed
-        --      hebben (CF/Jonas zet dit aan). Fail-safe: default FALSE = geweigerd.
+        --      hebben (CF/de beheerder zet dit aan). Fail-safe: default FALSE = geweigerd.
         IF pa IS DISTINCT FROM TRUE THEN
             RAISE EXCEPTION
               'Destructieve run op doel % zonder pentest_allowed geweigerd', NEW.target_id;
@@ -388,7 +388,7 @@ ALTER TABLE findings ADD COLUMN IF NOT EXISTS hertest_detail    TEXT;
 -- finding_events uitbreiden: naast statuswijzigingen nu ook eigenaar/deadline-
 -- wijzigingen en gerichte hertests loggen (wie, wat, wanneer, met welke run).
 --   soort : 'status' (bestaande rijen), 'opvolging' (eigenaar/deadline), 'hertest'
---   detail: leesbare samenvatting, bv. "eigenaar: — → Jonas; deadline: — → 2026-12-15"
+--   detail: leesbare samenvatting, bv. "eigenaar: — → alice; deadline: — → 2026-12-15"
 --   run_id: de hertest-run (enkel bij soort 'hertest')
 -- WAAROM in dezelfde tabel: één audit-trail per bevinding, chronologisch leesbaar.
 -- nieuw_status blijft NOT NULL: bij 'opvolging'/'hertest' staat daar de status op dat
@@ -830,7 +830,7 @@ CREATE SEQUENCE IF NOT EXISTS action_log_id_seq OWNED BY action_log.id;
 CREATE INDEX IF NOT EXISTS idx_action_log_ts     ON action_log(ts DESC);
 CREATE INDEX IF NOT EXISTS idx_action_log_target ON action_log(target_id, id DESC);
 CREATE INDEX IF NOT EXISTS idx_action_log_run    ON action_log(run_id);
--- Backlog S3: filteren op actie/actor is een voorvoegsel-LIKE ('proxmox.%'). Zonder
+-- Filteren op actie/actor is een voorvoegsel-LIKE ('proxmox.%'). Zonder
 -- deze indexen werd een zeldzaam voorvoegsel een volledige tabelscan (14 ms bij 100.000
 -- regels, lineair verder). text_pattern_ops laat LIKE 'x%' de index gebruiken, ook
 -- als de DB-collatie niet 'C' is.
@@ -944,7 +944,7 @@ ALTER TABLE targets ADD COLUMN IF NOT EXISTS gearchiveerd_op TIMESTAMPTZ;
 ALTER TABLE targets ADD COLUMN IF NOT EXISTS gearchiveerd_door TEXT;
 
 -- -----------------------------------------------------------------------------
--- Rapport in klantstijl (backlog A1): accentkleur (#rrggbb), vertrouwelijkheidslabel,
+-- Rapport in klantstijl: accentkleur (#rrggbb), vertrouwelijkheidslabel,
 -- opsteller en pad naar het logo (PNG/JPEG onder RESULTS_DIR/opdrachten/<id>/).
 -- Puur cosmetisch, raakt geen scope of poort. Idempotent.
 -- -----------------------------------------------------------------------------
@@ -954,7 +954,7 @@ ALTER TABLE engagements ADD COLUMN IF NOT EXISTS rapport_opsteller TEXT;
 ALTER TABLE engagements ADD COLUMN IF NOT EXISTS rapport_logo TEXT;
 
 -- -----------------------------------------------------------------------------
--- Vergelijking tussen runs (backlog A2). Per run: welke bevindingen die run ZELF
+-- Vergelijking tussen runs. Per run: welke bevindingen die run ZELF
 -- aantoonde (niet enkel first/last seen), en of het doel bereikbaar was. Zo kan je
 -- twee willekeurige runs, of een doel op twee data, exact naast elkaar leggen.
 -- Enkel lezen voor de UI; raakt geen poort of status. Idempotent.
@@ -970,7 +970,7 @@ CREATE INDEX IF NOT EXISTS idx_run_waarnemingen_fid ON run_waarnemingen(finding_
 -- gezien' betekent echt opgelost; FALSE = niet kunnen kijken.
 ALTER TABLE attack_runs ADD COLUMN IF NOT EXISTS doel_bereikbaar BOOLEAN;
 CREATE INDEX IF NOT EXISTS idx_runs_target_tijd ON attack_runs(target_id, created_at DESC);
--- Backlog B9: indexen voor de zwaarste lijsten. WAAROM: het dashboard sorteert alle
+-- Indexen voor de zwaarste lijsten. WAAROM: het dashboard sorteert alle
 -- runs op tijd (recente runs, /runs-pagina) en zoekt afgebroken runs op eindtijd;
 -- zonder index is dat een volledige tabelscan + sort, bij elke paginalaad (en het
 -- dashboard ververst zichzelf tijdens een run). Idempotent (IF NOT EXISTS).
@@ -980,14 +980,14 @@ CREATE INDEX IF NOT EXISTS idx_runs_afgebroken ON attack_runs(finished_at DESC)
     WHERE status = 'afgebroken';
 -- Bevindingen per doel én status (doelpagina, v_open_findings, hardening-score).
 CREATE INDEX IF NOT EXISTS idx_findings_tgt_stat ON findings(target_id, status);
--- Backlog D2: vervaldatum van een risico-acceptatie. Na deze datum zet risico.py de
+-- Vervaldatum van een risico-acceptatie. Na deze datum zet risico.py de
 -- bevinding terug op 'Te verifiëren'. NULL = geen acceptatie, of een acceptatie van
 -- vóór deze kolom (die blijft ongemoeid tot een mens ze opnieuw zet).
 ALTER TABLE findings ADD COLUMN IF NOT EXISTS risico_tot DATE;
 CREATE INDEX IF NOT EXISTS idx_findings_risico_tot ON findings(risico_tot)
     WHERE status = 'Geaccepteerd risico';
 
--- Backlog D5: sessieversie. Elke login krijgt het huidige nummer in zijn (ondertekende)
+-- Sessieversie. Elke login krijgt het huidige nummer in zijn (ondertekende)
 -- cookie; een beheerder kan het nummer ophogen ("alle sessies intrekken"), waarna elke
 -- bestaande OIDC-sessie ongeldig is. WAAROM in de DB en niet een nieuwe sessiesleutel:
 -- de sleutel staat in een 600-bestand op de box en vraagt een herstart; dit werkt
@@ -1001,7 +1001,7 @@ CREATE TABLE IF NOT EXISTS auth_status (
 INSERT INTO auth_status (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
 
 -- -----------------------------------------------------------------------------
--- Wekelijkse hardening-samenvatting (backlog A4). Eén rij per week (maandag),
+-- Wekelijkse hardening-samenvatting. Eén rij per week (maandag),
 -- met de berekende samenvatting als JSON, zodat de pagina de historiek en de trend
 -- (score t.o.v. vorige week) kan tonen. Enkel lezen/samenvatten. Idempotent.
 -- -----------------------------------------------------------------------------
@@ -1014,7 +1014,7 @@ CREATE TABLE IF NOT EXISTS weekoverzichten (
 );
 
 -- -----------------------------------------------------------------------------
--- Doelen die ClusterForge niet meer kent (backlog B2). De inventaris-sync zet
+-- Doelen die ClusterForge niet meer kent. De inventaris-sync zet
 -- cf_verdwenen_sinds wanneer een CF-doel (cf_node_id gezet) niet meer in de
 -- inventaris staat, en wist het als het terugkomt. Het dashboard stelt dan voor om
 -- het doel te archiveren. Er wordt NOOIT iets automatisch weggehaald. Idempotent.
@@ -1026,7 +1026,7 @@ ALTER TABLE targets ADD COLUMN IF NOT EXISTS cf_verdwenen_sinds TIMESTAMPTZ;
 ALTER TABLE targets ADD COLUMN IF NOT EXISTS cf_voorstel JSONB;
 
 -- -----------------------------------------------------------------------------
--- CF-patchstatus per doel (backlog D10). Elke keer dat we bij ClusterForge
+-- CF-patchstatus per doel. Elke keer dat we bij ClusterForge
 -- teruglezen wat het na een import gefixt zegt te hebben (knop op de doelpagina of
 -- de hertest), komt het genormaliseerde antwoord hier. WAAROM bewaren: de
 -- doelpagina toont het per bevinding zonder bij elke paginalading CF aan te spreken,
@@ -1046,7 +1046,7 @@ CREATE TABLE IF NOT EXISTS cf_patchstatus (
 CREATE INDEX IF NOT EXISTS idx_cf_patchstatus_doel ON cf_patchstatus (target_id, opgehaald_op DESC);
 
 -- -----------------------------------------------------------------------------
--- Rapportmomenten (backlog E10). Bij elke rapport-PDF bewaren we de telling open
+-- Rapportmomenten. Bij elke rapport-PDF bewaren we de telling open
 -- bevindingen per ernst, zodat het volgende rapport van dezelfde opdracht de trend
 -- kan tonen ("kritiek 2, was 3"). WAAROM bij de PDF en niet bij elke HTML-weergave:
 -- de PDF is wat de klant krijgt; vergelijken met elke keer dat iemand de pagina
@@ -1063,7 +1063,7 @@ CREATE TABLE IF NOT EXISTS rapport_momenten (
 CREATE INDEX IF NOT EXISTS idx_rapport_momenten_opdracht ON rapport_momenten (opdracht_id, gemaakt_op DESC);
 
 -- -----------------------------------------------------------------------------
--- Lokale accounts (backlog V1). Jonas (1-12): "Authentik/LDAP is een toevoeging,
+-- Lokale accounts. "Authentik/LDAP is een toevoeging,
 -- geen omzetting." Lokale aanmelding (gebruiker + wachtwoord + MFA) moet altijd
 -- werken, ook als Authentik of nginx plat ligt. Beheer via
 -- 'python -m backend.lokale_accounts'. Geen standaardaccount.
@@ -1095,10 +1095,10 @@ CREATE TABLE IF NOT EXISTS lokale_gebruikers (
 );
 
 -- -----------------------------------------------------------------------------
--- lokale_api_tokens (backlog V5): API-tokens per lokaal account
+-- lokale_api_tokens: API-tokens per lokaal account
 -- -----------------------------------------------------------------------------
 -- WAAROM: extensies en API-clients moeten kunnen werken zonder browser-login en
--- zonder Authentik (principe Jonas 1-12). Een token hoort bij één lokaal account en
+-- zonder Authentik (principe 1-12). Een token hoort bij één lokaal account en
 -- krijgt diens rol (lezen/beheer); uitschakelen van het account stopt het token.
 --   token_hash : sha256 (hex) van het token; het token zelf wordt nooit bewaard en
 --                enkel één keer getoond bij het aanmaken
@@ -1118,7 +1118,7 @@ CREATE TABLE IF NOT EXISTS lokale_api_tokens (
 CREATE INDEX IF NOT EXISTS lokale_api_tokens_gebruiker ON lokale_api_tokens (gebruiker_id);
 
 -- -----------------------------------------------------------------------------
--- webpentest_runs (13-12): web-pentestmodule voor Jonas' EIGEN servers/webapps
+-- webpentest_runs (13-12): web-pentestmodule voor je EIGEN servers/webapps
 -- -----------------------------------------------------------------------------
 -- WAT:   één rij per web-pentest op één basis-URL (bv. https://app.example.com),
 --        met de bevindingen (ernst, prioriteit, fixadvies), ontdekte endpoints,
@@ -1129,7 +1129,7 @@ CREATE INDEX IF NOT EXISTS lokale_api_tokens_gebruiker ON lokale_api_tokens (geb
 --        poorten van de aanvalsketen (doeltype, snapshot) gaan over IP-doelen.
 -- REDACTIE: in deze tabel staat NOOIT response-inhoud, broncode, cookie-waarde of
 --        dump: enkel type + pad + headernaam (zelfde regel als findings.py).
---   bevestigd_host  : de host die Jonas zelf overtypte als doelbevestiging
+--   bevestigd_host  : de host die de beheerder zelf overtypte als doelbevestiging
 --   zwaar_bevestigd : extra bevestiging voor het zware profiel (per run)
 -- Idempotent.
 -- -----------------------------------------------------------------------------
@@ -1160,7 +1160,7 @@ CREATE TABLE IF NOT EXISTS webpentest_runs (
 CREATE INDEX IF NOT EXISTS webpentest_runs_app ON webpentest_runs (app, id DESC);
 
 -- -----------------------------------------------------------------------------
--- dbpentest_doelen + dbpentest_runs (13-12): database-pentestmodule voor Jonas'
+-- dbpentest_doelen + dbpentest_runs (13-12): database-pentestmodule voor jouw
 -- EIGEN PostgreSQL- (Patroni) en MariaDB-clusters (Galera). Zie backend/dbpentest.py.
 -- -----------------------------------------------------------------------------
 -- WAT:   een doel = één cluster (engine + clusterleden als IP's + optioneel een
@@ -1194,7 +1194,7 @@ CREATE TABLE IF NOT EXISTS dbpentest_runs (
     status          TEXT NOT NULL DEFAULT 'wachtrij'
                     CHECK (status IN ('wachtrij', 'bezig', 'klaar', 'mislukt', 'gestopt')),
     gestart_door    TEXT NOT NULL DEFAULT '',
-    bevestigd_naam  TEXT NOT NULL,              -- de doelnaam die Jonas zelf overtypte
+    bevestigd_naam  TEXT NOT NULL,              -- de doelnaam die de beheerder zelf overtypte
     zwaar_bevestigd BOOLEAN NOT NULL DEFAULT FALSE,
     -- Vangnet in de DB: een zware run zonder extra bevestiging kan niet bestaan.
     CHECK (profiel <> 'zwaar' OR zwaar_bevestigd),
@@ -1266,7 +1266,7 @@ CREATE INDEX IF NOT EXISTS infra_runs_module ON infra_runs (module, id DESC);
 -- =============================================================================
 -- WAT:   kleine sleutel/waarde-tabel voor wat een beheerder in de UI instelt i.p.v.
 --        in config.env: 'koffie_url' (Buy me a coffee, leeg = uit) en 'docs_url'.
--- WAAROM: Jonas vult zijn eigen koffielink zelf in; niets hardcoded. Geen secrets:
+-- WAAROM: De beheerder vult zijn eigen koffielink zelf in; niets hardcoded. Geen secrets:
 --        enkel publieke links (backend/over.py valideert: enkel https).
 -- Idempotent: CREATE ... IF NOT EXISTS (het schema wordt op de box telkens opnieuw geladen).
 CREATE TABLE IF NOT EXISTS app_instellingen (
@@ -1283,7 +1283,7 @@ CREATE TABLE IF NOT EXISTS app_instellingen (
 --        'python -m backend.scan --licht'): welke module, welk doel, welke run in
 --        webpentest_runs/infra_runs, de uitkomst en de (gehashte) sleutels van de
 --        bevindingen, zodat de volgende scan weet wat nieuw en wat verdwenen is.
--- WAAROM: Jonas (13-12): de box draait de lichte profielen zelf op een ritme
+-- WAAROM: de box draait de lichte profielen zelf op een ritme
 --        (LICHTE_SCANS_INTERVAL_UUR); deze tabel bepaalt wat achterstallig is.
 -- GEEN IP's in bevinding_sleutels (sha256-hash). Idempotent.
 CREATE TABLE IF NOT EXISTS lichte_scans (
@@ -1303,7 +1303,7 @@ CREATE TABLE IF NOT EXISTS lichte_scans (
 );
 CREATE INDEX IF NOT EXISTS lichte_scans_doel ON lichte_scans (soort, doel_sleutel, id DESC);
 
--- Kali valt weg (Jonas 13-12: pentest draait volledig standalone op de box). Nieuwe
+-- Kali valt weg (13-12: pentest draait volledig standalone op de box). Nieuwe
 -- attack_runs-rijen krijgen standaard de docker-engine (attacker-container); de
 -- enum-waarde 'kali-ssh' blijft bestaan voor oude rijen. Idempotent.
 ALTER TABLE attack_runs ALTER COLUMN engine SET DEFAULT 'docker';

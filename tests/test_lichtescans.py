@@ -7,7 +7,7 @@
 #        (2) met test-DB: een echte infra-run via scan_doel (nagebootst netwerk), het
 #            ritme (achterstallig), scope-weigering na een gewijzigde allowlist, de
 #            ntfy-meldingen (nooit een IP) en 'overgeslagen' als de module bezig is.
-# WAAROM: Jonas (13-12) laat de box zelf scannen zonder login; de harde regels
+# WAAROM: De beheerder laat de box zelf scannen zonder login; de harde regels
 #        (enkel licht, scope-poort, AI-box, kill-switch) mogen nooit stil wegvallen.
 # =============================================================================
 import os

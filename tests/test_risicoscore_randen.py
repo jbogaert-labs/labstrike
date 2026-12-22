@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_risicoscore_randen.py  -  Ernst- en score-randen (backlog P9)
+# tests/test_risicoscore_randen.py  -  Ernst- en score-randen
 # =============================================================================
 # WAT:   (1) rapport: een ernst in kleine letters, in het Engels of onbekend valt
 #            niet uit de tellingen en de "hoogste ernst" van de samenvatting;

@@ -11,7 +11,7 @@
 #
 # GEEN SECRETS: log nooit tokens of wachtwoorden. Bevindingen-bewijs is al
 #        geredigeerd (findings.py); tokens worden nergens gelogd.
-#        Backlog L3: als vangnet gaat elke regel bovendien door RedactieFilter, met
+#        Als vangnet gaat elke regel bovendien door RedactieFilter, met
 #        dezelfde redactie als het actielogboek (bekende eigen geheimen, Bearer,
 #        cfi_/cfa_/ghp_, user:pass@, wachtwoord=...). Ook de traceback.
 #        Deep scan 20-12 (CodeQL py/log-injection): the message itself is always one

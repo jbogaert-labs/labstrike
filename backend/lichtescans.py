@@ -2,7 +2,7 @@
 # backend/lichtescans.py  -  Autonome LICHTE scans van de web- en infra-modules
 # =============================================================================
 # WAT:   De box draait zelf, op een vast ritme, het LICHTE (read-only) profiel van
-#        elke module op de doelen die Jonas zelf opsloeg:
+#        elke module op de doelen die de beheerder zelf opsloeg:
 #          - web         : de web_url van elke app in config/eigen-projecten.json;
 #          - segmentatie, docker, ssh, proxmox, authentik, npm, verkeer : de opgeslagen
 #            infra-doelen (tabel infra_doelen).
@@ -12,17 +12,17 @@
 #          - de CLI 'python -m backend.scan --licht --module ...' (backend/scan.py).
 #        Elke poging komt in de tabel lichte_scans; nieuwe/verdwenen bevindingen en
 #        mislukte scans gaan via het centrale meldsysteem (meldproblemen) naar ntfy.
-# WAAROM: Jonas (13-12): "kan pentest niet zelf die scans draaien?" Zonder login
-#        weigert het dashboard (vergrendelde stand) elke POST, en Kali/RC valt weg.
+# WAAROM: "kan pentest niet zelf die scans draaien?" Zonder login
+#        weigert het dashboard (vergrendelde stand) elke POST, en Kali valt weg.
 #        De lichte profielen zijn enkel lezen (GET/HEAD, TCP-connect, banners), dus
 #        die mag de box zelfstandig doen.
 # HARDE REGELS (niets hiervan is hier te omzeilen):
 #   - ENKEL profiel 'licht'. Zwaar en destructief draaien nooit autonoom; die
-#     blijven in de UI met Jonas' per-run-bevestiging (en destructief enkel in het
+#     blijven in de UI met jouw per-run-bevestiging (en destructief enkel in het
 #     wegwerp-VLAN via de bestaande scheduler-poorten).
 #   - De scope-poort van de module zelf (webpentest.start / infrakern.start) beslist:
 #     allowlist, privé-adressen, SCOPE_NEVER_TOUCH en de AI-box (_ALTIJD_NOOIT)
-#     winnen altijd. Wij geven enkel de bevestiging door die Jonas gaf door het doel
+#     winnen altijd. Wij geven enkel de bevestiging door die de beheerder gaf door het doel
 #     op te slaan; een doel dat intussen buiten scope valt, wordt 'geweigerd'.
 #   - Kill-switch (STOP-knop of config/SCHEDULER_STOP) = niets starten, lopende scan stopt.
 #   - Eén scan tegelijk: in het proces via het cyclus-slot van de scheduler (dus ook
@@ -63,7 +63,7 @@ _log = log("lichtescans")
 
 # Volgorde = volgorde waarin een ronde ze afloopt (goedkoopste/meest gevraagde eerst).
 SOORTEN = ("web", "segmentatie", "docker", "ssh", "proxmox", "authentik", "npm", "verkeer")
-# Korte namen die Jonas typt in de CLI.
+# Korte namen die de beheerder typt in de CLI.
 ALIASSEN = {"segment": "segmentatie", "seg": "segmentatie", "pve": "proxmox", "sso": "authentik",
             "wireshark": "verkeer"}
 MAX_GESTOPT = 3
@@ -144,7 +144,7 @@ def mag_nu_starten(nu: datetime | None = None) -> bool:
 # 2) Doelen per module
 # =============================================================================
 def doelen(soort: str) -> list[dict]:
-    """De doelen die Jonas zelf opsloeg. Geeft {sleutel, naam, ...} terug.
+    """De doelen die de beheerder zelf opsloeg. Geeft {sleutel, naam, ...} terug.
     web: apps met een web_url (nooit_aanvallen, zoals de AI-box-app, valt eruit);
     infra: de opgeslagen doelen van die module. De scope-check zelf gebeurt pas bij
     het starten (in de module), zodat een gewijzigde allowlist meteen telt."""
@@ -341,7 +341,7 @@ def _ruim_wezen_op() -> None:
     _ander_werk_bezig blokkeerde die module dan 2 uur. Wie het bestandslot heeft, weet
     zeker dat er geen andere lichte scan loopt: alles van ons dat nog 'bezig' staat, is
     dus een wees. Enkel rijen die door een lichte scan gestart zijn (door = *:licht);
-    een run die Jonas in de UI startte, blijft onaangeroerd. Niet-fataal."""
+    een run die de beheerder in de UI startte, blijft onaangeroerd. Niet-fataal."""
     try:
         db.execute("""UPDATE lichte_scans SET status = 'mislukt', klaar_op = now(),
                           reden = 'onderbroken (lichte scan afgebroken)' WHERE status = 'bezig'""")
@@ -358,7 +358,7 @@ def _ruim_wezen_op() -> None:
 def ronde(trigger: str = "auto", *, soorten=None, doel_naam: str = "",
           alleen_achterstallig: bool = True, nu: datetime | None = None) -> list[dict]:
     """Loopt de modules af en scant elk (achterstallig) doel met het LICHTE profiel.
-    trigger 'auto' = achtergrond-lus (venster + kill-switch); 'cli' = Jonas' commando
+    trigger 'auto' = achtergrond-lus (venster + kill-switch); 'cli' = jouw commando
     (geen venster, wel kill-switch). Geeft per doel het resultaat terug."""
     if trigger not in ("auto", "cli"):
         raise LichteScanFout(f"onbekende trigger: {trigger!r}")

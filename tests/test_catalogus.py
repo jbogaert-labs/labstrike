@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_catalogus.py  -  Regels voor de exploit-catalogus (backlog F9)
+# tests/test_catalogus.py  -  Regels voor de exploit-catalogus
 # =============================================================================
 # WAT:   elke exploit uit de seed-bestanden (db/seed*.sql, in CI geladen) volgt de
 #        regels uit runbook §11 "Nieuwe exploit toevoegen":

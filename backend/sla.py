@@ -1,5 +1,5 @@
 # =============================================================================
-# backend/sla.py  -  Termijn per bevinding volgens ernst (backlog D1)
+# backend/sla.py  -  Termijn per bevinding volgens ernst
 # =============================================================================
 # WAT:   Elke OPEN bevinding krijgt een termijn: de handmatige deadline als die er
 #        is, anders "eerst gezien + SLA_DAGEN[ernst]" (standaard KRITIEK 7, HOOG 30,

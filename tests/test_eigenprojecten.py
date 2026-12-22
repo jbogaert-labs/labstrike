@@ -31,7 +31,7 @@ db_nodig = pytest.mark.skipif(os.environ.get("ORCH_TEST_DB") != "1",
 def test_manifest_laadt():
     projecten = eigenprojecten.lijst()
     slugs = [p["slug"] for p in projecten]
-    # De projecten die Jonas noemde (+ cssthema voor de web-pentestmodule, 13-12).
+    # De projecten die de beheerder noemde (+ cssthema voor de web-pentestmodule, 13-12).
     assert set(slugs) == {"media-platform", "homepage", "vaultx", "cssthema", "clusterforge",
                           "aiverslag"}  # cssthema: 13-12, web-pentestmodule
     assert len(slugs) == len(set(slugs))  # unieke slugs

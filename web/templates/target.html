@@ -76,9 +76,9 @@
     /* CVE-paneel: KEV-label (bewezen misbruik) en EPSS-kleur per drempel. */
     .kev { background:var(--rood-vlak-3); color:var(--rood-tekst-4); border:1px solid var(--rood-rand-2); padding:0 5px; border-radius:5px; font-size:11px; }
     .epss-hoog { color:var(--rood-tekst-2); font-weight:700; } .epss-mid { color:var(--geel-tekst-4); } .epss-laag { color:var(--gedempt); }
-      /* Backlog A3: prioriteit van het herstelvoorstel. */
+      /* Prioriteit van het herstelvoorstel. */
     .prio-nu { background:var(--rood-vlak-6); color:var(--rood-tekst-5); } .prio-week { background:var(--geel-vlak-6); color:var(--geel-tekst-8); } .prio-gepland { color:var(--gedempt); }
-    /* Backlog D10: CF claimt gefixt maar wij hebben het nog niet bevestigd. */
+    /* CF claimt gefixt maar wij hebben het nog niet bevestigd. */
     .bulkbalk { margin: 6px 0; gap: 6px; }
     .cf-claim { background:var(--blauw-vlak-6); color:var(--blauw-tekst-2); }
     /* Smal scherm: brede tabellen schuiven binnen hun kader, niet de hele pagina. */
@@ -234,8 +234,8 @@
     <section>
       <h2>{{ _t('wp.bevindingen') }} <span class="muted">· {{ _t('doel.bev_totaal', n=bevindingen|length) }}</span></h2>
       {% if bevindingen %}
-      {# Backlog B4: filterbalk (zoeken, ernst, gesloten tonen) via /static/app.js. #}
-      {# Backlog D11: bulk-triage. De vinkjes in de tabel horen via form="bulkform" bij
+      {# Filterbalk (zoeken, ernst, gesloten tonen) via /static/app.js. #}
+      {# Bulk-triage. De vinkjes in de tabel horen via form="bulkform" bij
          dit formulier (formulieren mogen niet genest worden). app.js zet vinkjes van
          rijen die de filter verbergt uit, zodat je nooit iets onzichtbaars meeneemt. #}
       <form id="bulkform" class="row bulkbalk" action="/targets/{{ t.id }}/bevindingen-bulk" method="post"
@@ -260,13 +260,13 @@
           <td>{{ f.title|_w }} <span class="muted">· {{ f.port }}/{{ f.proto }}{% if f.service %} {{ f.service }}{% endif %} · {{ f.id }}</span>
             {% if f.ai_toelichting %}<br><span class="muted">AI: {{ f.ai_toelichting|_w }}</span>{% endif %}
             {% if f.why %}<br><span class="muted">{{ f.why|_w }}</span>{% endif %}
-            {# Backlog A3: CVE's van de versie op deze poort + herstelvoorstel met prioriteit. #}
+            {# CVE's van de versie op deze poort + herstelvoorstel met prioriteit. #}
             {% set hv = herstel_per.get(f.id) %}
             {% if hv and not gesloten %}
             {% if hv.cve and hv.cve.aantal %}<br><span class="muted">CVE: {{ hv.cve.product }} {{ hv.cve.version }} · {{ _t('doel.n_bekend', n=hv.cve.aantal) }}{% if hv.cve.max_cvss is not none %} · max CVSS {{ hv.cve.max_cvss }}{% endif %}{% if hv.cve.kev %} · <span class="bad">KEV {{ hv.cve.kev }}</span>{% endif %}</span>{% endif %}
             <br><span class="pill prio-{{ hv.prioriteit }}">{{ hv.prioriteit_label }}</span> <span class="muted">{{ hv.tekst }}</span>
             {% endif %}
-            {# Backlog D10: wat ClusterForge over deze bevinding meldt (context, geen bewijs). #}
+            {# Wat ClusterForge over deze bevinding meldt (context, geen bewijs). #}
             {% set cfi = cf_per.get(f.id) %}
             {% if cfi %}<br><span class="pill {% if gesloten %}ok{% else %}cf-claim{% endif %}" title="{{ _t('doel.cf_claim', status=cfi.status, wanneer=cf_patch.opgehaald_op|bt) }}">CF: {{ cfi.status|_w }}</span>
               <span class="muted">{% if gesloten %}{{ _t('doel.bevestigd') }}{% else %}{{ _t('doel.niet_bevestigd') }}{% endif %}</span>{% endif %}
@@ -290,7 +290,7 @@
           {% set ov = opvolgstatus(f.status) %}
           <td><span class="pill ov-{{ ov | replace(' ', '-') }}">{{ ov|_w }}</span>
             <br><span class="muted">{{ f.status|_w }}</span>
-            {# Backlog D2: een aanvaard risico vervalt; daarna komt het terug op de lijst. #}
+            {# Een aanvaard risico vervalt; daarna komt het terug op de lijst. #}
             {% if f.status == 'Geaccepteerd risico' %}<br>{% if f.risico_tot %}<span class="muted">{{ _t('opdr.tot') }} {{ f.risico_tot.strftime('%d-%m-%Y') }}</span>{% else %}<span class="verlopen-tekst" title="{{ _t('doel.geen_verval_title') }}">{{ _t('doel.geen_verval') }}</span>{% endif %}{% endif %}</td>
           <td class="oordeel-{{ f.ai_oordeel }}">{{ f.ai_oordeel|_w }}</td>
           <td class="score">{{ f.ai_score if f.ai_score is not none else '—' }}</td>
@@ -306,7 +306,7 @@
               <button type="submit" class="secondary">{{ _t('doel.bewaar') }}</button>
             </form>
             {% if verlopen %}<span class="verlopen-tekst">⏰ {{ _t('doel.deadline_verlopen') }}</span><br>{% endif %}
-            {# Backlog D1: zonder handmatige deadline geldt de SLA volgens ernst. #}
+            {# Zonder handmatige deadline geldt de SLA volgens ernst. #}
             {% set tm = f.termijn %}
             {% if tm and tm.bron == 'sla' %}<span class="{% if tm.staat == 'over' %}verlopen-tekst{% else %}muted{% endif %}" title="{{ _t('doel.sla_title') }}">
               SLA {{ tm.vervalt.strftime('%d-%m-%Y') }} · {% if tm.staat == 'over' %}{{ _t('doel.d_over', n=-tm.rest) }}{% else %}{{ _t('doel.d_nog', n=tm.rest) }}{% endif %}</span><br>{% endif %}
@@ -335,7 +335,7 @@
                 {% for s in triage_statussen %}<option value="{{ s }}"{% if s == f.status %} selected{% endif %}>{{ s|_w }}{% if s in triage_afsluitend %} ({{ _t('doel.sluit') }}){% endif %}</option>{% endfor %}
               </select>
               <input name="notitie" placeholder="{{ _t('doel.reden_verplicht') }}" size="16">
-              {# Backlog D2: vervaldatum, enkel gebruikt bij 'Geaccepteerd risico'. #}
+              {# Vervaldatum, enkel gebruikt bij 'Geaccepteerd risico'. #}
               <input type="date" name="risico_tot" title="{{ _t('doel.risico_tot2', n=risico_max_dagen) }}">
               <button type="submit" class="secondary">{{ _t('doel.zet') }}</button>
             </form>
@@ -440,7 +440,7 @@
     </section>
 
     <section>
-      {# Backlog B9: alle runs van dit doel via de gepagineerde lijst. #}
+      {# Alle runs van dit doel via de gepagineerde lijst. #}
       <h2>Runs <span class="muted">· {{ _t('doel.laatste30') }} · <a href="/runs?doel={{ t.id }}">{{ _t('doel.alle_runs') }}</a></span></h2>
       {% if runs %}
       <table>
@@ -461,7 +461,7 @@
         {% endfor %}
       </table>
       {% else %}<p class="muted">{{ _t('doel.geen_runs') }}</p>{% endif %}
-      {# Vergelijking (backlog A2): twee runs, of de toestand op twee data. Enkel lezen. #}
+      {# Vergelijking: twee runs, of de toestand op twee data. Enkel lezen. #}
       {% if runs | length > 1 %}
       <form method="get" action="/vergelijk" class="row" style="margin-top:8px">
         <span class="muted">{{ _t('doel.vergelijk_run') }}</span>
@@ -492,7 +492,7 @@
       {% else %}<p class="muted">{{ _t('doel.geen_snap') }}</p>{% endif %}
     </section>
 
-    {# Backlog D10: laatst opgehaalde CF-patchstatus + knop om ze te verversen. #}
+    {# Laatst opgehaalde CF-patchstatus + knop om ze te verversen. #}
     <section>
       <h2>{{ _t('doel.cf_patch') }}</h2>
       {% if cf_patch %}

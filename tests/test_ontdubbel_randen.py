@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_ontdubbel_randen.py  -  Ontdubbelen-randen (backlog P3)
+# tests/test_ontdubbel_randen.py  -  Ontdubbelen-randen
 # =============================================================================
 # WAT:   (1) een open bevinding gaat niet op in een gesloten hoofdbevinding;
 #        (2) "alles ontdubbelen" kiest de oudste OPEN bevinding als hoofd;

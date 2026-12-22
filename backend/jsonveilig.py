@@ -1,5 +1,5 @@
 # =============================================================================
-# backend/jsonveilig.py  -  JSON die altijd geldige JSON is (backlog Q1)
+# backend/jsonveilig.py  -  JSON die altijd geldige JSON is
 # =============================================================================
 # WAT:   dumps(obj, **kw) = json.dumps, maar
 #          - een float NaN of oneindig wordt null (Python schrijft anders `NaN` /

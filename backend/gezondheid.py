@@ -33,7 +33,7 @@ def _thread_leeft(module, naam: str) -> bool | None:
 
 
 def veilige_versie() -> str:
-    """ORCH_VERSIE als één onschuldig woord (backlog T3): enkel letters, cijfers en
+    """ORCH_VERSIE als één onschuldig woord: enkel letters, cijfers en
     -._, max. 40 tekens. WAAROM: /health staat buiten de login; een ORCH_VERSIE met
     een pad, hostnaam of build-tekst zou daar anders letterlijk verschijnen. Zelfde
     regel als het versielabel in /metrics."""
@@ -50,7 +50,7 @@ def veilig_woord(waarde) -> str:
 
 
 def schijf(pad: str | None = None) -> dict:
-    """Vrije ruimte op de schijf waar RESULTS_DIR op staat (backlog T1).
+    """Vrije ruimte op de schijf waar RESULTS_DIR op staat.
     {"vrij_procent": 12.3, "laag": False}; onbekend (pad weg, geen rechten) = None
     voor beide. Enkel getallen: geen pad of fouttekst naar buiten (T3)."""
     import math
@@ -93,7 +93,7 @@ def toestand() -> dict:
         "meldingen": _thread_leeft(meldproblemen, "_thread"),
         "opruimen": _thread_leeft(opruimen, "_thread"),
         "risico": _thread_leeft(risico, "_thread"),
-        # Backlog E7: ook deze twee. De CVE-verrijking start bij het opstarten (tenzij
+        # Ook deze twee. De CVE-verrijking start bij het opstarten (tenzij
         # uit); de rapport-PDF-thread pas bij de eerste PDF (tot dan None = niet gestart).
         "cve": _thread_leeft(cve, "_thread"),
         # P7: meerdere werkthreads mogelijk; rapportjob zegt zelf of er een gezonde is.

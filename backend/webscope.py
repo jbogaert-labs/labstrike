@@ -10,7 +10,7 @@
 #        op de AI-box vallen, en een hostnaam die naar een PRIVÉ-adres wijst moet
 #        naar een LAN-VIP van de lijst wijzen.
 # WAAROM: de bestaande scope.py werkt op doel-IP's binnen SCOPE_ALLOWED_SUBNETS (en
-#        ONLY_PRIVATE_RANGES). Jonas' webapps gaan via Cloudflare online en lossen dus
+#        ONLY_PRIVATE_RANGES). Jouw webapps gaan via Cloudflare online en lossen dus
 #        op naar publieke IP's; die zou scope.py terecht weigeren. Daarom een aparte,
 #        even strenge poort: wat niet expliciet op de lijst staat = geweigerd.
 # VEILIG:

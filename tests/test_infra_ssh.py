@@ -153,7 +153,7 @@ def test_vraag_fouten():
 INV = {"ip": H1, "sshd": {"PermitRootLogin": "yes", "PasswordAuthentication": "yes", "PermitEmptyPasswords": "yes",
                           "X11Forwarding": "yes", "MaxAuthTries": "6", "Ciphers": "aes256-ctr,3des-cbc",
                           "KexAlgorithms": "curve25519-sha256", "MACs": "hmac-sha2-256", "HostKeyAlgorithms": ""},
-       "sudo_nopasswd": ["jonas ALL=(ALL) NOPASSWD: ALL", "root ALL=(ALL) NOPASSWD: ALL",
+       "sudo_nopasswd": ["alice ALL=(ALL) NOPASSWD: ALL", "root ALL=(ALL) NOPASSWD: ALL",
                          "backup ALL=(root) NOPASSWD: /usr/bin/rsync"],
        "luistert": ["0.0.0.0:22", "127.0.0.1:5432", "[::]:80", "*:9100"], "auto_updates": False}
 
@@ -235,8 +235,8 @@ def test_script(tmp_path, monkeypatch, capsys):
     cfg = hi.sshd_config("port 22\nport 2222\npermitrootlogin no\nbanner none\nPasswordAuthentication yes\n\n")
     assert cfg == {"port": "22,2222", "permitrootlogin": "no", "passwordauthentication": "yes"}
     sud = tmp_path / "sudoers"
-    sud.write_text("# jonas NOPASSWD: ALL\njonas ALL=(ALL) NOPASSWD: ALL\nroot ALL=(ALL) ALL\n")
-    assert hi.sudo_nopasswd([str(sud), str(tmp_path / "weg")]) == ["jonas ALL=(ALL) NOPASSWD: ALL"]
+    sud.write_text("# alice NOPASSWD: ALL\nalice ALL=(ALL) NOPASSWD: ALL\nroot ALL=(ALL) ALL\n")
+    assert hi.sudo_nopasswd([str(sud), str(tmp_path / "weg")]) == ["alice ALL=(ALL) NOPASSWD: ALL"]
     assert hi.luisterende_adressen("LISTEN 0 128 0.0.0.0:22 0.0.0.0:*\nLISTEN 0 1 [::]:80 [::]:*\nkort\n") \
         == ["0.0.0.0:22", "[::]:80"]
     apt = tmp_path / "20auto-upgrades"

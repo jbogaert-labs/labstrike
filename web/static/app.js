@@ -6,12 +6,12 @@
 //        (2) <select data-auto-submit> verstuurt zijn formulier bij een keuze;
 //        (3) het dubbel-formulier (doelpagina) kiest zelf zijn actie-URL;
 //        (4) tabs op het dashboard (<nav id="tabs">), keuze onthouden;
-//        (5) filterbalk boven tabellen met data-filter (backlog B4);
+//        (5) filterbalk boven tabellen met data-filter;
 //        (6) bulk-triage op de doelpagina: teller, knop, "alles zichtbaar" (D11);
 //        (7) live updatelog op Beheer > Over & updates (19-12);
 //        (9) statusblok tijdens een run verversen, zonder de pagina te herladen;
 //        (8) kleurkiezer op Beheer > Huisstijl: hex, RGB en een direct voorbeeld.
-// WAAROM: backlog B6. Zonder inline scripts en on*-attributen kan de CSP
+// WAAROM: Zonder inline scripts en on*-attributen kan de CSP
 //        script-src 'self' zijn (zonder 'unsafe-inline'). Een geïnjecteerd
 //        <script> of onclick in een hostnaam/titel wordt dan door de browser
 //        geweigerd, ook als ergens een escape zou ontbreken. De bevestigingstekst
@@ -25,7 +25,7 @@
   document.addEventListener("submit", function (ev) {
     var f = ev.target;
     if (!(f instanceof HTMLFormElement)) return;
-    // Ook op de aangeklikte knop zelf (backlog D8: "Importeren" vraagt bevestiging,
+    // Ook op de aangeklikte knop zelf ("Importeren" vraagt bevestiging,
     // "Opnieuw controleren" in hetzelfde formulier niet).
     var knop = ev.submitter;
     var tekst = (knop && knop.getAttribute && knop.getAttribute("data-bevestig")) ||
@@ -54,7 +54,7 @@
     }
   });
 
-  // (5) Backlog B4: filterbalk boven elke <table data-filter>. Zoekt in de tekst van
+  // (5) Filterbalk boven elke <table data-filter>. Zoekt in de tekst van
   // de rij, filtert op minimale ernst (rijen met data-ernst) en, met
   // data-filter-gesloten, verbergt standaard de gesloten rijen (class "gesloten").
   // Puur weergave in de browser: er gaat niets naar de server.
@@ -90,7 +90,7 @@
           && (RANG[r.getAttribute("data-ernst")] || 0) >= min
           && (!gesloten || gesloten.checked || !r.classList.contains("gesloten"));
         r.hidden = !ok; if (ok) n++;
-        // Backlog D11: een verborgen rij mag nooit stil mee in een bulkactie.
+        // Een verborgen rij mag nooit stil mee in een bulkactie.
         if (!ok) r.querySelectorAll("input[data-bulk]").forEach(function (v) { v.checked = false; });
       });
       teller.textContent = n + " " + T("van", "van") + " " + rijen.length;
@@ -101,7 +101,7 @@
     pas();
   });
 
-  // (6) Backlog D11: bulk-triage op de doelpagina. Telt de aangevinkte (zichtbare)
+  // (6) Bulk-triage op de doelpagina. Telt de aangevinkte (zichtbare)
   // bevindingen, zet de knop pas aan vanaf 1, en "alles" vinkt enkel zichtbare rijen.
   var bulkForm = document.getElementById("bulkform");
   if (bulkForm) {
@@ -147,7 +147,7 @@
     var start = (location.hash || "").slice(1);
     if (!start) { try { start = localStorage.getItem("orch-tab") || ""; } catch (e) {} }
     kies(start);
-    // Backlog D3: een link naar "#bevindingen" (KPI-tegels) wisselt van tab zonder
+    // Een link naar "#bevindingen" (KPI-tegels) wisselt van tab zonder
     // herladen. replaceState in kies() vuurt geen hashchange, dus geen lus.
     window.addEventListener("hashchange", function () {
       var naam = (location.hash || "").slice(1);

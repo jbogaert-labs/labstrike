@@ -39,7 +39,7 @@ def controleer_host(host: str) -> str:
         raise DbScopeError(f"{ip} is geen geldig doeladres")
     if not ip.is_private:
         # Een DB-cluster op een publiek adres testen we niet: dat is ofwel een tikfout,
-        # ofwel niet van Jonas.
+        # ofwel niet van de beheerder.
         raise DbScopeError(f"{ip} is geen privé-adres")
     if not _in_netten(ip, config.DBPENTEST_ALLOWLIST):
         raise DbScopeError(f"{ip} staat niet in DBPENTEST_ALLOWLIST")

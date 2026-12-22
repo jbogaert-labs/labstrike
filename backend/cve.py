@@ -125,7 +125,7 @@ def versies_uit_xml(xml_text: str) -> list[dict]:
     if not xml_text or not xml_text.strip():
         return uit
     try:
-        # Backlog M1: zelfde veilige parse als de bevindingen-parser (geen DTD/entiteiten).
+        # Zelfde veilige parse als de bevindingen-parser (geen DTD/entiteiten).
         from .findings import veilig_xml
         root = veilig_xml(xml_text)
     except ET.ParseError:
@@ -335,7 +335,7 @@ class _Extern:
                 c = parse_nvd_cve(item)
                 if c:
                     cves.append(c)
-            # Backlog J10: zonder (of met 0 als) resultsPerPage bleef startIndex
+            # Zonder (of met 0 als) resultsPerPage bleef startIndex
             # staan; dan vroegen we dezelfde pagina tot _NVD_MAX_PAGINAS keer opnieuw
             # en kwam elke CVE dubbel in de cache. Val terug op wat er echt kwam.
             stap = int(data.get("resultsPerPage") or 0) or len(data.get("vulnerabilities") or [])
@@ -617,7 +617,7 @@ def voor_target(target_id: int, top: int = 10) -> list[dict]:
 
 
 # =============================================================================
-# 5) CVE's per BEVINDING (backlog A3)
+# 5) CVE's per BEVINDING
 # =============================================================================
 # WAT:   Koppelt een bevinding aan de softwareversie die op dezelfde host+poort+proto
 #        gezien is, en vat de CVE's van die versie samen (aantal, hoogste CVSS,

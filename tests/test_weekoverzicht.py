@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_weekoverzicht.py  -  Wekelijkse hardening-samenvatting (backlog A4)
+# tests/test_weekoverzicht.py  -  Wekelijkse hardening-samenvatting
 # =============================================================================
 # WAT:   weekberekening, tijdstip, de ntfy-tekst (zonder bewijs) en, tegen een
 #        wegwerp-DB, een volledige samenvatting met trend t.o.v. vorige week en

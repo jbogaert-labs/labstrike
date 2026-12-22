@@ -1,5 +1,5 @@
 # =============================================================================
-# backend/rapportjob.py  -  Rapport-PDF in de achtergrond (backlog D12)
+# backend/rapportjob.py  -  Rapport-PDF in de achtergrond
 # =============================================================================
 # WAT:   start() zet een PDF-opdracht in de wachtrij en geeft meteen een job-id
 #        terug; één werkthread rendert de PDF's na elkaar (WeasyPrint) en schrijft

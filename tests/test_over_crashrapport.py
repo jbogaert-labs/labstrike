@@ -154,12 +154,12 @@ def test_loghandler_enkel_met_traceback():
 def test_export_maskeert_ip_en_email(tmp_path):
     logpad = tmp_path / "results" / "logs" / "orchestrator.log"
     logpad.parent.mkdir(parents=True)
-    logpad.write_text("x\n" * 10 + "doel 10.20.30.40 en jonas@example.com\n", encoding="utf-8")
+    logpad.write_text("x\n" * 10 + "doel 10.20.30.40 en alice@example.com\n", encoding="utf-8")
     # Voorbeeldadres uit 10.0.0.0/16 (20-12): 10.0.1.x faalde de lekscan van de publicatie.
     _crash("host 10.0.250.5 onbereikbaar")
     tekst = crashrapport.export()
     assert "10.0.250.5" not in tekst and "10.20.30.40" not in tekst
-    assert "jonas@example.com" not in tekst and "<ip>" in tekst
+    assert "alice@example.com" not in tekst and "<ip>" in tekst
     assert "## Crashes (1)" in tekst and "## Last" in tekst
     assert "10.0.250.5" in crashrapport.export(maskeren=False)
 
@@ -213,7 +213,7 @@ def test_ipv6_maskering_laat_gewone_tekst_staan(tekst):
 def test_update_log_redigeert_geheimen(tmp_path):
     """Elke ingelogde gebruiker mag het updatelog lezen: tokens en wachtwoorden eruit."""
     (tmp_path / "update" / "update.log").write_bytes(
-        b"git fetch https://jonas:ghp_abcdefghijklmnopqrstuvwxyz0123456789@github.com/x/y\n"
+        b"git fetch https://alice:ghp_abcdefghijklmnopqrstuvwxyz0123456789@github.com/x/y\n"
         b"POSTGRES_PASSWORD=supergeheim123\n")
     tekst = "\n".join(over.update_log()["regels"])
     assert "ghp_abcdefghijklmnopqrstuvwxyz0123456789" not in tekst

@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_metrics_robuust.py  -  Metrics-labels en deelfouten (backlog Q6)
+# tests/test_metrics_robuust.py  -  Metrics-labels en deelfouten
 # =============================================================================
 # WAT:   (1) labelwaarden met \r, NUL, ANSI, bidi, aanhalingsteken, backslash en
 #            regeleinde blijven één geldige meetregel;

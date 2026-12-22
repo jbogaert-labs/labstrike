@@ -1,5 +1,5 @@
 # =============================================================================
-# backend/doelimport.py  -  Doelen van een opdracht importeren via CSV (backlog D8)
+# backend/doelimport.py  -  Doelen van een opdracht importeren via CSV
 # =============================================================================
 # WAT:   CSV (geplakt of geüpload) met per regel een doel: ip[,hostname[,rol[,vm_id
 #        [,proxmox_node[,vm_type]]]]], kopregel optioneel. Twee stappen:

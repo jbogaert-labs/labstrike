@@ -1,7 +1,7 @@
 # =============================================================================
 # backend/infra_ssh.py  -  Module SSH/hosts
 # =============================================================================
-# WAT:   Controleert Jonas' eigen Linux-hosts:
+# WAT:   Controleert je eigen Linux-hosts:
 #          netwerk (zonder login):
 #            - SSH-banner -> OpenSSH-versie (CPE, regreSSHion-bereik, heel oud);
 #            - SSH_MSG_KEXINIT (die stuurt elke server vóór de login) -> zwakke kex-,
@@ -9,11 +9,11 @@
 #            - open poorten per host (licht: korte lijst, zwaar: ruimer) met
 #              gevaarlijke diensten (telnet, ftp, rpcbind, SMB, RDP, VNC, Redis, ...);
 #            - zwaar: Redis/memcached zonder wachtwoord (enkel PING / version);
-#          host-inventaris (scripts/host-inventaris.py, door Jonas op de host gedraaid
+#          host-inventaris (scripts/host-inventaris.py, door de beheerder op de host gedraaid
 #          en geplakt): effectieve sshd-config (sshd -T: rootlogin, wachtwoordlogin,
 #          lege wachtwoorden, X11, MaxAuthTries, algoritmes), sudo-regels met
 #          NOPASSWD, luisterende poorten op alle interfaces, automatische updates.
-# WAAROM: Jonas' voorstel 1 (13-12). Inloggen met geraden wachtwoorden doen we
+# WAAROM: voorstel 1 (13-12). Inloggen met geraden wachtwoorden doen we
 #        bewust NIET: of wachtwoordlogin aan staat lees je betrouwbaar uit sshd -T.
 # VEILIG: de SSH-verbinding stopt na het lezen van KEXINIT (geen sleuteluitwisseling,
 #        geen login). De inventaris bevat geen geheimen (geen hashes, geen keys).

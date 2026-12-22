@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_rdp_nla.py  -  RDP zonder NLA op echte nmap-uitvoer (backlog J1)
+# tests/test_rdp_nla.py  -  RDP zonder NLA op echte nmap-uitvoer
 # =============================================================================
 # WAT:   de regel voor rdp-enum-encryption tegen uitvoer zoals nmap ze echt
 #        schrijft: per beveiligingslaag "<laag>: SUCCESS". Gaat af als "Native

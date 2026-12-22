@@ -2,12 +2,12 @@
 # =============================================================================
 # scripts/publiek-scan.sh  -  lekscan van de repo zelf (geheimen + interne adressen)
 # =============================================================================
-# WAT:   scant elk bestand dat git kent (dus ook tests/, docs/, BACKLOG.md) op
+# WAT:   scant elk bestand dat git kent (dus ook tests/, docs/) op
 #          (1) geheimen met gitleaks (.gitleaks.toml), als gitleaks er is;
 #          (2) interne IP's/namen (PATROON hieronder), met .release-allow als
 #              smalle lijst van toegelaten regels (grep -vEf, nooit een lege regel).
 #          sh scripts/publiek-scan.sh
-# WAAROM: Jonas 20-12: jbogaert-labs/pentest is nu de bron (publieke repo, CI gratis).
+# WAAROM: jbogaert-labs/pentest is nu de bron (publieke repo, CI gratis).
 #        Er is geen aparte "schone export" meer: wat in git staat IS publiek. Deze scan
 #        draait daarom in CI bij elke PR (job lekscan) en hoort vóór elke push lokaal.
 #        Voorheen exporteerde dit script eerst met .publicignore (privé-bronrepo).

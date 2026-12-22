@@ -6,7 +6,7 @@
 #        toestemmingen UIT. Er wordt niets verwijderd.
 # WAAROM: testronde 30/11 punt 5 (Plex-media2 is weg). Een gearchiveerd doel mag
 #        nooit meer aangevallen kunnen worden, ook niet na terugzetten zonder dat
-#        Jonas de scope zelf weer aanzet.
+#        De beheerder de scope zelf weer aanzet.
 # =============================================================================
 import os
 

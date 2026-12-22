@@ -19,7 +19,7 @@
 # WAAROM: de UI kan aanvallen starten, de scheduler stilleggen en bevindingen
 #        afhandelen. Voor echte klantopdrachten mag dat niet open op het LAN staan.
 #        Authentik is de bestaande identity-provider in de homelab. Daarnaast bestaan
-#        lokale accounts met verplichte MFA (V1-V3, principe Jonas 1-12: SSO is een
+#        lokale accounts met verplichte MFA (V1-V3, principe 1-12: SSO is een
 #        toevoeging, lokale login blijft altijd werken).
 #
 # VEILIG ONTWERP:
@@ -71,7 +71,7 @@ _log = log("auth")
 # Bewust exacte paden (geen prefix-match), zodat er niets 'meeglipt'.
 # /health: zonder login, zodat monitoring en de deploy-timer kunnen checken of de
 # box draait. Geeft enkel ok/fout per onderdeel, geen IP's of secrets (gezondheid.py).
-# /metrics (backlog D4) beschermt zichzelf met een eigen bearer-token (metrics.py).
+# /metrics beschermt zichzelf met een eigen bearer-token (metrics.py).
 # /auth/lokaal (V2): de lokale login moet bereikbaar zijn zonder sessie, net als /auth/login.
 # /auth/aanmelden (V3): de keuzepagina (Authentik of lokaal), ook zonder sessie.
 # /.well-known/security.txt + /security.txt (webcheck 13-12 punt 12): RFC 9116,
@@ -272,7 +272,7 @@ def proxy_gebruiker(scope) -> dict | None:
 
 
 # -----------------------------------------------------------------------------
-# Sessieversie: "alle sessies intrekken" (backlog D5)
+# Sessieversie: "alle sessies intrekken"
 # -----------------------------------------------------------------------------
 _SV_CACHE_SEC = 15
 _sv_lock = threading.Lock()
@@ -412,7 +412,7 @@ def lokaal_mogelijk() -> bool:
 def vergrendeld() -> bool:
     """Staat het dashboard in alleen-lezen omdat er GEEN enkele manier is om in te
     loggen (stand auto, OIDC onvolledig én geen lokaal account)? Voor de banner.
-    WAAROM (V3, principe Jonas 1-12): lokale login is een volwaardige login; zonder
+    WAAROM (V3, principe 1-12): lokale login is een volwaardige login; zonder
     Authentik-config maar met een lokaal account hoort het dashboard gewoon te werken."""
     return (config.AUTH_ENABLED and config.AUTH_MODUS != "aan" and bool(ontbrekende_config())
             and not lokaal_mogelijk())
@@ -440,9 +440,9 @@ def _actor_van(g: dict | None) -> str | None:
     if not g:
         return None
     # V4: een lokaal account is een andere identiteit dan een SSO-gebruiker met
-    # dezelfde naam. De bron staat dus in de actor: 'ui:lokaal:jonas' vs 'ui:jonas'.
+    # dezelfde naam. De bron staat dus in de actor: 'ui:lokaal:alice' vs 'ui:alice'.
     # WAAROM: anders vallen twee verschillende mensen in het actielogboek en bij
-    # "mijn bevindingen" samen zodra Authentik iemand "jonas" noemt.
+    # "mijn bevindingen" samen zodra Authentik iemand "alice" noemt.
     if g.get("via") == "lokaal" and g.get("token"):
         # V5: een API-token van een lokaal account: zichtbaar als API, niet als klik.
         return "api:lokaal:" + str(g.get("gebruikersnaam") or "?")[:90]
@@ -457,7 +457,7 @@ def actor_uit_scope(scope) -> str | None:
 
 
 def actor(request: Request) -> str:
-    """Korte naam voor audit-logs ('ui:jonas'). Zonder login: 'ui' (zoals vroeger)."""
+    """Korte naam voor audit-logs ('ui:alice'). Zonder login: 'ui' (zoals vroeger)."""
     return actor_uit_scope(request.scope) or "ui"
 
 
@@ -592,10 +592,10 @@ def mag_beheren_request(request: Request) -> bool:
 
 
 def eigen_namen(g: dict | None) -> set[str]:
-    """Backlog E9: alle namen waaronder een bevinding "van mij" kan staan (veld
+    """Alle namen waaronder een bevinding "van mij" kan staan (veld
     eigenaar is vrije tekst): gebruikersnaam, e-mail, het deel vóór de @, de
     volledige naam en de actor-vorm 'ui:<naam>'. Kleine letters. Leeg zonder login.
-    WAAROM zo ruim: mensen typen als eigenaar 'jonas', 'Jonas B.' of een e-mail;
+    WAAROM zo ruim: mensen typen als eigenaar 'alice', 'Alice B.' of een e-mail;
     zonder vaste koppeling met Authentik is een exacte match op één veld te streng."""
     if not g:
         return set()
@@ -638,7 +638,7 @@ def _eigen_tokens(g: dict | None) -> list[dict] | None:
 
 
 def wie_ben_ik(request: Request) -> dict:
-    """Alles wat de "wie ben ik"-pagina (/ik, backlog B11) toont: de gebruiker, zijn
+    """Alles wat de "wie ben ik"-pagina (/ik) toont: de gebruiker, zijn
     Authentik-groepen, welke daarvan beheerrecht geven, de rol die daaruit volgt,
     wanneer de sessie verloopt en in welke login-stand het dashboard staat.
     WAAROM: rollen komen uit groepen in Authentik. Zonder deze pagina kon je enkel
@@ -766,7 +766,7 @@ def _terug(taal: str, naar: str = "/") -> str:
 
 def _sessie_getal(waarde) -> float:
     """Getal uit de sessie (login_ts, sv). Ontbreekt het: 0. Ongeldig: -1.
-    Backlog S6: float('abc') of int(None) gaf een 500 i.p.v. "opnieuw inloggen". De
+    Float('abc') of int(None) gaf een 500 i.p.v. "opnieuw inloggen". De
     cookie is ondertekend, maar na een sleutel- of formaatwijziging kan er toch iets
     vreemds in staan; dat moet als verlopen tellen, nooit als fout.
     WAAROM 0 en -1: login_ts 0 of -1 = heel oud = verlopen. sv ontbreekt bij sessies
@@ -828,7 +828,7 @@ class AuthMiddleware:
         # AUTH_SESSION_MAX_UUR geldig is, hoe actief je ook bent.
         verlopen = (gebruiker is not None and not pg and
                     time.time() - _sessie_getal(sessie.get("login_ts")) > config.AUTH_SESSION_MAX_UUR * 3600)
-        # Backlog D5: ingetrokken = de sessie draagt een oudere sessieversie dan de DB.
+        # Ingetrokken = de sessie draagt een oudere sessieversie dan de DB.
         # Sessies van vóór deze wijziging hebben geen 'sv' en gelden als versie 0.
         if gebruiker is not None and not pg and not verlopen:
             from starlette.concurrency import run_in_threadpool
@@ -1056,16 +1056,16 @@ def callback(request: Request, code: str = "", state: str = "", error: str = "")
         request.session["gebruiker"]["lokaal_account"] = gekoppeld
     request.session["login_ts"] = time.time()
     request.session["sid"] = nieuwe_sid()   # deep scan 20-12: revocable on logout
-    # Backlog D5: huidige sessieversie (vers uit de DB) in de ondertekende cookie.
+    # Huidige sessieversie (vers uit de DB) in de ondertekende cookie.
     request.session["sv"] = sessie_versie(vers=True)
     _log.info("login: %s", gebruikersnaam)
     return RedirectResponse(_veilig_next(flow.get("next")), status_code=303)
 
 
 # -----------------------------------------------------------------------------
-# Lokale login (backlog V2): gebruiker + wachtwoord + MFA, los van Authentik
+# Lokale login: gebruiker + wachtwoord + MFA, los van Authentik
 # -----------------------------------------------------------------------------
-# WAAROM: Jonas (1-12) "Authentik/LDAP is een toevoeging, geen omzetting". Ligt
+# WAAROM: "Authentik/LDAP is een toevoeging, geen omzetting". Ligt
 # Authentik of de proxy plat, dan moet een beheerder nog altijd binnen kunnen.
 # Velden: 'wachtwoord' en 'mfa_token' vallen onder de geheime veldnamen van het
 # actielogboek (zie actielog._GEHEIM_WOORD) en komen er dus als *** in.
@@ -1227,9 +1227,9 @@ async def lokaal_login(request: Request):
 
 
 # -----------------------------------------------------------------------------
-# Koppelen met een lokaal account (backlog V4): enkel expliciet, met bevestiging
+# Koppelen met een lokaal account: enkel expliciet, met bevestiging
 # -----------------------------------------------------------------------------
-# WAAROM: principe Jonas (1-12): een SSO-login neemt nooit vanzelf een bestaand
+# WAAROM: principe 1-12: een SSO-login neemt nooit vanzelf een bestaand
 # account over. Koppelen kan enkel vanuit een Authentik-sessie, met opnieuw het
 # wachtwoord én een verse MFA-code van het lokale account. Ontkoppelen vraagt
 # dezelfde bevestiging (of het beheerscript: 'ontkoppelen <naam>').
@@ -1293,7 +1293,7 @@ async def ik_ontkoppelen(request: Request):
 
 
 # -----------------------------------------------------------------------------
-# API-tokens beheren in "Wie ben ik" (backlog V5)
+# API-tokens beheren in "Wie ben ik"
 # -----------------------------------------------------------------------------
 # Enkel vanuit een lokale browser-login (niet met een token zelf: een gelekt token
 # mag geen nieuwe tokens maken). Aanmaken vraagt opnieuw wachtwoord + MFA-code:

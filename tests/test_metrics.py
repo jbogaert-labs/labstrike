@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_metrics.py  -  /metrics voor Prometheus (backlog D4)
+# tests/test_metrics.py  -  /metrics voor Prometheus
 # =============================================================================
 # WAT:   zonder tokenbestand 404, fout/geen token 401, juist token 200 met geldige
 #        Prometheus-regels; geen IP's of hostnamen in de uitvoer; buiten de login

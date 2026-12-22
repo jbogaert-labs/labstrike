@@ -6,7 +6,7 @@
 #        POST /beheer/crashrapport/instellingen -> aan/uit + aantal logregels (beheer)
 #        POST /beheer/crashrapport/test         -> testcrash vastleggen (beheer)
 #        POST /beheer/crashrapport/wissen       -> alle rapporten wissen (beheer)
-# WAAROM: Jonas 19-12. Logica in backend/crashrapport.py; zelfde plugin-stijl als
+# WAAROM: Logica in backend/crashrapport.py; zelfde plugin-stijl als
 #        over_web.py (eigen router, main.py neemt hem enkel op).
 # VEILIG: elke POST gaat door de middleware (CSRF, login, rol, actielogboek) en vraagt
 #        daarbovenop beheerrechten. De export bevat tracebacks (paden, foutmeldingen):
@@ -72,7 +72,7 @@ def crash_export(request: Request, maskeren: str = "1"):
     tekst = crashrapport.export(maskeren=maskeren != "0")
     versie = re.sub(r"[^0-9A-Za-z.-]", "", over.huidige_versie())[:30] or "onbekend"
     naam = f"crashrapport-{versie}-{datetime.now(timezone.utc):%Y%m%d-%H%M}.txt"
-    # Gedeelde header-bouwer (backlog M4): nooit handgemaakte Content-Disposition.
+    # Gedeelde header-bouwer: nooit handgemaakte Content-Disposition.
     return PlainTextResponse(tekst, headers={
         **webbeveiliging.bijlage(naam),
         "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})

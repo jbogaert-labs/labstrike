@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_runs_lijst.py  -  /runs: gepagineerde runlijst + indexen (backlog B9)
+# tests/test_runs_lijst.py  -  /runs: gepagineerde runlijst + indexen
 # =============================================================================
 # WAT:   paginering (50 per pagina, stabiele volgorde, geen dubbels over pagina's),
 #        filters op status/doel, ongeldige invoer valt terug op "alles", en de

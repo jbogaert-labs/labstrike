@@ -152,7 +152,7 @@ def test_gerichte_hertest_gaat_voor():
     assert rapport.hertest_resultaat(b2, None, None, "en")["soort"] == "aanwezig"
 
 
-# --- Backlog E6: termijn en aanvaard risico in het rapport --------------------
+# --- Termijn en aanvaard risico in het rapport --------------------
 
 def test_termijn_en_aanvaard_risico(monkeypatch):
     from datetime import date, timedelta
@@ -187,7 +187,7 @@ def test_termijn_en_aanvaard_risico(monkeypatch):
     assert "Accepted risks" in en and "2026-11-24 · 5 day(s) overdue" in en
 
 
-# --- Backlog E10: trend t.o.v. het vorige rapport ----------------------------
+# --- Trend t.o.v. het vorige rapport ----------------------------
 
 def test_trend_puur():
     bev = [_bev(id="F-k1", severity_txt="KRITIEK"), _bev(id="F-k2", severity_txt="KRITIEK"),

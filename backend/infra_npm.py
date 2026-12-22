@@ -1,12 +1,12 @@
 # =============================================================================
 # backend/infra_npm.py  -  Module NPM/TLS (Nginx Proxy Manager)
 # =============================================================================
-# WAT:   Controleert Jonas' eigen Nginx Proxy Manager en de sites erachter:
+# WAT:   Controleert je eigen Nginx Proxy Manager en de sites erachter:
 #          zonder login: versie via /api/ (CPE), beheer-UI op 81 zonder TLS;
 #          per domein (uit de API of handmatig opgegeven): TLS via SNI (protocol,
 #            cipher, vervaldatum, naam in het certificaat) en of http naar https
 #            doorstuurt;
-#          met de NPM-login die Jonas zelf invult (enkel lezen na het inloggen):
+#          met de NPM-login die de beheerder zelf invult (enkel lezen na het inloggen):
 #            - proxyhosts zonder certificaat, zonder 'Force SSL', zonder HSTS,
 #              zonder 'Block common exploits';
 #            - beheerdiensten (Proxmox, Portainer, NPM zelf, ...) zonder access list;
@@ -14,9 +14,9 @@
 #            - het standaardaccount admin@example.com bestaat nog;
 #          zwaar: opent een site zonder login (GET / via http met Host-header:
 #            200 zonder wachtwoordveld en zonder doorsturen = waarschijnlijk open).
-# WAAROM: Jonas' voorstel 4 (13-12). NPM is de deur naar buiten (Cloudflare): een
+# WAAROM: voorstel 4 (13-12). NPM is de deur naar buiten (Cloudflare): een
 #        beheer-UI zonder access list of een site zonder TLS staat zo online.
-# VEILIG: de login is Jonas' eigen account (POST /api/tokens, het gedocumenteerde
+# VEILIG: de login is je eigen account (POST /api/tokens, het gedocumenteerde
 #        loginpunt); daarna enkel GET. Nooit standaardwachtwoorden proberen: of
 #        admin@example.com nog bestaat lezen we uit de gebruikerslijst.
 # =============================================================================
@@ -87,7 +87,7 @@ class Api:
         return self.r.net.http(self.r.doel["host"], self.r.doel["beheerpoort"], pad, https=False, **kw)
 
     def login(self) -> bool:
-        """POST /api/tokens met Jonas' eigen login (identity:secret in het geheim)."""
+        """POST /api/tokens met je eigen login (identity:secret in het geheim)."""
         email, _, wachtwoord = (self.r.geheim or "").partition(":")
         # PT-16 (security review 21-12): de beheerpoort van NPM is gewoon http; het
         # wachtwoord ging zo bij elke scan leesbaar over het netwerk naar wie op dat

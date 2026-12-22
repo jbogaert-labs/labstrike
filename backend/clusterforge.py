@@ -113,7 +113,7 @@ def upload_nmap_xml(xml_paths: list[str]) -> dict:
     for p in xml_paths:
         pad = Path(p)
         if pad.exists() and pad.stat().st_size > 0:
-            # Veldnaam 'file' zoals in Jonas' import-curl (-F file=@...).
+            # Veldnaam 'file' zoals in jouw import-curl (-F file=@...).
             files.append(("file", (pad.name, pad.read_bytes(), "application/xml")))
     if not files:
         raise ClusterForgeError("geen (niet-lege) XML-bestanden om te uploaden")
@@ -167,7 +167,7 @@ def run_status(cf_run_id) -> dict:
     except OSError as e:
         raise ClusterForgeError(f"ClusterForge-token niet leesbaar: {e}")
 
-    # Backlog I1: de run-id komt uit een eerder CF-antwoord (bewaard in de DB) en gaat
+    # De run-id komt uit een eerder CF-antwoord (bewaard in de DB) en gaat
     # in het URL-pad. Enkel letters, cijfers, '-' en '_' (CF geeft een getal of een
     # korte code). WAAROM: zelfde soort gat als de Proxmox-node (H10); een id als
     # '../../v1/pentest/nodes' of 'x?scope=…' zou met onze sleutel een ander CF-pad
@@ -292,13 +292,13 @@ def normaliseer_cf_status(raw: dict | None) -> dict:
 # WAT:   Haalt (als CLUSTERFORGE_INVENTORY_URL gezet is) de nodelijst van CF op en
 #        werkt daarmee de 'targets'-tabel bij: een gekloonde template-VM wordt
 #        'wegwerp' (aanvalbaar), al het andere 'productie' (enkel scans).
-# WAAROM: CF kent de topologie, de orchestrator niet. Zo hoeft Jonas doelen niet
+# WAAROM: CF kent de topologie, de orchestrator niet. Zo hoeft de beheerder doelen niet
 #        dubbel te onderhouden. De sync is TOLERANT (onbekend schema breekt niet) en
 #        FAIL-SAFE (alles wat niet expliciet een kloon is -> productie).
 #
 # VEILIG — twee harde grenzen die de sync NOOIT overschrijdt:
 #   1. Nooit auto-in_scope: de sync vult/actualiseert doelen, maar zet in_scope
-#      NOOIT op TRUE. Of een doel überhaupt aangeraakt mag worden blijft Jonas'
+#      NOOIT op TRUE. Of een doel überhaupt aangeraakt mag worden blijft jouw
 #      handmatige keuze (toggle in de UI). Een verkeerde CF-respons kan dus geen
 #      doel 'live' zetten.
 #   2. Doeltype fail-safe: alleen een expliciet als kloon gemarkeerde node wordt
@@ -332,7 +332,7 @@ def inventory_enabled() -> bool:
     )
 
 
-# node_type-waarden die CF geeft voor een gekloonde wegwerp-template-VM. Jonas'
+# node_type-waarden die CF geeft voor een gekloonde wegwerp-template-VM. Jouw
 # contract: CF levert production | template-clone | unknown, waarbij 'unknown' als
 # productie telt (fail-safe). Alleen 'template-clone' -> wegwerp; al het andere,
 # inclusief 'unknown' en 'production', -> productie. Tolerant (extra synoniemen),
@@ -401,7 +401,7 @@ def _nodelijst(raw: dict | None) -> list:
 
 
 def levert_node_type(raw: dict | None) -> bool:
-    """Draagt het CF-antwoord het veiligheidsveld 'node_type'? Jonas' volgorde: de
+    """Draagt het CF-antwoord het veiligheidsveld 'node_type'? Jouw volgorde: de
     sync mag pas aan als CF node_type levert (stap 1). Zonder dat weigeren we, zodat
     we niet stilletjes alles op 'productie' zetten op een CF die de velden nog mist.
     Een node mag 'node_type' leeg laten, zolang het veld maar bestaat."""
@@ -454,7 +454,7 @@ def normaliseer_inventory(raw: dict | None) -> list[dict]:
         # FAIL-SAFE doeltype: alleen een expliciet als kloon ('template-clone')
         # gemarkeerde node wordt 'wegwerp'. 'production', 'unknown' en al het andere
         # -> 'productie'. CF levert dit straks als 'node_type'; zolang dat veld er nog
-        # niet is kan Jonas een kloon NU al markeren via de bestaande 'tags'-lijst
+        # niet is kan de beheerder een kloon NU al markeren via de bestaande 'tags'-lijst
         # (bv. tag 'template-clone' of 'wegwerp'). We matchen alleen de expliciete
         # kloon-woorden, nooit een losse 'pentest'-tag.
         node_type = str(n.get("node_type") or n.get("kind") or "unknown").lower()
@@ -516,12 +516,12 @@ def sync_targets_vanuit_cf() -> dict:
     REGELS (zie veiligheids-blok hierboven):
       - Nieuw doel  -> toegevoegd met in_scope=FALSE (NOOIT automatisch live).
       - Bestaand doel-> hostname/vlan/rol/proxmox-velden + doeltype bijgewerkt;
-                        in_scope wordt NIET aangeraakt (blijft Jonas' keuze).
+                        in_scope wordt NIET aangeraakt (blijft jouw keuze).
       - doeltype volgt CF fail-safe: kloon -> wegwerp, al het andere -> productie.
 
     Teruggave: {ok, opgehaald, nieuw, bijgewerkt, wegwerp, productie, fout?}.
     Niet-fataal: een fout wordt gelogd en als {ok:False, fout:…} teruggegeven."""
-    # HARDE EIS 1 (Jonas): zonder geconfigureerd leestoken mag de sync niet aan.
+    # HARDE EIS 1: zonder geconfigureerd leestoken mag de sync niet aan.
     if not inventory_enabled():
         # Ook in het paneel zichtbaar maken (anders bleef het 'nog geen contact').
         if config.CLUSTERFORGE_INVENTORY_URL:
@@ -535,7 +535,7 @@ def sync_targets_vanuit_cf() -> dict:
         log_sync("inventaris", False, str(e))  # zichtbaar in het CF-sync-paneel
         return {"ok": False, "fout": str(e)}
 
-    # HARDE EIS 2 (Jonas): CF moet node_type leveren (stap 1 van zijn volgorde). Levert
+    # HARDE EIS 2: CF moet node_type leveren (stap 1 van zijn volgorde). Levert
     # CF dat nog niet, dan weigeren we de hele sync — we zetten liever niets dan alles
     # fail-safe op 'productie' te raden op een CF die de veiligheidsvelden nog mist.
     if not levert_node_type(ruw):
@@ -624,7 +624,7 @@ def sync_targets_vanuit_cf() -> dict:
             )
             nieuw += 1
 
-    # Backlog B2: CF-doelen die niet meer in de inventaris staan markeren (zoals
+    # CF-doelen die niet meer in de inventaris staan markeren (zoals
     # Plex-media2). Enkel markeren: het dashboard stelt archiveren voor, maar we
     # halen nooit iets automatisch weg. Een lege inventaris markeert NIETS: dat is
     # eerder een CF-storing dan "alles is weg".

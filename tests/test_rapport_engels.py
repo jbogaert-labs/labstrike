@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_rapport_engels.py  -  Engels rapport zonder Nederlands (backlog T8)
+# tests/test_rapport_engels.py  -  Engels rapport zonder Nederlands
 # =============================================================================
 # WAT:   (1) elke teksttabel (labels, ernst, risico-zin, hertest, doeltype,
 #            herstel per module/categorie) heeft dezelfde sleutels in nl en en;

@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_doelknoppen.py  -  De knoppen op de doelpagina (backlog G6)
+# tests/test_doelknoppen.py  -  De knoppen op de doelpagina
 # =============================================================================
 # WAT:   via de echte app (TestClient, test-DB): doel toevoegen (VLAN uit het IP,
 #        rommel als doeltype = productie), doeltype wegwerp/productie (terug naar

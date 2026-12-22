@@ -52,7 +52,7 @@ def test_elk_secretbestand_staat_in_de_tabel():
 
 
 def test_genoemde_functies_bestaan():
-    # Backlog N9: 'module.functie' tussen backticks (bv. `findings.veilig_xml`) moet in
+    # 'module.functie' tussen backticks (bv. `findings.veilig_xml`) moet in
     # backend/<module>.py bestaan. WAAROM: de invoertabel wijst naar de controle; een
     # hernoemde functie zou de tabel stil laten liegen.
     genoemd = [c for c in CODE if re.fullmatch(r"[a-z_]+\.[A-Za-z_]+", c)
@@ -67,7 +67,7 @@ def test_genoemde_functies_bestaan():
 
 
 def test_invoertabel_noemt_waar_elke_controle_zit():
-    # Vroeger kruiste deze test de Security-punten uit BACKLOG.md met dit document. Sinds
+    # Vroeger kruiste deze test de Security-punten uit de oude takenlijst met dit document. Sinds
     # 20-12 staat het werk in GitHub Issues en is die lijst weg. Wat blijft: de tabel met
     # invoer van buiten moet voor elke rij zeggen in welk bestand/welke functie de controle
     # zit, en elk genoemd backend-bestand moet bestaan.

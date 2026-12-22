@@ -308,7 +308,7 @@ def test_toestemming_te_groot_en_padtruc(tmp_path, monkeypatch):
 
 
 # -----------------------------------------------------------------------------
-# (3) Backlog F6: inhoud moet bij de extensie passen, bestand krijgt rechten 600
+# (3) Inhoud moet bij de extensie passen, bestand krijgt rechten 600
 # -----------------------------------------------------------------------------
 @pytest.mark.parametrize("ext, inhoud, ok", [
     (".pdf", b"%PDF-1.7\n...", True),
@@ -350,7 +350,7 @@ def test_toestemming_met_verkeerde_inhoud_geweigerd_en_600(tmp_path, monkeypatch
 
 
 # -----------------------------------------------------------------------------
-# (4) Backlog F8: "draait er nu iets?" en wanneer gaat het weer open
+# (4) "draait er nu iets?" en wanneer gaat het weer open
 # -----------------------------------------------------------------------------
 def _utc(dag, uur, minuut=0):
     return datetime(2026, 12, dag, uur, minuut, tzinfo=timezone.utc)  # december: BE = UTC+1
@@ -399,7 +399,7 @@ def test_nu_open_klopt_met_de_poort(dag, uur):
 
 
 # -----------------------------------------------------------------------------
-# (5) Backlog G3: oude bestanden bij het opstarten dichtzetten
+# (5) Oude bestanden bij het opstarten dichtzetten
 # -----------------------------------------------------------------------------
 def test_beveilig_opslag(tmp_path, monkeypatch):
     import stat

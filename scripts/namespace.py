@@ -28,7 +28,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BESTAND = ROOT / "NAMESPACE"
 NAAM = r"[A-Za-z0-9][A-Za-z0-9-]*"
-# Publieke reponaam (Jonas 14-12: jbogaert-labs/pentest; de ontwikkeling gebeurt in
+# Publieke reponaam (14-12: jbogaert-labs/pentest; de ontwikkeling gebeurt in
 # een aparte privé-repo). Samen met NAMESPACE de enige plek; --zet ORG [REPO] herschrijft.
 REPO = "pentest"
 _REPOS = r"(?:pentesting|pentest)(?![\w-])"

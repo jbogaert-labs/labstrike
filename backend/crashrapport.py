@@ -13,7 +13,7 @@
 #            regels van het logbestand, om te bekijken en aan een GitHub-issue te hangen.
 #          - issue_url(): link naar een nieuw issue met het bug-formulier al ingevuld
 #            (versie, installatie, crash-titel), ZONDER traceback of logs.
-# WAAROM: Jonas 19-12: beheerders moeten een crashlog kunnen opzetten, exporteren en
+# WAAROM: beheerders moeten een crashlog kunnen opzetten, exporteren en
 #        met één klik een bug melden op GitHub.
 # VEILIG/PRIVACY:
 #        - er gaat NIETS automatisch naar buiten: geen telemetrie, geen upload. De

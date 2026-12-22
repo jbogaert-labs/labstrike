@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_bulk_triage.py  -  bulkacties op bevindingen (backlog D11)
+# tests/test_bulk_triage.py  -  bulkacties op bevindingen
 # =============================================================================
 # WAT:   zet_status_bulk() en de route: dezelfde regels als één voor één
 #        (whitelist, verplichte reden, vervaldatum), alles-of-niets bij foute

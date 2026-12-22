@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_rapport_groot.py  -  Rapport met 2.000 bevindingen (backlog S4)
+# tests/test_rapport_groot.py  -  Rapport met 2.000 bevindingen
 # =============================================================================
 # WAT:   (1) de opbouw + HTML-render van een rapport groeit lineair: 8x zoveel
 #            bevindingen mag hooguit ~8x zo lang duren (ruime marge: 24x), een

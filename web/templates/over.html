@@ -9,7 +9,7 @@
          die de update meebrengt, beide steunknoppen bovenaan, het live updatelog
          (app.js vraagt /api/over/updatelog zolang een update loopt) en de ClusterForge-
          werkwijze ook zichtbaar voor installaties zonder ClusterForge.
-  WAAROM: Jonas 13-12 en 19-12. Alle tekst via _t() (web/locales/*.json): meertalig.
+  WAAROM: Alle tekst via _t() (web/locales/*.json): meertalig.
          Werkt ook zonder JavaScript (gewone formulieren; het log dan via vernieuwen);
          het live log staat in web/static/app.js (CSP script-src 'self').
   VEILIG: release-notes als platte tekst (<pre>, Jinja escapet). Teksten met opmaak via
@@ -61,7 +61,7 @@
   <h1>{{ _t('over.titel') }}</h1>
   <p class="muted">{{ _t('over.intro') }}</p>
 
-  {# Steunknoppen (Jonas 14-12, bovenaan sinds 19-12): "Sponsor on GitHub" en "Buy me a
+  {# Steunknoppen (14-12, bovenaan sinds 19-12): "Sponsor on GitHub" en "Buy me a
      coffee". Elke knop enkel als zijn link ingesteld is; gewone links, geen pop-up. #}
   {% if koffie or sponsor %}<div class="kader steun" id="koffie">
     <p class="koffie">{{ _t('over.koffie_tekst') }}</p>

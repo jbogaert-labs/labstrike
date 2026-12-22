@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_cfpatch_randen.py  -  CF-patchstatus met rare antwoorden (backlog R8)
+# tests/test_cfpatch_randen.py  -  CF-patchstatus met rare antwoorden
 # =============================================================================
 # WAT:   (1) een antwoord dat geen object is, of een lijst die geen lijst is: ok=False
 #            of een lege lijst, geen crash;

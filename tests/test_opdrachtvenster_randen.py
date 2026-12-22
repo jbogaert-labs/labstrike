@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_opdrachtvenster_randen.py  -  Opdrachtvenster-randen (backlog P6)
+# tests/test_opdrachtvenster_randen.py  -  Opdrachtvenster-randen
 # =============================================================================
 # WAT:   zonder DB (opslaan stopt vóór de database bij foute invoer):
 #        (1) dagvenster met begin = einde wordt geweigerd bij opslaan, en een oud

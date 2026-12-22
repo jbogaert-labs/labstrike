@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_opdrachtwacht_randen.py  -  Opdrachtwacht op de randen (backlog R7)
+# tests/test_opdrachtwacht_randen.py  -  Opdrachtwacht op de randen
 # =============================================================================
 # WAT:   (1) een venster_eind of 'nu' zonder tijdzone geldt als UTC (geen TypeError);
 #        (2) een absurd grote waarschuwingstermijn crasht niet;

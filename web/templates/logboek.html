@@ -70,7 +70,7 @@
       <a href="/logboek/export.jsonl">{{ _t('log.export') }}</a> ·
       <a href="/logboek/verifieer">{{ _t('log.ketencontrole') }}</a>
     </p>
-    {# Backlog M7: een eerder bewaard anker (rapport, opstartlog, export) controleren.
+    {# Een eerder bewaard anker (rapport, opstartlog, export) controleren.
        Zo valt ook het weghalen van de LAATSTE regels op, wat de keten zelf niet ziet. #}
     <form action="/logboek/verifieer" method="get" class="row">
       <label>{{ _t('log.anker') }} <input name="kop_id" inputmode="numeric" size="6" required></label>
@@ -95,7 +95,7 @@
       <label>{{ _t('log.run_id') }} <input name="run_id" value="{{ f.run_id }}" size="6"></label>
       <label>{{ _t('log.actie_begint') }} <input name="actie" value="{{ f.actie }}" placeholder="aanval. / proxmox. / http." size="18"></label>
       <label>{{ _t('log.actor_begint') }} <input name="actor" value="{{ f.actor }}" placeholder="ui / scheduler" size="12"></label>
-      {# Backlog T6: datum in de ingestelde tijdzone; 'tot' telt de hele dag mee. #}
+      {# Datum in de ingestelde tijdzone; 'tot' telt de hele dag mee. #}
       <label>{{ _t('verg.van') }} <input type="date" name="van" value="{{ f.van }}"></label>
       <label>{{ _t('log.tot_en_met') }} <input type="date" name="tot" value="{{ f.tot }}"></label>
       <button type="submit">{{ _t('alg.filter') }}</button>

@@ -59,7 +59,7 @@
       · scope {{ actief.scope_subnets | join(', ') }} · max {{ actief.max_destructiveness }}
       · {{ _t('opdr.autonoom') }} {{ _t('alg.ja') if actief.autonoom_toegestaan else _t('alg.nee') }}
       {% if actief.venster_eind %} · {{ _t('opdr.tot') }} {{ actief.venster_eind | be }}{% endif %}</div>
-    {# Backlog F8: "draait er nu iets?" Enkel tijd, dagvenster en toestemming van de
+    {# "draait er nu iets?" Enkel tijd, dagvenster en toestemming van de
        opdracht; per doel gelden daarna nog scope, doeltype, toestemming en snapshot. #}
     {% if nu_open.open %}
       <div class="banner b-ok" id="nu-open">{{ _th('opdr.nu_open') }}</div>
@@ -111,7 +111,7 @@
           <br><a href="/logboek?opdracht={{ e.id }}">{{ _t('opdr.actielog') }}</a> ·
           {# Volledig dossier (zip + SHA-256-manifest); het downloaden wordt gelogd. #}
           <a href="/opdrachten/{{ e.id }}/archief.zip">{{ _t('opdr.archief') }}</a>
-          {# Backlog B5: bevindingen als CSV/JSON, zelfde redactie als het rapport. #}
+          {# Bevindingen als CSV/JSON, zelfde redactie als het rapport. #}
           <br><span class="muted">{{ _t('opdr.bevindingen') }}:</span>
           <a href="/opdrachten/{{ e.id }}/bevindingen.csv">CSV</a> ·
           <a href="/opdrachten/{{ e.id }}/bevindingen.json">JSON</a>
@@ -175,7 +175,7 @@
     {% endif %}
     {% endif %}
     {% if b %}
-    {# Backlog D8: doelen in bulk importeren. Eerst een voorbeeld; opslaan pas na
+    {# Doelen in bulk importeren. Eerst een voorbeeld; opslaan pas na
        een tweede klik, en dan controleert de server alles opnieuw. #}
     <form method="post" action="/opdrachten/{{ b.id }}/doelen-import" enctype="multipart/form-data" style="margin-top:14px">
       <b>{{ _t('opdr.import') }}</b>
@@ -188,7 +188,7 @@
       <div class="row" style="margin-top:8px"><button class="secondary">{{ _t('opdr.voorbeeld') }}</button>
         <span class="muted">{{ _t('opdr.nog_niets') }}</span></div>
     </form>
-    {# Rapport in klantstijl (backlog A1): los van de opdrachtregels, dus ook
+    {# Rapport in klantstijl: los van de opdrachtregels, dus ook
        wijzigbaar als de opdracht actief is. Logo enkel PNG/JPEG, max 512 KB. #}
     <form method="post" action="/opdrachten/{{ b.id }}/huisstijl" enctype="multipart/form-data" style="margin-top:14px">
       <b>{{ _t('opdr.huisstijl') }}</b>

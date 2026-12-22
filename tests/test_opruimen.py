@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_opruimen.py  -  oude ruwe run-output opruimen (backlog B8)
+# tests/test_opruimen.py  -  oude ruwe run-output opruimen
 # =============================================================================
 # WAT:   ruim_ruwe_output() in een tijdelijke RESULTS_DIR: oud weg, nieuw blijft,
 #        submappen en andere extensies blijven, beschermde runs blijven, 0 = uit.

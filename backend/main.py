@@ -83,7 +83,7 @@ from .logging_setup import setup as _log_setup, log
 
 _log = log("web")
 
-# Backlog E5: opstarten en afsluiten via een lifespan i.p.v. de on_event-hooks, die in
+# Opstarten en afsluiten via een lifespan i.p.v. de on_event-hooks, die in
 # FastAPI/Starlette verouderd zijn (waarschuwing bij elke start en in elke testrun) en
 # in een volgende versie verdwijnen. De volgorde en inhoud van _startup/_shutdown
 # (lager in dit bestand) blijven dezelfde. WAAROM try/finally: ook als de app met
@@ -137,7 +137,7 @@ app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)
 app.include_router(auth.router)
 # Opdrachten (engagements): eigen routes in backend/opdrachten_web.py.
 app.include_router(opdrachten_router)
-# Eigen-projecten-plugin: /api/eigenprojecten (Jonas' eigen projecten als doelen +
+# Eigen-projecten-plugin: /api/eigenprojecten (je eigen projecten als doelen +
 # voorbereide aanvalsplannen). Zie backend/eigenprojecten_web.py.
 app.include_router(eigenprojecten_router)
 # Web-pentestmodule eigen servers (13-12): /webpentest + /api/webpentest. Zie
@@ -158,13 +158,13 @@ app.include_router(infra_router)
 app.include_router(over_router)
 # Huisstijl van de app (Beheer > Huisstijl) en het thema per gebruiker (POST /thema).
 app.include_router(uiterlijk_router)
-# Crashreporter (Beheer > Crashrapporten, Jonas 19-12): onverwachte fouten lokaal
+# Crashreporter (Beheer > Crashrapporten, 19-12): onverwachte fouten lokaal
 # bewaren, exporteren en als bug melden. Zie backend/crashrapport.py. Een request die
 # crasht, komt binnen via de logregel van webbeveiliging.py (die maakt de nette 500).
 app.include_router(crashrapport_router)
 
 TEMPLATES = Jinja2Templates(directory=str(Path(__file__).resolve().parent.parent / "web" / "templates"))
-# Backlog B6: al het JavaScript staat in web/static/app.js (geen inline scripts), zodat
+# Al het JavaScript staat in web/static/app.js (geen inline scripts), zodat
 # de CSP script-src 'self' kan zijn zonder 'unsafe-inline'.
 app.mount("/static", StaticFiles(directory=str(Path(__file__).resolve().parent.parent / "web" / "static")),
           name="static")
@@ -217,7 +217,7 @@ TEMPLATES.env.globals["vergrendeld"] = auth.vergrendeld
 TEMPLATES.env.globals["mag_beheren"] = auth.mag_beheren_request
 # Actieve opdracht in elke template beschikbaar (banner bovenaan het dashboard).
 TEMPLATES.env.globals["actieve_opdracht"] = engagements.actief
-# Backlog G7: "Nu open / Nu dicht" ook op het dashboard (zelfde berekening als
+# "Nu open / Nu dicht" ook op het dashboard (zelfde berekening als
 # op /opdrachten, F8). Puur weergave.
 TEMPLATES.env.globals["opdracht_nu_open"] = engagements.nu_open
 # Versie (git-commit) rechtsboven op elke pagina, zie Dockerfile.orchestrator.
@@ -237,7 +237,7 @@ TEMPLATES.env.globals["nooit_aanraken"] = scope.in_nooit_aanraken
 # Meertaligheid + Over & updates: _t/_th/ui_taal/ui_talen en koffie_url/docs_url in
 # elke template (zie i18n.registreer; ook opdrachten_web.py gebruikt dezelfde functie).
 i18n.registreer(TEMPLATES.env)
-# Backlog D2: standaard/maximale duur van een risico-acceptatie (triage-formulieren).
+# Standaard/maximale duur van een risico-acceptatie (triage-formulieren).
 TEMPLATES.env.globals["risico_max_dagen"] = config.RISICO_MAX_DAGEN
 
 
@@ -316,7 +316,7 @@ def _startup():
         lokale_accounts.versleutel_bestaande()
     except Exception as e:
         _log.warning("MFA secrets not checked: %s", type(e).__name__)
-    # Backlog G3: oude toestemmingsdocumenten/logo's (van vóór #97) op 600/700 zetten.
+    # Oude toestemmingsdocumenten/logo's (van vóór #97) op 600/700 zetten.
     try:
         engagements.beveilig_opslag()
     except Exception as e:
@@ -335,7 +335,7 @@ def _startup():
     # Start de autonome scheduler (doet niets als SCHEDULER_ENABLED=false).
     scheduler.start()
     # Start de autonome LICHTE scans (web + infra, enkel lezen; LICHTE_SCANS_ENABLED).
-    # WAAROM los van de scheduler: Jonas (13-12) wil dat de box die zelf draait, ook
+    # WAAROM los van de scheduler: de beheerder wil dat de box die zelf draait, ook
     # als de aanvalscyclus (SCHEDULER_ENABLED) uit staat.
     lichtescans.start()
     # Start de periodieke AI-sweep (doet niets als AI_SWEEP_INTERVAL_MIN=0).
@@ -348,13 +348,13 @@ def _startup():
     # Periodieke CF-inventaris-sync (doet niets zonder inventaris-URL + sleutel, of
     # met CF_SYNC_INTERVAL_MIN=0). Leest enkel; zet nooit scope aan.
     clusterforge.start_periodieke_sync()
-    # Wekelijkse hardening-samenvatting (backlog A4); enkel lezen + één melding.
+    # Wekelijkse hardening-samenvatting; enkel lezen + één melding.
     weekoverzicht.start()
     # Meldingen: gebundelde bevindingen alsnog versturen, afgehandelde problemen sluiten.
     meldproblemen.start()
-    # Dagelijks oude ruwe run-output opruimen (backlog B8; 0 dagen = uit).
+    # Dagelijks oude ruwe run-output opruimen (0 dagen = uit).
     opruimen.start()
-    # Elk uur verlopen risico-acceptaties heropenen (backlog D2; enkel administratie).
+    # Elk uur verlopen risico-acceptaties heropenen (enkel administratie).
     risico.start()
 
 
@@ -421,7 +421,7 @@ def _shutdown():
 # -----------------------------------------------------------------------------
 # Dashboard
 # -----------------------------------------------------------------------------
-# Backlog T2: vaste redencodes voor overgeslagen hertest-checks (zie hertest.py).
+# Vaste redencodes voor overgeslagen hertest-checks (zie hertest.py).
 _HERTEST_REDENEN = {
     "killswitch": "kill-switch staat aan",
     "venster": "niet read-only en buiten het pentest-venster",
@@ -474,7 +474,7 @@ def _dashboard_melding(request: Request) -> dict | None:
         return {"soort": "fout",
                 "tekst": m("Niets gedraaid: de kill-switch staat aan. Zet 'm uit om weer te mogen draaien.")}
     if q.get("cyclus") == "geen-vlan250":
-        # Backlog H1: de route weigerde, net als de uitgeschakelde knop.
+        # De route weigerde, net als de uitgeschakelde knop.
         return {"soort": "fout",
                 "tekst": m("Niets gedraaid: er is geen in-scope wegwerp-doel in {netten}.",
                            netten=scheduler.destructieve_netten())}
@@ -519,7 +519,7 @@ def _dashboard_melding(request: Request) -> dict | None:
                 "tekst": m("AI-beoordeling loopt al.") if bezig
                 else m("AI-beoordeling gestart (draait in de achtergrond).")}
     if "bulk" in q:
-        # Backlog D11: "<gewijzigd>|<overgeslagen>|<status>" na een bulk-triage.
+        # "<gewijzigd>|<overgeslagen>|<status>" na een bulk-triage.
         delen = q["bulk"].split("|", 2)
         if len(delen) == 3 and delen[0].isdigit() and delen[1].isdigit():
             n, over, st = int(delen[0]), int(delen[1]), delen[2]
@@ -529,7 +529,7 @@ def _dashboard_melding(request: Request) -> dict | None:
             return {"soort": "ok" if n else "info",
                     "tekst": tekst + m(". Elke wijziging staat apart in de historiek.")}
     if "cfpatch" in q:
-        # Backlog D10: resultaat van "CF-patchstatus ophalen" op de doelpagina.
+        # Resultaat van "CF-patchstatus ophalen" op de doelpagina.
         v = q["cfpatch"]
         if v.startswith("fout:"):
             return {"soort": "fout", "tekst": m("CF-patchstatus niet opgehaald: {reden}", reden=v[5:])}
@@ -637,7 +637,7 @@ def _poort_status(t: dict, opdracht=_GEEN) -> dict:
     dat in één oogopslag zichtbaar (en waarom).
     LET OP: puur INFORMATIEF. De echte, harde poorten blijven in runner.py, de
     scheduler en de DB-trigger; deze functie beslist niets en laat niets toe.
-    opdracht: de actieve opdracht, als de aanroeper die al heeft (backlog S2).
+    opdracht: de actieve opdracht, als de aanroeper die al heeft.
     WAAROM: het dashboard riep dit per doel aan en elke aanroep haalde de opdracht
     opnieuw uit de DB: één query per doel (N+1). Nu haalt het dashboard ze één keer
     op en geeft ze mee; los aangeroepen (detailpagina) halen we ze nog zelf op."""
@@ -753,7 +753,7 @@ def _cf_sync_status() -> dict:
 def _heeft_vlan250_doel(targets: list[dict]) -> bool:
     """Is er minstens één in-scope wegwerp-doel in het destructieve subnet (VLAN 250)?
     WAAROM een helper: het dashboard zet er de knop 'Cyclus nu draaien' mee uit, en
-    de route /scheduler/run-now weigert er sinds backlog H1 ook mee. Zo zeggen de
+    de route /scheduler/run-now weigert er ook mee. Zo zeggen de
     knop en de server altijd hetzelfde, ook voor wie de route rechtstreeks aanroept."""
     return any(
         (t.get("doeltype") == "wegwerp") and t.get("in_scope")
@@ -834,10 +834,10 @@ def dashboard(request: Request):
     # Webcheck 13-12 punt 1: ook doelen op de nooit-aanraken-lijst of gearchiveerd
     # tellen niet mee (scope.finding_telt_mee), zelfde regel als rapport en /metrics.
     open_findings = [f for f in alle_open if scope.telt_in_kerncijfers(f)]
-    # Backlog D1: termijn per open bevinding (handmatige deadline, anders SLA per
+    # Termijn per open bevinding (handmatige deadline, anders SLA per
     # ernst) + de lijst "over termijn", langst over eerst. Enkel berekend.
     over_termijn = sla.verrijk(open_findings, datetime.now(_TZ).date())
-    # Backlog E9: "mijn bevindingen" = eigenaar is (een naam van) de ingelogde
+    # "mijn bevindingen" = eigenaar is (een naam van) de ingelogde
     # gebruiker. Enkel een filter op de tabel; tellers, KPI en score blijven alles.
     mijn_namen = auth.eigen_namen(auth.huidige_gebruiker(request))
     mijn_lijst = [f for f in open_findings if auth.is_van(f.get("eigenaar"), mijn_namen)]
@@ -938,7 +938,7 @@ def dashboard(request: Request):
 
     # Is er minstens één in-scope wegwerp-doel in het wegwerp-VLAN (250)? Zo niet, dan
     # heeft 'Cyclus nu draaien' geen enkel destructief doel en zetten we de knop uit
-    # (Jonas' review-punt 3): voorkomt een per ongeluk gestarte brede cyclus.
+    # (review-punt 3): voorkomt een per ongeluk gestarte brede cyclus.
     heeft_vlan250_doel = _heeft_vlan250_doel(targets)
 
     # Per doel: wat laten de poorten nu effectief toe (scope/doeltype/toestemming/snapshot)?
@@ -978,7 +978,7 @@ def dashboard(request: Request):
         for t in targets
     }
 
-    # Backlog D3: KPI-kop, berekend uit wat hierboven al opgehaald is (geen extra query).
+    # KPI-kop, berekend uit wat hierboven al opgehaald is (geen extra query).
     kerncijfers = kpi.bereken(open_findings, over_termijn, scores, dekking_per_target,
                               dekking_noemer, totaal_exploits, cycli,
                               {t["id"] for t in targets if t.get("in_scope")})
@@ -1054,7 +1054,7 @@ def dashboard(request: Request):
             "triage_afsluitend": findings_mod.AFSLUITENDE_STATUSSEN,
             # Opvolgen: eigenaar/deadline tonen + verlopen deadlines markeren (Brussel).
             "vandaag": datetime.now(_TZ).date(),
-            # Backlog D1: over termijn = verlopen deadline óf verlopen SLA.
+            # Over termijn = verlopen deadline óf verlopen SLA.
             "verlopen_deadlines": len(over_termijn),
             "over_termijn": over_termijn,
             "sla_beleid": sla.sla_dagen(),
@@ -1064,7 +1064,7 @@ def dashboard(request: Request):
             "totaal_exploits": totaal_exploits,          # alle ingeschakelde exploits
             "dekking_noemer": dekking_noemer,            # per doel: wat er MAG draaien
             "gearchiveerde_targets": gearchiveerde_targets,
-            # Backlog B2: doelen die ClusterForge niet meer kent (voorstel: archiveren).
+            # Doelen die ClusterForge niet meer kent (voorstel: archiveren).
             "cf_verdwenen": [t for t in targets if t.get("cf_verdwenen_sinds")],
             "cf_sync_interval": config.CF_SYNC_INTERVAL_MIN,
             "hangende_runs": hangende_runs,              # 'bezig' + te oud = verweesd
@@ -1142,7 +1142,7 @@ def health():
                         headers={"Cache-Control": "no-store"})
 
 
-# Backlog D4: Prometheus. Buiten de login (een scraper kan niet via Authentik), maar
+# Prometheus. Buiten de login (een scraper kan niet via Authentik), maar
 # achter een eigen read-only token (METRICS_TOKEN_FILE); zonder bestand = 404. Enkel
 # tellers, geen hostnamen (zie metrics.py).
 @app.get("/metrics")
@@ -1246,7 +1246,7 @@ def add_target(
               vm_type = CASE WHEN EXCLUDED.vm_id IS NULL THEN targets.vm_type ELSE EXCLUDED.vm_type END,
               vm_id = COALESCE(EXCLUDED.vm_id, targets.vm_id),
               doeltype = EXCLUDED.doeltype,
-              -- Backlog G6: opnieuw toevoegen als productie trekt de aanval-
+              -- Opnieuw toevoegen als productie trekt de aanval-
               -- toestemmingen in, net als de doeltype-knop (fail-safe; vroeger
               -- bleef pentest_allowed dan op TRUE staan bij een productie-doel).
               pentest_allowed = CASE WHEN EXCLUDED.doeltype = 'productie' THEN FALSE
@@ -1264,7 +1264,7 @@ def add_target(
 
 # -----------------------------------------------------------------------------
 # Het doeltype van een doel zetten. 'wegwerp' zetten laat destructieve aanvallen
-# toe en is dus Jonas' eigen, expliciete go (de UI vraagt eerst een bevestiging).
+# toe en is dus je eigen, expliciete go (de UI vraagt eerst een bevestiging).
 # 'productie' zetten is altijd veilig (zet het doel terug op scan-only).
 # -----------------------------------------------------------------------------
 @app.post("/targets/{target_id}/doeltype")
@@ -1288,7 +1288,7 @@ def set_doeltype(target_id: int, doeltype: str = Form(...), terug: str = Form(""
 # Doel archiveren / terugzetten ("uit de lijst halen", testronde 30/11: Plex-media2).
 # Archiveren zet het doel ook meteen BUITEN SCOPE en trekt de aanval-toestemmingen
 # in (fail-safe: een gearchiveerd doel kan nooit aangevallen worden). Terugzetten
-# maakt het enkel weer zichtbaar; scope en toestemmingen blijven uit tot Jonas ze
+# maakt het enkel weer zichtbaar; scope en toestemmingen blijven uit tot de beheerder ze
 # zelf weer aanzet. Niets wordt verwijderd: runs, bevindingen en logboek blijven.
 # -----------------------------------------------------------------------------
 @app.post("/targets/{target_id}/archiveer")
@@ -1319,7 +1319,7 @@ def herstel_doel(request: Request, target_id: int, terug: str = Form("")):
 
 # -----------------------------------------------------------------------------
 # Aanval-toestemming lokaal zetten (het lokale equivalent van wat CF later stuurt).
-# pentest_allowed aanzetten laat destructieve aanvallen toe — Jonas' expliciete go
+# pentest_allowed aanzetten laat destructieve aanvallen toe — jouw expliciete go
 # (de UI vraagt bevestiging). Kan ALLEEN op een wegwerp-doel; op productie is het
 # zinloos (de doeltype-poort weigert daar sowieso). rollback_allowed bepaalt of de
 # orchestrator na een aanval terugrolt (stopt+herstart de VM/CT).
@@ -1392,7 +1392,7 @@ def set_rollback_allowed(target_id: int, aan: str = Form(...), terug: str = Form
 # -----------------------------------------------------------------------------
 # ClusterForge-inventaris syncen: doelen + doeltype uit de CF-cluster-topologie
 # halen (kloon -> wegwerp, node -> productie, fail-safe). Zet NOOIT in_scope op
-# TRUE — dat blijft Jonas' handmatige keuze. Doet niets als de sync uit staat
+# TRUE — dat blijft jouw handmatige keuze. Doet niets als de sync uit staat
 # (CLUSTERFORGE_INVENTORY_URL leeg). Zie integratie-ontwerp.md.
 # -----------------------------------------------------------------------------
 @app.post("/clusterforge/sync")
@@ -1486,7 +1486,7 @@ def opdracht_rapport(request: Request, opdracht_id: int, taal: str = "", formaat
     taal = taal if taal in ("nl", "en") else (i18n.taal_van(request) if i18n.taal_van(request) in ("nl", "en")
                                               else "nl")
     formaat = formaat if formaat in ("html", "pdf") else "html"
-    # Backlog D12: een PDF wordt in de achtergrond gemaakt; je krijgt een wachtpagina.
+    # Een PDF wordt in de achtergrond gemaakt; je krijgt een wachtpagina.
     # direct=1 houdt het oude gedrag (PDF in dezelfde request) voor scripts.
     if formaat == "pdf" and not direct:
         try:
@@ -1503,7 +1503,7 @@ def opdracht_rapport(request: Request, opdracht_id: int, taal: str = "", formaat
         # Onbekende opdracht of geen PDF-motor: duidelijke melding i.p.v. een 500.
         code = 404 if "bestaat niet" in str(e) or "enkel opdracht 0" in str(e) else 503
         return _fout_html(request, "Rapport niet beschikbaar: {reden}", code, reden=str(e))
-    # Backlog I2: ook het bekijken (HTML) en de directe PDF (direct=1) komen in het
+    # Ook het bekijken (HTML) en de directe PDF (direct=1) komen in het
     # actielogboek, net als de PDF uit de wachtrij. WAAROM: het rapport bevat alle
     # bevindingen van een klant; een GET logt de middleware niet. Niet-streng: een
     # logfout houdt het rapport niet tegen (zelfde keuze als bij de andere downloads).
@@ -1521,7 +1521,7 @@ def opdracht_rapport(request: Request, opdracht_id: int, taal: str = "", formaat
 
 @app.get("/rapporten/{job_id}", response_class=HTMLResponse)
 def rapport_job(request: Request, job_id: str):
-    """Backlog D12: wachtpagina van een rapport-PDF (ververst zichzelf)."""
+    """Wachtpagina van een rapport-PDF (ververst zichzelf)."""
     job = rapportjob.status(job_id)
     if not job:
         return _fout_html(request, "Onbekend of verlopen rapport. Start het opnieuw vanaf de opdracht.", 404)
@@ -1535,7 +1535,7 @@ def rapport_job(request: Request, job_id: str):
 
 @app.get("/rapporten/{job_id}/download")
 def rapport_job_download(request: Request, job_id: str):
-    """Backlog D12: de klare PDF. Het downloaden komt in het actielogboek (niet-streng),
+    """De klare PDF. Het downloaden komt in het actielogboek (niet-streng),
     net als de export: wie nam wanneer welk klantrapport mee."""
     p = rapportjob.pad(job_id)
     job = rapportjob.status(job_id)
@@ -1552,7 +1552,7 @@ def rapport_job_download(request: Request, job_id: str):
 
 
 # -----------------------------------------------------------------------------
-# Export van de bevindingen van een opdracht (backlog B5): CSV of JSON, met dezelfde
+# Export van de bevindingen van een opdracht: CSV of JSON, met dezelfde
 # redactie als het rapport. Het downloaden komt in het actielogboek (niet-streng).
 # -----------------------------------------------------------------------------
 @app.get("/opdrachten/{opdracht_id}/bevindingen.{formaat}")
@@ -1595,9 +1595,9 @@ def opdracht_export(request: Request, opdracht_id: int, formaat: str, taal: str 
 def set_finding_status(request: Request, finding_id: str, status: str = Form(...),
                        notitie: str = Form(""), terug: str = Form(""),
                        risico_tot: str = Form("")):
-    # 'door' = de ingelogde gebruiker ('ui:jonas'), zodat het audit-log toont WIE
+    # 'door' = de ingelogde gebruiker ('ui:alice'), zodat het audit-log toont WIE
     # een bevinding afhandelde. Zonder login blijft het 'ui' zoals voorheen.
-    # risico_tot (backlog D2): enkel gebruikt bij 'Geaccepteerd risico'.
+    # risico_tot: enkel gebruikt bij 'Geaccepteerd risico'.
     if _vreemde_finding_id(finding_id):
         return RedirectResponse(_terug(terug, "triage=fout:onbekende bevinding"), status_code=303)
     res = findings_mod.zet_status(finding_id, status, notitie, door=auth.actor(request),
@@ -1610,7 +1610,7 @@ def set_finding_status(request: Request, finding_id: str, status: str = Form(...
 
 
 # -----------------------------------------------------------------------------
-# Backlog D11: bulk-triage op de doelpagina. Zelfde regels en audit als hierboven,
+# Bulk-triage op de doelpagina. Zelfde regels en audit als hierboven,
 # per bevinding een eigen finding_events-regel (zie findings.zet_status_bulk). Enkel
 # bevindingen van DIT doel; puur administratief, raakt geen aanvalpoort.
 # -----------------------------------------------------------------------------
@@ -1682,7 +1682,7 @@ def markeer_dubbel(request: Request, finding_id: str, hoofd_id: str = Form(...),
 
 
 # -----------------------------------------------------------------------------
-# Backlog D10: CF-patchstatus ophalen voor één doel (GET naar CF, resultaat bewaard).
+# CF-patchstatus ophalen voor één doel (GET naar CF, resultaat bewaard).
 # WAAROM een knop i.p.v. bij elke paginalading: de doelpagina mag niet hangen op CF,
 # en zo zie je in de historiek wanneer wat geclaimd werd. Raakt geen aanvalpoort en
 # zet geen bevinding op opgelost (dat doet enkel een hertest).
@@ -1776,7 +1776,7 @@ def ai_beoordeel_open():
 # -----------------------------------------------------------------------------
 # Gepauzeerde/afgeremde automatische AI-sweep weer vrijgeven.
 # WAAROM: na AI_SWEEP_MAX_FOUTEN mislukte sweeps op rij legt ai.py de automatische
-# sweep stil (Ollama niet blijven hameren). Jonas lost de oorzaak op (GPU, model-tag)
+# sweep stil (Ollama niet blijven hameren). De beheerder lost de oorzaak op (GPU, model-tag)
 # en geeft hem hier weer vrij. Raakt geen aanval- of veiligheidspoort.
 # -----------------------------------------------------------------------------
 @app.post("/ai/sweep-hervat")
@@ -1786,8 +1786,8 @@ def ai_sweep_hervat():
 
 
 # -----------------------------------------------------------------------------
-# De autonome cyclus NU handmatig starten (buiten het venster, op Jonas' knop).
-# WAAROM buiten het venster toegestaan: dit is een bewuste, door Jonas gestarte
+# De autonome cyclus NU handmatig starten (buiten het venster, op jouw knop).
+# WAAROM buiten het venster toegestaan: dit is een bewuste, door de beheerder gestarte
 # actie (geen autonome run), handig om de hele lus te testen zonder te wachten.
 # -----------------------------------------------------------------------------
 @app.post("/scheduler/run-now")
@@ -1795,7 +1795,7 @@ def scheduler_run_now():
     # Kill-switch heeft voorrang: ligt die aan, dan draaien we ook handmatig niets.
     if scheduler.killswitch_actief():
         return RedirectResponse("/?cyclus=killswitch", status_code=303)
-    # Backlog H1: zonder in-scope wegwerp-doel in VLAN 250 staat de knop in de UI uit;
+    # Zonder in-scope wegwerp-doel in VLAN 250 staat de knop in de UI uit;
     # de route weigert dan ook, zodat een rechtstreekse POST (script, oude pagina)
     # niet toch een brede cyclus start. Gearchiveerde doelen tellen niet mee.
     doelen = db.query("SELECT ip, doeltype, in_scope FROM targets WHERE gearchiveerd IS NOT TRUE")
@@ -1925,7 +1925,7 @@ def view_target(request: Request, target_id: int):
              updated_at DESC""",
         (target_id, list(findings_mod.GESLOTEN_STATUSSEN)),
     )
-    # Backlog D1: termijn per open bevinding (gesloten krijgen er geen).
+    # Termijn per open bevinding (gesloten krijgen er geen).
     sla.verrijk(bevindingen, datetime.now(_TZ).date(), findings_mod.GESLOTEN_STATUSSEN)
     runs = db.query(
         """SELECT r.id, r.status, r.ai_oordeel, r.score, r.is_hertest, r.started_at,
@@ -1939,7 +1939,7 @@ def view_target(request: Request, target_id: int):
            ORDER BY r.created_at DESC LIMIT 30""",
         (target_id,),
     )
-    # Backlog A3: CVE's van de gevonden versie + herstelvoorstel met prioriteit per
+    # CVE's van de gevonden versie + herstelvoorstel met prioriteit per
     # bevinding (lokale cache, geen internet; nooit-fataal).
     cve_per = cve.voor_bevindingen(bevindingen)
     # Tweetaligheid (16-12): het voorstel in de taal van de bezoeker (was altijd NL).
@@ -1951,7 +1951,7 @@ def view_target(request: Request, target_id: int):
     fasen = {r["fase"]: r for r in db.query(
         "SELECT * FROM v_fase_dekking WHERE target_id = %s", (target_id,))}
     score = db.query("SELECT * FROM v_hardening_score WHERE target_id = %s", (target_id,))
-    # Backlog D10: laatst opgehaalde CF-patchstatus, gekoppeld per bevinding.
+    # Laatst opgehaalde CF-patchstatus, gekoppeld per bevinding.
     cf_patch = cfpatch.laatste(target_id)
     cf_per, cf_los = cfpatch.koppel(bevindingen, cf_patch)
     # CF-contact voor dit doel (nooit-fataal als de tabel nog ontbreekt).
@@ -2050,9 +2050,9 @@ def cve_verrijk(terug: str = Form("")):
 
 
 # -----------------------------------------------------------------------------
-# "Wie ben ik" (backlog B11): account, Authentik-groepen, rol en login-stand.
+# "Wie ben ik": account, Authentik-groepen, rol en login-stand.
 # -----------------------------------------------------------------------------
-# Backlog D5: elke OIDC-sessie ongeldig maken (bv. na het weghalen van iemand uit een
+# Elke OIDC-sessie ongeldig maken (bv. na het weghalen van iemand uit een
 # Authentik-groep: diens cookie bleef anders tot AUTH_SESSION_MAX_UUR geldig). Enkel
 # een beheerder: de middleware weigert deze POST voor alleen-lezen (niet in
 # auth._ALLEEN_LEZEN_TOEGELATEN). Ook je eigen sessie vervalt: daarna opnieuw inloggen.
@@ -2079,7 +2079,7 @@ def wie_ben_ik(request: Request):
 
 
 # -----------------------------------------------------------------------------
-# Alle runs, gepagineerd en filterbaar (backlog B9)
+# Alle runs, gepagineerd en filterbaar
 # -----------------------------------------------------------------------------
 # WAAROM: het dashboard toont enkel de laatste 25 runs en de doelpagina de laatste
 # 30. Oudere runs waren enkel bereikbaar als je het run-nummer al kende. Deze pagina
@@ -2132,7 +2132,7 @@ def runs_lijst(request: Request, pagina: str = "1", status: str = "", doel: str 
     })
 
 
-# Backlog H4: hoeveel ruwe output de runpagina hooguit toont (het einde van het
+# Hoeveel ruwe output de runpagina hooguit toont (het einde van het
 # bestand, daar staan de resultaten). WAAROM: een sqlmap- of nikto-log kan tientallen
 # MB worden; die in één HTML-pagina gieten legt de browser en de worker plat.
 RUWE_OUTPUT_MAX = 2_000_000
@@ -2205,7 +2205,7 @@ def view_run(request: Request, run_id: int):
     if not rows:
         return RedirectResponse("/", status_code=303)
     run = dict(rows[0])
-    # Backlog M2: geredigeerd TONEN (het bestand zelf blijft ongewijzigd).
+    # Geredigeerd TONEN (het bestand zelf blijft ongewijzigd).
     ui_taal = i18n.taal_van(request)
     output = _toon_geredigeerd(_lees_ruwe_output(run.get("raw_output_path"), ui_taal), ui_taal)
     run["command"] = _toon_geredigeerd(run.get("command"), ui_taal)
@@ -2234,7 +2234,7 @@ def view_run(request: Request, run_id: int):
 
 
 # -----------------------------------------------------------------------------
-# Vergelijking (backlog A2): twee runs van hetzelfde doel, of een doel op twee
+# Vergelijking: twee runs van hetzelfde doel, of een doel op twee
 # data. Enkel lezen. Een foute invoer geeft een melding, nooit een 500.
 # -----------------------------------------------------------------------------
 def _datum(waarde: str, standaard):
@@ -2284,7 +2284,7 @@ def _vergelijk_render(request, doel, res, modus):
 
 
 # -----------------------------------------------------------------------------
-# Wekelijkse hardening-samenvatting (backlog A4). GET = bekijken (laatste of
+# Wekelijkse hardening-samenvatting. GET = bekijken (laatste of
 # ?week=YYYY-MM-DD); POST = nu (her)berekenen zonder melding (enkel lezen + één rij).
 # -----------------------------------------------------------------------------
 @app.get("/samenvatting", response_class=HTMLResponse)
@@ -2339,7 +2339,7 @@ def samenvatting_nu():
 # Bladeren met ?voor=<id> (ouder dan dat id).
 # -----------------------------------------------------------------------------
 def _logboek_dag(tekst: str, *, einde: bool = False):
-    """Backlog T6: 'JJJJ-MM-DD' (Brusselse dag) -> begin van die dag, of van de dag
+    """'JJJJ-MM-DD' (Brusselse dag) -> begin van die dag, of van de dag
     erna als einde=True, als tijdstip met tijdzone. Ongeldig of leeg -> None.
     WAAROM de dag erna: 'tot 30-11' moet heel 30-11 meetellen (ts < 1-12 00:00).
     WAAROM: de tabel toont tijden in de ingestelde tijdzone; een filter in UTC zou rond
@@ -2365,7 +2365,7 @@ def view_logboek(request: Request, target_id: str = "", run_id: str = "", actie:
     def _getal(t: str) -> int | None:
         return int(t) if t.isascii() and t.isdigit() and len(t) <= 18 else None
     oid = _getal(opdracht)
-    # Backlog H5: dezelfde grenzen als actielog.recent(). WAAROM hier ook: de link
+    # Dezelfde grenzen als actielog.recent(). WAAROM hier ook: de link
     # "Oudere regels" verschijnt als er 'limiet' regels terugkomen; vroeg je er 5000,
     # dan kwamen er hooguit 1000 terug en verdween de link (oudere regels onbereikbaar).
     limiet = max(1, min(limiet, 1000))
@@ -2425,7 +2425,7 @@ def logboek_persoonsgegevens_wissen(request: Request, persoon_zoek: str = Form("
 @app.get("/logboek/verifieer")
 def logboek_verifieer(kop_id: str = "", kop_hash: str = ""):
     """JSON: is de hash-keten intact? Plus de kop (id + hash) om extern te bewaren.
-    Backlog M7: met ?kop_id=&kop_hash= (een eerder bewaard anker, bv. uit een rapport
+    Met ?kop_id=&kop_hash= (een eerder bewaard anker, bv. uit een rapport
     of de opstartlog) controleert ze ook dat die rij er nog is: zo valt het weghalen
     van de laatste rijen op. Een onleesbaar anker = foutmelding, geen stille 'ok'."""
     if kop_id or kop_hash:
@@ -2444,7 +2444,7 @@ def logboek_export(request: Request):
 
     stempel = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     naam = f"actielogboek_{stempel}.jsonl"
-    # Backlog H2: een GET logt de middleware niet. Wie een volledige kopie van het
+    # Een GET logt de middleware niet. Wie een volledige kopie van het
     # logboek meenam, hoort er zelf in (zoals rapport, export en archief). Vóór het
     # streamen, zodat deze regel ook in de export zit. Een logfout houdt de export
     # niet tegen (niet-streng, zelfde keuze als bij de andere downloads).

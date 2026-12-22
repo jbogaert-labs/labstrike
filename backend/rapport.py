@@ -144,7 +144,7 @@ def normaliseer_opdracht(rij: dict) -> dict:
         "toestemming_sha256": rij.get("toestemming_sha256"),
         "toestemming_op": rij.get("toestemming_geupload_op"),
         "eigen_omgeving": bool(rij.get("eigen_omgeving")),
-        # Klantstijl (backlog A1). Het logopad blijft intern: bouw_context zet het
+        # Klantstijl. Het logopad blijft intern: bouw_context zet het
         # om naar een data:-URI, zodat er geen serverpad in het rapport komt.
         "rapport_kleur": rij.get("rapport_kleur"),
         "rapport_label": rij.get("rapport_label"),
@@ -238,7 +238,7 @@ def laad_gegevens(opdracht: dict) -> dict:
                   MIN(started_at) AS eerste, MAX(finished_at) AS laatste
            FROM attack_runs WHERE target_id = ANY(%s)""", (doel_ids,)) if doel_ids else []
 
-    # Backlog E6: reden van de laatste risico-aanvaarding per bevinding (audit-trail).
+    # Reden van de laatste risico-aanvaarding per bevinding (audit-trail).
     # Nooit-fataal: zonder finding_events (oud schema) gewoon geen reden.
     try:
         acceptaties = {r["finding_id"]: r["notitie"] for r in db.query(
@@ -249,7 +249,7 @@ def laad_gegevens(opdracht: dict) -> dict:
         _log.warning("acceptatie-redenen niet geladen: %s", e)
         acceptaties = {}
 
-    # CVE's per bevinding (backlog A3): uit de lokale cache, nooit-fataal.
+    # CVE's per bevinding: uit de lokale cache, nooit-fataal.
     from . import cve as cve_mod
     cve_per = cve_mod.voor_bevindingen(bevindingen)
 
@@ -289,7 +289,7 @@ _NOTITIE_STAART = re.compile(r"(?<!\s)\s*\[(aanvaard tot [^\]]*|bulk: \d+)\]")
 
 
 def _termijn_tekst(b: dict, vandaag, taal: str) -> str:
-    """Backlog E6: 'SLA 07-12-2026 · nog 7 dag(en)' voor een open bevinding, of ''."""
+    """'SLA 07-12-2026 · nog 7 dag(en)' voor een open bevinding, of ''."""
     t = T.LABELS[taal]
     tm = sla.termijn({**b, "severity": b.get("severity_txt") or b.get("severity")}, vandaag)
     if not tm:
@@ -461,7 +461,7 @@ def bouw_context(opdracht: dict, gegevens: dict, taal: str = "nl",
             "run": b.get("first_run_id"),
             "commando": findings_mod._knip(
                 findings_mod._redigeer_secrets(b.get("eerst_commando") or ""), 300),
-            # Herstelvoorstel per bevinding (backlog A3): CVE-zin + module-advies + prioriteit.
+            # Herstelvoorstel per bevinding: CVE-zin + module-advies + prioriteit.
             "cve": cve_per.get(b["id"]),
             "herstel_vs": vs,
             "herstel": vs["tekst"],
@@ -470,7 +470,7 @@ def bouw_context(opdracht: dict, gegevens: dict, taal: str = "nl",
                 ht_per.get((b.get("target_id"), b.get("exploit_id"))), taal),
             "eerst": _fmt(b.get("eerst_op") or b.get("created_at"), taal),
             "laatst": _fmt(b.get("laatst_op") or b.get("updated_at"), taal),
-            # Backlog E6: termijn (enkel open) en aanvaard risico (tot + reden).
+            # Termijn (enkel open) en aanvaard risico (tot + reden).
             "termijn": _termijn_tekst(b, vandaag, taal) if status not in T.AFGESLOTEN else "",
             "aanvaard": ({"tot": _fmt(b.get("risico_tot"), taal, False) or t["zonder_einddatum"],
                           "reden": _NOTITIE_STAART.sub("", acceptaties.get(b["id"]) or "").strip()}
@@ -598,7 +598,7 @@ def _logboek_anker(opdracht_id: int, keten: dict | None = None,
 
 
 # =============================================================================
-# Backlog E10: trend t.o.v. het vorige rapport (rapport_momenten in schema.sql)
+# Trend t.o.v. het vorige rapport (rapport_momenten in schema.sql)
 # =============================================================================
 def vorig_moment(opdracht_id: int, taal: str | None = None) -> dict | None:
     """Het laatst bewaarde rapportmoment van deze opdracht, of None. Nooit-fataal:
@@ -651,7 +651,7 @@ def genereer(opdracht_id: int, taal: str = "nl", formaat: str = "html",
     opdracht = laad_opdracht(opdracht_id)
     ctx = bouw_context(opdracht, laad_gegevens(opdracht), taal)
     ctx["integriteit"] = _logboek_anker(opdracht_id, keten, volledig=formaat == "pdf")
-    # Backlog E10: vergelijken met het vorige (PDF-)rapport van deze opdracht.
+    # Vergelijken met het vorige (PDF-)rapport van deze opdracht.
     ctx["trend"] = bereken_trend(ctx["telling"], vorig_moment(opdracht_id, ctx["taal"]), ctx["taal"])
     veilig = "".join(c if c.isalnum() or c in "-_" else "-" for c in opdracht["naam"]).strip("-")
     naam = f"rapport-{veilig or opdracht_id}-{ctx['taal']}-{datetime.now(_TZ):%Y%m%d}"

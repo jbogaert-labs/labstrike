@@ -9,7 +9,7 @@
 #            MIME-sniffing (X-Frame-Options, CSP frame-ancestors, nosniff, ...).
 # WAAROM: zolang AUTH_ENABLED=false staat (de standaard, en de huidige stand op de
 #        box) is er geen sessie-cookie, dus beschermt SameSite=Lax niets. Dan kan
-#        ELKE webpagina die Jonas toevallig opent een verborgen formulier naar
+#        ELKE webpagina die de beheerder toevallig opent een verborgen formulier naar
 #        http://10.0.0.5:8090/run of /scheduler/killswitch posten (CSRF), en de
 #        browser stuurt dat gewoon mee. Met login aan is dit een tweede slot.
 #        Clickjacking: zonder X-Frame-Options kan een andere site het dashboard in
@@ -53,7 +53,7 @@ _WIJZIGEND = {"POST", "PUT", "PATCH", "DELETE"}
 
 # Beveiligingsheaders op elk antwoord.
 # WAAROM deze CSP: de templates laden NIETS van buiten. Scripts komen enkel uit
-# /static/app.js (backlog B6: geen inline scripts of on*-attributen meer), dus
+# /static/app.js (geen inline scripts of on*-attributen meer), dus
 # script-src 'self' ZONDER 'unsafe-inline': een geïnjecteerd <script> of onclick
 # wordt door de browser geweigerd. Inline <style> en style-attributen blijven
 # toegestaan (enkel opmaak). Verder frame-ancestors 'none' (niet in een iframe) en
@@ -73,7 +73,7 @@ _HEADERS = [
     (b"permissions-policy", b"camera=(), microphone=(), geolocation=()"),
 ]
 
-# Backlog E8: HSTS ("praat met deze host enkel nog HTTPS"), ENKEL als het dashboard
+# HSTS ("praat met deze host enkel nog HTTPS"), ENKEL als het dashboard
 # achter HTTPS staat (AUTH_COOKIE_SECURE=true). WAAROM die voorwaarde: op plain http
 # :8090 negeert de browser de header, maar wie later via http binnenkomt na een
 # HTTPS-bezoek zou anders buitengesloten raken. Een jaar geldig, zonder
@@ -342,7 +342,7 @@ class WebBeveiligingMiddleware:
                 await resp(scope, receive, send_met_headers)
                 return
 
-        # Backlog M8: te grote request-body weigeren. Eerst op de Content-Length (dan
+        # Te grote request-body weigeren. Eerst op de Content-Length (dan
         # leest niemand iets), daarna tellend tijdens het lezen (chunked uploads zonder
         # Content-Length, of een Content-Length die liegt).
         grens = config.WEB_MAX_BODY_BYTES
@@ -363,7 +363,7 @@ class WebBeveiligingMiddleware:
                         raise _TeGroot()
                 return bericht
 
-        # Backlog M5: een onverwachte fout gaf Starlette's eigen 500 (buiten deze laag,
+        # Een onverwachte fout gaf Starlette's eigen 500 (buiten deze laag,
         # dus ZONDER de beveiligingsheaders). Nu maken we hier zelf een sobere 500 met
         # headers en zonder traceback, en loggen we de fout (met traceback) in de
         # containerlog. Was het antwoord al begonnen, dan kan dat niet meer: dan laten
@@ -394,7 +394,7 @@ class WebBeveiligingMiddleware:
 
 
 def bijlage(naam) -> dict[str, str]:
-    """Content-Disposition-header voor een download (backlog M4).
+    """Content-Disposition-header voor een download.
     WAT:   'filename' = enkel ASCII (letters, cijfers, . _ -), en enkel als de naam
            meer bevat ook 'filename*' (RFC 6266/5987) met de UTF-8-naam, ge-escaped.
            Aanhalingstekens, regeleindes, / en de backslash vallen altijd weg.

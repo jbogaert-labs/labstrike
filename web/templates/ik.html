@@ -1,12 +1,12 @@
 <!doctype html>
 {#
-  web/templates/ik.html  -  "Wie ben ik" (backlog B11)
+  web/templates/ik.html  -  "Wie ben ik"
   WAT:   je account, je Authentik-groepen, welke daarvan beheerrecht geven, de rol
          die daaruit volgt, je sessie en de login-stand van het dashboard.
   WAAROM: rollen komen uit groepen in Authentik; zonder deze pagina kon je enkel
          raden waarom een knop 'alleen-lezen' gaf. Enkel lezen, nooit tokens.
   V4:    lokaal account of Authentik als bron, en expliciet koppelen/ontkoppelen
-         met opnieuw wachtwoord + MFA (nooit automatisch, principe Jonas 1-12).
+         met opnieuw wachtwoord + MFA (nooit automatisch, principe 1-12).
 #}
 <html lang="{{ ui_taal() }}" data-thema="{{ ui_thema() }}">
 <head>
@@ -52,7 +52,7 @@
     <tr><th>{{ _t('ik.via') }}</th><td>{% if ik.via == 'proxy' %}{{ _t('ik.via_proxy') }}{% elif ik.via == 'lokaal' %}{{ _t('ik.via_lokaal') }}{% else %}OIDC (Authentik){% endif %}</td></tr>
     {% if ik.lokaal_account %}<tr><th>{{ _t('ik.gekoppeld') }}</th><td><code>{{ ik.lokaal_account }}</code></td></tr>{% endif %}
     <tr><th>{{ _t('ik.naam_log') }}</th><td><code>{{ ik.actor }}</code> · <a href="/logboek?actor={{ ik.actor | urlencode }}">{{ _t('ik.mijn_acties') }}</a></td></tr>
-    {# Backlog E9: onder deze namen telt een bevinding als "van jou" (veld eigenaar). #}
+    {# Onder deze namen telt een bevinding als "van jou" (veld eigenaar). #}
     <tr><th>{{ _t('ik.eigenaar_als') }}</th><td>{% for n in ik.namen %}<code>{{ n }}</code>{% if not loop.last %}, {% endif %}{% endfor %} · <a href="/?mijn=1#bevindingen">{{ _t('ik.mijn_bev') }}</a></td></tr>
     {% if ik.login_ts %}
     <tr><th>{{ _t('ik.sessie') }}</th><td>{{ _t('ik.sessie_tijd', van=ik.login_ts|bt, tot=ik.verloopt_ts|bt) }} <span class="muted">({{ _t('ik.sessie_max', n=max_uur) }})</span></td></tr>
@@ -124,7 +124,7 @@
        <button type="submit" style="background:var(--grijs-vlak-3);color:var(--tekst);border-color:var(--rand)">{{ _t('ik.nieuw_token') }}</button></p>
   </form>
   {% endif %}
-  {# Backlog D5: alle sessies intrekken. Enkel zichtbaar voor een beheerder met
+  {# Alle sessies intrekken. Enkel zichtbaar voor een beheerder met
      login aan; ook je eigen sessie vervalt (daarna opnieuw inloggen). #}
   {% if ik.stand == 'aan' and ik.mag_beheren and ik.gebruiker %}
   <h2>{{ _t('ik.sessies') }}</h2>

@@ -1,7 +1,7 @@
 # =============================================================================
 # backend/hulpscripts.py  -  Hulpscripts voor op eigen hosts downloaden (versie + sha256)
 # =============================================================================
-# WAT:   Vaste lijst van de drie hulpscripts die Jonas op een host draait en waarvan
+# WAT:   Vaste lijst van de drie hulpscripts die de beheerder op een host draait en waarvan
 #        hij de uitvoer in een infra-module plakt (segmentatie-meetpunt, docker- en
 #        host-inventaris). Per script: versie (kopregel '# VERSIE: x.y.z'), sha256 en
 #        de inhoud voor de download op /infra.

@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_herstel_randen.py  -  Herstelvoorstel met rare CVE-data (backlog R3)
+# tests/test_herstel_randen.py  -  Herstelvoorstel met rare CVE-data
 # =============================================================================
 # WAT:   (1) CVSS of EPSS als tekst, NaN, oneindig of buiten bereik: geen crash,
 #            telt niet mee voor de prioriteit;

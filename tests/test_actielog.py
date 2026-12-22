@@ -21,16 +21,16 @@ from backend import actielog
 # --------------------------------------------------------------------- redactie
 @pytest.mark.parametrize("invoer, mag_niet_bevatten", [
     ("hydra -l admin -p Geheim123 ssh://10.0.0.5", None),  # -p kort: blijft (nmap-poorten!)
-    ("curl https://jonas:SuperGeheim@10.0.0.5/api", "SuperGeheim"),
+    ("curl https://alice:SuperGeheim@10.0.0.5/api", "SuperGeheim"),
     ("Authorization: PVEAPIToken=orch@pve!snap=8c1f-aa-bb-cc", "8c1f-aa-bb-cc"),
     ("curl -H 'Authorization: Bearer abcdef123456' x", "abcdef123456"),
     ("token cfi_ABCdef1234567890 gelekt", "ABCdef1234567890"),
     ("sqlmap -u http://x/ --cookie=PHPSESSID=deadbeef99 --batch", "deadbeef99"),
     ("sqlmap --auth-cred 'admin:hunter22' -u http://x", "hunter22"),
-    ("nmap --script-args 'http.password=Zomer2026,user=jonas' 10.0.0.5", "Zomer2026"),
+    ("nmap --script-args 'http.password=Zomer2026,user=alice' 10.0.0.5", "Zomer2026"),
     ("api_key=abcdEFGH1234 andere=waarde", "abcdEFGH1234"),
     ("admin:letmein99 - Valid credentials", "letmein99"),
-    # Backlog I4: een key=waarde binnen de waarde van een andere sleutel.
+    # Een key=waarde binnen de waarde van een andere sleutel.
     ("Status: password=Geheim77", "Geheim77"),
     ("VULNERABLE:\n  token=abcXYZ987", "abcXYZ987"),
     ("a: b: secret=s3cr3tW", "s3cr3tW"),
@@ -91,12 +91,12 @@ def test_middleware_logt_en_geeft_body_door(monkeypatch):
 
     c = TestClient(app)
     r = c.post("/targets/5/doeltype", data={"doeltype": "wegwerp", "token": "geheim99"},
-               headers={"X-authentik-username": "jonas"})
-    assert r.json() == {"tid": 5, "doeltype": "wegwerp", "actor": "ui:jonas"}
+               headers={"X-authentik-username": "alice"})
+    assert r.json() == {"tid": 5, "doeltype": "wegwerp", "actor": "ui:alice"}
     c.get("/lees")  # GET wordt niet gelogd
     assert len(gelogd) == 1
     actie, kw = gelogd[0]
-    assert actie == "http.POST" and kw["target_id"] == 5 and kw["actor"] == "ui:jonas"
+    assert actie == "http.POST" and kw["target_id"] == 5 and kw["actor"] == "ui:alice"
     assert kw["details"]["velden"] == {"doeltype": "wegwerp", "token": "***"}
     assert kw["resultaat"].startswith("HTTP 200")
 

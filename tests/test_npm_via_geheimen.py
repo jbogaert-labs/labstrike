@@ -9,7 +9,7 @@
 #            Host/SNI, enkel als dat IP een eigen LAN-VIP is;
 #        (3) hostnamen uit de laatste NPM-controle verschijnen op /webpentest, enkel
 #            als ze door de web-scope gaan.
-# WAAROM: Jonas: read-only accounts "versleuteld bewaren, nooit loggen, alleen laatste
+# WAAROM: read-only accounts "versleuteld bewaren, nooit loggen, alleen laatste
 #        4 tekens tonen", en web-tests via hostnaam/SNI uit de NPM-proxyhosts.
 # =============================================================================
 import json

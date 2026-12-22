@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_db_backup.py  -  deploy/db-backup.sh met nep-docker (backlog M3)
+# tests/test_db_backup.py  -  deploy/db-backup.sh met nep-docker
 # =============================================================================
 # WAT:   het echte script met een nep-'docker compose' (pg_dump schrijft een
 #        nep-dump, pg_restore --list keurt die goed of af): een geslaagde back-up

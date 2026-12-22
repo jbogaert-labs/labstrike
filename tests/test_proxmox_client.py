@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_proxmox_client.py  -  Proxmox-client tegen een nep-API (backlog E1)
+# tests/test_proxmox_client.py  -  Proxmox-client tegen een nep-API
 # =============================================================================
 # WAT:   backend/proxmox.py zonder echte Proxmox: een httpx.MockTransport speelt de
 #        API na. Getest: token-bestand (ontbreekt/leeg), de exacte API-paden en

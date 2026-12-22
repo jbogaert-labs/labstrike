@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_rapport_randen.py  -  Randen van rapport en huisstijl (backlog J8)
+# tests/test_rapport_randen.py  -  Randen van rapport en huisstijl
 # =============================================================================
 # WAT:   zonder DB (nep-db):
 #        (1) logo: geen pad, verdwenen bestand, geen PNG/JPEG meer, te groot ->

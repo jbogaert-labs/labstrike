@@ -94,7 +94,7 @@ def als_actor(naam: str):
 # REDACTIE van secrets.
 # -----------------------------------------------------------------------------
 # Sleutelwoorden die een geheime waarde aankondigen (password=..., --token X, ...).
-# Backlog J6: ook de Nederlandse woorden (wachtwoord, wachtzin, geheim). WAAROM: dit
+# Ook de Nederlandse woorden (wachtwoord, wachtzin, geheim). WAAROM: dit
 # project is Nederlandstalig; een formulierveld of opdrachtregel 'wachtwoord=...'
 # kwam tot nu toe leesbaar in het logboek.
 _GEHEIM_WOORD = re.compile(
@@ -105,7 +105,7 @@ _GEHEIM_WOORD = re.compile(
 # ...maar NIET als de sleutel naar een bestand/lijst wijst (bv. nmap passdb=/pad,
 # hydra-wordlists): dat is een pad, geen geheim, en is nuttig in het logboek.
 # Ook de Nederlandse vormen (wachtwoord_bestand, geheim_pad, ...).
-# Backlog L3: ook config-namen die naar een adres of schakelaar wijzen
+# Ook config-namen die naar een adres of schakelaar wijzen
 # (AUTH_PROXY_IPS, AUTH_OIDC_ISSUER, AUTH_ENABLED, AUTH_MODUS, ..._URL). Sinds de
 # containerlog door dezelfde redactie gaat, verborg 'auth' anders de opstartmelding
 # "AUTH_PROXY_IPS: ongeldige waarde". Een wachtwoord in een URL vangt het URL-patroon.
@@ -153,7 +153,7 @@ def _is_geheime_sleutel(sleutel: str) -> bool:
 def _vervang_kv(m: re.Match) -> str:
     sleutel, sep, waarde = m.group(1), m.group(2), m.group(3)
     if not _is_geheime_sleutel(sleutel):
-        # Backlog I4: de waarde zelf kan een nieuwe key=waarde bevatten. Bij
+        # De waarde zelf kan een nieuwe key=waarde bevatten. Bij
         # 'Status: password=Geheim' slokte de match op 'Status' het hele
         # 'password=Geheim' op als waarde, en bleef het wachtwoord staan. Daarom de
         # waarde zelf opnieuw nakijken (ze is korter, dus dit eindigt altijd).
@@ -223,7 +223,7 @@ def _laad_bekende_geheimen() -> list[str]:
         if re.search(r"(PASSWORD|SECRET|TOKEN)", naam, re.I) and not naam.upper().endswith("_FILE"):
             waarden.add(val.strip())
     waarden.add((config.DB_PASSWORD or "").strip())
-    # Backlog L7: ALLE eigen geheim-bestanden, niet enkel Proxmox en ClusterForge. Het
+    # ALLE eigen geheim-bestanden, niet enkel Proxmox en ClusterForge. Het
     # metrics-token, ntfy-token, OIDC-client-secret, sessiesleutel en NVD-sleutel
     # ontbraken: een foutmelding met zo'n waarde bleef leesbaar in log en logboek.
     for pad in _geheim_paden():
@@ -481,7 +481,7 @@ def zegel_melding(keten: dict) -> list[tuple[str, dict]]:
 
 def verifieer_keten(batch: int = 5000, anker: tuple[int, str] | None = None,
                     vanaf: tuple[int, str, int] | None = None) -> dict:
-    """Zie _verifieer_keten. Backlog T7: vindt EENDER welke controle een breuk (ook
+    """Zie _verifieer_keten. Vindt EENDER welke controle een breuk (ook
     /logboek/verifieer, het rapport of het archief), dan vergeet de logboekpagina
     meteen haar onthouden stand. WAAROM: anders toonde de pagina tot 10 minuten
     lang nog "keten in orde" terwijl /logboek/verifieer al een breuk meldde."""
@@ -503,11 +503,11 @@ def _verifieer_keten(batch: int = 5000, anker: tuple[int, str] | None = None,
       - prev_hash == hash van de vorige rij (of GENESIS voor de eerste),
       - hash == SHA-256 van de kanonieke vorm (inhoud ongewijzigd).
     Gaten in de id's zijn normaal (teruggedraaide transacties) en geen fout.
-    Backlog M7: met 'anker' = (kop_id, kop_hash) die eerder buiten de box bewaard werd
+    Met 'anker' = (kop_id, kop_hash) die eerder buiten de box bewaard werd
     (opstartlog, rapport, export) moet die rij nog in de keten staan, met die hash.
     WAAROM: rijen aan het EINDE weghalen laat de rest van de keten intact; zonder
     extern anker valt dat niet op. Met anker wel.
-    Backlog S3: met 'vanaf' = (id, hash, aantal) van een eerder volledig gecontroleerd
+    Met 'vanaf' = (id, hash, aantal) van een eerder volledig gecontroleerd
     stuk start de controle na die rij (enkel nieuwe rijen). Enkel voor keten_voor_pagina().
     Geeft {ok, aantal, laatste_id, laatste_hash, breuk_id, reden} terug."""
     vorige = GENESIS
@@ -557,7 +557,7 @@ def _verifieer_keten(batch: int = 5000, anker: tuple[int, str] | None = None,
             "breuk_id": None, "reden": ""}
 
 
-# Backlog S3: de logboekpagina controleerde bij elke lading de hele keten. Bij
+# De logboekpagina controleerde bij elke lading de hele keten. Bij
 # 100.000 regels is dat ~0,75 s per paginalading, bij een miljoen ~7 s. Daarom
 # onthouden we het laatste volledig gecontroleerde punt en controleren we bij een
 # paginalading enkel de nieuwe rijen, plus of de onthouden koprij nog bestaat met
@@ -696,13 +696,13 @@ def recent(limiet: int = 200, *, voor_id: int | None = None, target_id: int | No
     if run_id:
         waar.append("run_id = %s"); params.append(run_id)
     # O9: de filtertekst letterlijk zoeken (voorvoegsel). Vroeger viel enkel '%' weg;
-    # '_' bleef een jokerteken ('ui:j_nas' vond ook 'ui:jonas') en een '\' achteraan
+    # '_' bleef een jokerteken ('ui:j_nas' vond ook 'ui:alice') en een '\' achteraan
     # maakte van de afsluitende '%' een gewoon teken (dan vond de filter niets).
     if actie:
         waar.append("actie LIKE %s ESCAPE '\\'"); params.append(_like_voorvoegsel(actie))
     if actor:
         waar.append("actor LIKE %s ESCAPE '\\'"); params.append(_like_voorvoegsel(actor))
-    # Backlog T6: datumfilter als tijdstippen met tijdzone (van inclusief, tot exclusief).
+    # Datumfilter als tijdstippen met tijdzone (van inclusief, tot exclusief).
     # De pagina rekent de Brusselse dag om; hier enkel vergelijken (index op ts).
     if van_ts is not None:
         waar.append("ts >= %s"); params.append(van_ts)

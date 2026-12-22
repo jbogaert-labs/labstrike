@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_sessiecookie.py  -  Sessiecookie (backlog S6)
+# tests/test_sessiecookie.py  -  Sessiecookie
 # =============================================================================
 # WAT:   (1) de sessiecookie na inloggen is HttpOnly + SameSite=Lax, en Secure als
 #            AUTH_COOKIE_SECURE aan staat;
@@ -94,7 +94,7 @@ def test_cookie_vlaggen_na_login(omgeving):  # noqa: F811
     assert ("secure" in vlaggen.replace("samesite", "")) == config.AUTH_COOKIE_SECURE
 
 
-GEBRUIKER = {"gebruikersnaam": "jonas", "groepen": ["pentest-beheer"]}
+GEBRUIKER = {"gebruikersnaam": "alice", "groepen": ["pentest-beheer"]}
 
 
 @DB

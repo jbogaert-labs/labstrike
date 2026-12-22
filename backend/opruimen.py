@@ -1,5 +1,5 @@
 # =============================================================================
-# backend/opruimen.py  -  Oude ruwe run-output opruimen (backlog B8)
+# backend/opruimen.py  -  Oude ruwe run-output opruimen
 # =============================================================================
 # WAT:   Eén keer per dag: ruwe logbestanden en nmap-XML (*.log, *.xml) direct in
 #        RESULTS_DIR die ouder zijn dan RESULTS_BEWAAR_DAGEN (standaard 180)
@@ -32,7 +32,7 @@ _log = log("opruimen")
 _EXT = (".log", ".xml")
 
 
-# Backlog M10: ook een AANVAARD risico houdt zijn ruwe output. WAAROM: zo'n acceptatie
+# Ook een AANVAARD risico houdt zijn ruwe output. WAAROM: zo'n acceptatie
 # vervalt (risico_tot) en komt dan terug als 'Te verifiëren'; wie dan opnieuw beslist,
 # wil het oorspronkelijke bewijs nog kunnen nalezen (zie docs/bevinding-betwisten.md).
 _OOK_BESCHERMD = ("Geaccepteerd risico",)

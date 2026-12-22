@@ -1,4 +1,4 @@
-<!-- GitHub start page (concept approved by Jonas 14-12). Screenshots: demo data only
+<!-- GitHub start page. Screenshots: demo data only
      (db/seed_demo.sql + demo containers in 10.20.30.0/24, *.demo.example), see docs/demo.md. -->
 <p align="center">
   <img src="docs/assets/logo.svg" alt="LabStrike" width="96">

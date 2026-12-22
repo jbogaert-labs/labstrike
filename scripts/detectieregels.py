@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# scripts/detectieregels.py  -  Overzicht van de detectieregels (backlog K9)
+# scripts/detectieregels.py  -  Overzicht van de detectieregels
 # =============================================================================
 # WAT:   schrijft docs/detectieregels.md uit de regels in backend/findings.py:
 #        per nmap-script wanneer het een bevinding wordt (match), wat als vals
@@ -27,7 +27,7 @@ KOP = """<!--
 WAT:    Overzicht van elke detectieregel: wanneer nmap-uitvoer een bevinding wordt.
 WAAROM: zodat operator en klant kunnen nalezen waarom iets een bevinding werd.
         GEGENEREERD door scripts/detectieregels.py uit backend/findings.py: niet
-        met de hand aanpassen (CI controleert het). Backlog K9.
+        met de hand aanpassen (CI controleert het).
 -->
 # Detectieregels
 

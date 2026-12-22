@@ -10,7 +10,7 @@
 #            wegwerp-doel in VLAN 250 weigert ook de route zelf (H1);
 #        (2) met test-DB: de knop "Cyclus nu draaien" staat uit zonder in-scope
 #            wegwerp-doel in VLAN 250 en aan met zo'n doel; het filter mijn=1 laadt.
-# WAAROM: dit zijn de knoppen waarmee Jonas aanvallen start of stillegt. Een STOP
+# WAAROM: dit zijn de knoppen waarmee de beheerder aanvallen start of stillegt. Een STOP
 #        die per ongeluk vrijgeeft of een cyclus die door de kill-switch heen draait,
 #        mag nooit ongemerkt in een release komen. main.py stond op 62 %.
 # =============================================================================
@@ -93,7 +93,7 @@ def test_cyclus_nu_respecteert_killswitch(c, ks, monkeypatch):
 
 
 def test_cyclus_nu_weigert_zonder_vlan250_doel(c, ks, monkeypatch):
-    """Backlog H1: de route weigert zoals de knop. Gearchiveerde doelen vraagt de
+    """De route weigert zoals de knop. Gearchiveerde doelen vraagt de
     query niet op; een productie- of buiten-scope-doel in VLAN 250 telt niet."""
     from backend import main
     _, cyclus, _ = ks

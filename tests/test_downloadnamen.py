@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_downloadnamen.py  -  Veilige downloadnamen (backlog M4)
+# tests/test_downloadnamen.py  -  Veilige downloadnamen
 # =============================================================================
 # WAT:   webbeveiliging.bijlage() geeft een Content-Disposition die altijd in een
 #        HTTP-header past: ASCII in 'filename', de Unicode-naam enkel ge-escaped in

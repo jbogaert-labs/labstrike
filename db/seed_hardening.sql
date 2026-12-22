@@ -1,5 +1,5 @@
 -- =============================================================================
--- db/seed_hardening.sql  -  Read-only TLS/SSH-hardeningchecks (backlog B3)
+-- db/seed_hardening.sql  -  Read-only TLS/SSH-hardeningchecks
 -- =============================================================================
 -- WAT:   Extra read-only modules die enkel kijken wat een dienst aanbiedt:
 --          - EXP-recon-ssh-hardening: SSH-algoritmes, aanmeldmethodes, host-keys

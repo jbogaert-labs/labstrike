@@ -1,5 +1,5 @@
 # Python-dependencies voor de orchestrator. Vaste versies = reproduceerbaar.
-# Backlog D6 (30-11): pip-audit in de CI controleert deze lijst op bekende
+# Pip-audit in de CI controleert deze lijst op bekende
 # kwetsbaarheden. Toen opgetild: jinja2, python-multipart, PyJWT, WeasyPrint (+pydyf)
 # en Starlette (via fastapi en de expliciete pin hieronder). Elke versie was op dat
 # moment minstens 4 weken uit, zodat een kapotte nieuwe release ons niet raakt.

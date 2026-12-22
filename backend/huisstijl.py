@@ -4,7 +4,7 @@
 # WAT:   Per opdracht een kleine huisstijl voor het klantrapport (HTML en PDF):
 #        accentkleur, vertrouwelijkheidslabel (bv. "Vertrouwelijk – TLP:AMBER"),
 #        naam van de opsteller en een logo (PNG of JPEG, max 512 KB).
-# WAAROM: backlog A1 (Jonas 30-11, klantmodus): het rapport gaat naar klanten en
+# WAAROM: het rapport gaat naar klanten en
 #        moet er als hun document uitzien. Puur cosmetisch: verandert niets aan
 #        scope, toestemming of poorten, en mag dus ook bij een ACTIEVE opdracht.
 # VEILIG:

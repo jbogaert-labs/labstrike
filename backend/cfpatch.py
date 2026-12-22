@@ -1,5 +1,5 @@
 # =============================================================================
-# backend/cfpatch.py  -  CF-patchstatus per bevinding (backlog D10)
+# backend/cfpatch.py  -  CF-patchstatus per bevinding
 # =============================================================================
 # WAT:   (1) haal_op(): bij ClusterForge teruglezen wat het na de laatste import
 #            voor dit doel gefixt zegt te hebben, normaliseren en bewaren in de
@@ -7,7 +7,7 @@
 #        (2) laatste(): de recentste bewaarde stand voor een doel;
 #        (3) koppel(): elk door CF gemeld item aan de bevinding(en) hangen waar het
 #            over gaat, zodat de doelpagina per bevinding "CF: gefixt" kan tonen.
-# WAAROM: tot nu toe zag enkel de hertest intern wat CF deed. Jonas wil op de
+# WAAROM: tot nu toe zag enkel de hertest intern wat CF deed. De beheerder wil op de
 #        doelpagina zien welke bevindingen CF al gepatcht zegt te hebben, zodat hij
 #        weet waar een hertest zin heeft.
 # VEILIG: CF is CONTEXT, geen bewijs. Niets in deze module wijzigt een bevinding of

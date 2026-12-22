@@ -78,7 +78,7 @@ def test_exportregel_staat_in_de_keten(c):
 # ---------------------------------------------------------------- (3) pagina (H5)
 def _nep_regels(n, start=500):
     ts = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
-    return [{"id": start - i, "ts": ts, "actor": "ui:jonas", "actie": "http.POST", "doel": "/x",
+    return [{"id": start - i, "ts": ts, "actor": "ui:alice", "actie": "http.POST", "doel": "/x",
              "target_id": None, "run_id": None, "commando": None, "resultaat": "HTTP 303",
              "details": {}, "prev_hash": "0" * 64, "hash": "a" * 64} for i in range(n)]
 
@@ -97,11 +97,11 @@ def nep_logboek(monkeypatch):
 
 
 def test_filters_worden_getallen_of_niets(c, nep_logboek):
-    c.get("/logboek?target_id=7&run_id=abc&actie=%20opdracht.&actor=ui:jonas&opdracht=3&voor=x")
+    c.get("/logboek?target_id=7&run_id=abc&actie=%20opdracht.&actor=ui:alice&opdracht=3&voor=x")
     limiet, k = nep_logboek[-1]
     assert limiet == 200
     assert k == {"voor_id": None, "target_id": 7, "run_id": None, "actie": "opdracht.",
-                 "actor": "ui:jonas", "opdracht_id": 3,
+                 "actor": "ui:alice", "opdracht_id": 3,
                  "van_ts": None, "tot_ts": None}  # T6: datumfilter (leeg = geen)
 
 

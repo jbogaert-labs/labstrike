@@ -4,7 +4,7 @@
   WAT:   crashreporter aan/uit + aantal logregels in de export, testcrash, de lijst
          met bewaarde crashes (per vingerafdruk, met teller en traceback), export als
          tekstbestand en "Bug melden op GitHub" (per crash of algemeen).
-  WAAROM: Jonas 19-12. Alle tekst via _t(); geen JavaScript nodig.
+  WAAROM: Alle tekst via _t(); geen JavaScript nodig.
   VEILIG: tracebacks als platte tekst (<pre>, Jinja escapet); enkel beheerders zien de
          crashes en de export. Er gaat niets automatisch naar GitHub: de link opent een
          leeg-ingevuld formulier dat de beheerder zelf naleest en verstuurt.

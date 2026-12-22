@@ -7,7 +7,7 @@
 #        'v1:' + base64(nonce || ciphertext+tag). De context ("infra/doel-7") gaat als
 #        associated data mee: een bestand naar een ander doel kopiëren = ontsleutelen
 #        faalt (geen verwisseling van accounts).
-# WAAROM: Jonas (logreview 13-12): "versleuteld bewaren, nooit loggen, alleen laatste
+# WAAROM: "versleuteld bewaren, nooit loggen, alleen laatste
 #        4 tekens tonen". Een 600-bestand in klare tekst lekte bij een back-up of een
 #        kopie van de results-map. Nu is de results-map alleen niets waard zonder de
 #        sleutel, die apart staat.
@@ -170,7 +170,7 @@ def _maak_auto() -> bytes:
 def sleutels() -> list[bytes]:
     """[hoofdsleutel] of [hoofdsleutel, oude automatische sleutel]. De hoofdsleutel
     versleutelt; de tweede dient enkel om geheimen te lezen die nog met de
-    automatische sleutel versleuteld zijn nadat Jonas config/geheim_sleutel zette
+    automatische sleutel versleuteld zijn nadat de beheerder config/geheim_sleutel zette
     (die worden bij het lezen meteen met de hoofdsleutel herschreven)."""
     global _sleutel_cache, _gewaarschuwd
     oud_pad = os.path.join(_oude_map(), "geheim_sleutel")

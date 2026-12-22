@@ -8,8 +8,8 @@
 #        (3) vergelijk_doel(target, van, tot): de toestand van een doel op twee
 #            data naast elkaar. Toestand op datum D = per aanvalsmodule de laatste
 #            geslaagde run tot en met D.
-# WAAROM: backlog A2 (Jonas 30-11). run_diffs (#32) toont enkel het verschil met
-#        de run ervoor; Jonas wil ook "wat is er sinds vorige maand veranderd".
+# WAAROM: run_diffs (#32) toont enkel het verschil met
+#        de run ervoor; de beheerder wil ook "wat is er sinds vorige maand veranderd".
 # EERLIJK: "opgelost" telt enkel als de latere run het doel echt kon bereiken
 #        (doel_bereikbaar). Anders heet het "niet meer gezien (onzeker)". Runs van
 #        vóór deze functie hebben geen volledige waarnemingen: dan vallen we terug

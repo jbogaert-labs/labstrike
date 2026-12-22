@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_sessies_intrekken.py  -  "alle sessies intrekken" (backlog D5)
+# tests/test_sessies_intrekken.py  -  "alle sessies intrekken"
 # =============================================================================
 # WAT:   met de nep-Authentik uit test_oidc_verloop: inloggen, sessies intrekken,
 #        en dan is de cookie ongeldig (ook bij een tweede, los ingelogde gebruiker);

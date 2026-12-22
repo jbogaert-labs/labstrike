@@ -179,7 +179,7 @@ _al_gewaarschuwd: set[str] = set()
 
 
 def _destructief_subnet_aanvaardbaar(netwerk) -> bool:
-    """Backlog L8: een te breed of gevaarlijk destructief-subnet telt niet mee.
+    """Een te breed of gevaarlijk destructief-subnet telt niet mee.
     WAAROM: één tikfout in config.env (192.168.0.0/16, 0.0.0.0/0) zou anders elk
     productie-doel autonoom destructief maken zodra het als wegwerp gemarkeerd staat.
     Regel: hooguit één VLAN (IPv4 /24 of smaller, IPv6 /64 of smaller) en nooit een
@@ -400,7 +400,7 @@ def _doe_cyclus(trigger: str, log_id: int) -> dict:
 
     # OPDRACHT-POORT voor de cyclus. Fail-safe: geen actieve opdracht = geen
     # cyclus. Een autonome ('auto') cyclus mag bovendien alleen als de opdracht
-    # autonoom_toegestaan heeft; een handmatige cyclus is Jonas' eigen klik.
+    # autonoom_toegestaan heeft; een handmatige cyclus is je eigen klik.
     opdracht = engagements.actief()
     if not opdracht:
         _log.warning("geen actieve opdracht -> cyclus (%s) niet gestart", trigger)
@@ -443,7 +443,7 @@ def _doe_cyclus(trigger: str, log_id: int) -> dict:
         # slaat zo'n run proactief over, zodat we de log niet vol geblokkeerde runs
         # zetten en geen tijd verspillen in het venster.
         # Destructief autonoom mag alleen op een wegwerp-doel dat óók expliciet
-        # pentest_allowed heeft (CF/Jonas) ÉN in het wegwerp-VLAN (10.0.250.0/24)
+        # pentest_allowed heeft (CF/de beheerder) ÉN in het wegwerp-VLAN (10.0.250.0/24)
         # zit. Alle drie fail-safe: elk ontbrekend stuk -> enkel read-only op dit doel.
         # Het :45-:00-venster (hieronder) is het toegestane aanval-venster. De VLAN-
         # poort is de extra 'autonoom'-rem: zonder mens die meekijkt nooit destructief

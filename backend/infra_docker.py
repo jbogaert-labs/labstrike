@@ -1,20 +1,20 @@
 # =============================================================================
 # backend/infra_docker.py  -  Module Docker/containers
 # =============================================================================
-# WAT:   Controleert Jonas' eigen Docker-hosts:
+# WAT:   Controleert je eigen Docker-hosts:
 #          netwerk (zonder login):
 #            - Docker-API op 2375 zonder TLS (= root op de host voor iedereen op het net);
 #            - Docker-API op 2376 met TLS maar zonder verplicht clientcertificaat;
 #            - registry (5000) zonder login, Portainer (9000/9443) bereikbaar,
 #              kubelet (10250/10255) zonder login;
 #          containerconfiguratie (uit een open API in het zware profiel, of uit het
-#          inventarisscript dat Jonas op de host draait en plakt):
+#          inventarisscript dat de beheerder op de host draait en plakt):
 #            - privileged, gevaarlijke capabilities, host-netwerk/-PID/-IPC,
 #            - docker.sock of / van de host gemount, schrijfbare gevoelige mounts,
 #            - draait als root, seccomp/AppArmor uit,
 #            - poorten op 0.0.0.0, image zonder vaste versie (latest),
 #            - herkende image-versies -> CPE -> CVE-cache.
-# WAAROM: Jonas' voorstel 5 (13-12): een open Docker-socket of een privileged container
+# WAAROM: voorstel 5 (13-12): een open Docker-socket of een privileged container
 #        geeft in één stap de hele host (en vaak de cluster).
 # VEILIG: enkel GET's (/version, /containers/json, /containers/{id}/json, /v2/,
 #        /pods); nooit exec/create/start/pull. Omgevingsvariabelen (vaak met secrets)

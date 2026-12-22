@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_scope_rare_invoer.py  -  Scope-poort met rare invoer (backlog N3)
+# tests/test_scope_rare_invoer.py  -  Scope-poort met rare invoer
 # =============================================================================
 # WAT:   check_in_scope() met kapotte subnetregels, IPv6, IPv4-in-IPv6
 #        ('::ffff:…'), een IPv6-zone, spaties, voorloopnullen, regeleindes, getallen

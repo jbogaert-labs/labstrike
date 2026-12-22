@@ -9,7 +9,7 @@
 #        (4) met test-DB: aanmaken, dubbel weigeren, wachtwoord wijzigen heft het
 #            slot op, MFA opnieuw maakt de oude code ongeldig, lijst toont geen
 #            hash of geheim, het script logt zonder wachtwoord in het actielogboek.
-# WAAROM: Jonas (1-12): lokale login met MFA moet altijd blijven werken naast
+# WAAROM: lokale login met MFA moet altijd blijven werken naast
 #        Authentik. Dit is de basis; de loginpagina zelf komt in V2.
 # =============================================================================
 import io
@@ -72,19 +72,19 @@ def test_totp_venster_en_rommel():
 
 
 def test_otpauth_uri():
-    u = la.otpauth_uri("jonas", "ABC")
-    assert u.startswith("otpauth://totp/LabStrike%3Ajonas?secret=ABC&")
+    u = la.otpauth_uri("alice", "ABC")
+    assert u.startswith("otpauth://totp/LabStrike%3Aalice?secret=ABC&")
     assert "digits=6" in u and "period=30" in u
 
 
-@pytest.mark.parametrize("n", ["", "a", "Jonas Bogaert", "../x", "x" * 65, "ü", "-x"])
+@pytest.mark.parametrize("n", ["", "a", "Alice Example", "../x", "x" * 65, "ü", "-x"])
 def test_ongeldige_naam(n):
     with pytest.raises(la.AccountFout):
         la.normaliseer_naam(n)
 
 
 def test_naam_kleine_letters():
-    assert la.normaliseer_naam("  Jonas ") == "jonas"
+    assert la.normaliseer_naam("  Alice ") == "alice"
 
 
 # ------------------------------------------------------------------ met DB

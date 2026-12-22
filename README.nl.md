@@ -1,5 +1,5 @@
-<!-- GitHub-startpagina, Nederlands (zelfde opbouw als README.md, concept goedgekeurd door
-     Jonas 14-12). Screenshots: enkel demodata, zie docs/demo.md. -->
+<!-- GitHub-startpagina, Nederlands (zelfde opbouw als README.md).
+     Screenshots: enkel demodata, zie docs/demo.md. -->
 <p align="center">
   <img src="docs/assets/logo.svg" alt="LabStrike" width="96">
 </p>

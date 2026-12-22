@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_cf_client.py  -  ClusterForge-client tegen een nep-API (backlog E2)
+# tests/test_cf_client.py  -  ClusterForge-client tegen een nep-API
 # =============================================================================
 # WAT:   backend/clusterforge.py zonder echte CF: een httpx.MockTransport speelt de
 #        import-, findings-, run-status- en inventaris-endpoints na. Getest:
@@ -130,7 +130,7 @@ def test_run_status(nep, monkeypatch):
 
 @pytest.mark.parametrize("rid", ["../../v1/pentest/nodes", "r-9?scope=alles", "r 9", "r/9", "a" * 65])
 def test_run_status_weigert_vreemde_run_id(nep, rid):
-    """Backlog I1: een run-id die geen korte code is, gaat nooit in een URL."""
+    """Een run-id die geen korte code is, gaat nooit in een URL."""
     n, _ = nep
     with pytest.raises(cf.ClusterForgeError, match="ongeldige CF-run-id"):
         cf.run_status(rid)
@@ -252,7 +252,7 @@ def test_sync_regels(nep, monkeypatch):
         "SELECT ip, in_scope, doeltype, pentest_allowed FROM targets "
         "WHERE ip IN ('10.0.250.141', '10.0.250.142')")}
     oud, nieuw = rij["10.0.250.141"], rij["10.0.250.142"]
-    # Kloon -> productie: toestemming ingetrokken, maar in_scope blijft Jonas' keuze.
+    # Kloon -> productie: toestemming ingetrokken, maar in_scope blijft jouw keuze.
     assert (oud["doeltype"], oud["pentest_allowed"], oud["in_scope"]) == ("productie", False, True)
     # Nieuw doel: nooit automatisch in scope, ook niet als CF toestemming geeft.
     assert (nieuw["doeltype"], nieuw["pentest_allowed"], nieuw["in_scope"]) == ("wegwerp", True, False)

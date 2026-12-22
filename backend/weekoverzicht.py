@@ -1,5 +1,5 @@
 # =============================================================================
-# backend/weekoverzicht.py  -  Wekelijkse hardening-samenvatting (backlog A4)
+# backend/weekoverzicht.py  -  Wekelijkse hardening-samenvatting
 # =============================================================================
 # WAT:   Elke maandag (standaard 08:00 in de ingestelde tijdzone) een samenvatting van de
 #        eigen homelab over de afgelopen 7 dagen:
@@ -9,7 +9,7 @@
 #          - aantal runs en hoeveel daarvan mislukten.
 #        Bewaard in de tabel weekoverzichten (pagina /samenvatting) en, als ntfy
 #        aan staat, als één korte melding.
-# WAAROM: Jonas (30-11): "een wekelijkse samenvatting van de hardening van de eigen
+# WAAROM: "een wekelijkse samenvatting van de hardening van de eigen
 #        homelab". Het dashboard toont het nu; dit toont de richting.
 # VEILIG: enkel lezen + één rij schrijven. Start geen run, raakt geen poort. De
 #        melding bevat enkel hostnamen/IP's, scores en tellingen, nooit bewijs.
@@ -244,7 +244,7 @@ def _lus() -> None:
         try:
             nu = datetime.now(_TZ)
             ws = week_start(nu.date())
-            # Backlog I6: kijken of er al een MELDING (of poging) was, niet of de rij
+            # Kijken of er al een MELDING (of poging) was, niet of de rij
             # bestaat. WAAROM: "Nu berekenen" op /samenvatting maakt de rij zonder
             # melding. Klikte je dat op maandag vóór 08:00, dan zag de lus de rij en
             # kwam de wekelijkse melding die week nooit. melding_info is gezet na elke

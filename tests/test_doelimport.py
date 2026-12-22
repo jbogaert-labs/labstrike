@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_doelimport.py  -  doelen importeren via CSV (backlog D8)
+# tests/test_doelimport.py  -  doelen importeren via CSV
 # =============================================================================
 # WAT:   lezen (komma/puntkomma, kopregel, BOM, commentaar, limieten), beoordelen
 #        tegen de globale poort en de opdrachtscope, en importeren: nieuwe doelen

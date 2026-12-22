@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_configref.py  -  configuratiereferentie up-to-date (backlog B12)
+# tests/test_configref.py  -  configuratiereferentie up-to-date
 # =============================================================================
 # WAT:   docs/configuratie.md moet exact overeenkomen met wat scripts/configref.py
 #        uit de code genereert, en config.env.example mag geen sleutels noemen die

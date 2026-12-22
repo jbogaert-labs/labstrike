@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_cf_randen.py  -  Randen van de ClusterForge-koppeling (backlog J7)
+# tests/test_cf_randen.py  -  Randen van de ClusterForge-koppeling
 # =============================================================================
 # WAT:   zonder echte CF (httpx.MockTransport via de fixture uit test_cf_client.py):
 #        (1) netwerkfout, HTTP 500 en kapotte JSON geven bij upload, run-status,

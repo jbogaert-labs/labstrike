@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_redactie.py  -  Redactie bewezen met kwaadaardige uitvoer (backlog G4)
+# tests/test_redactie.py  -  Redactie bewezen met kwaadaardige uitvoer
 # =============================================================================
 # WAT:   echte vormen van nikto-, sqlmap- en nmap-NSE-uitvoer waarin geheimen,
 #        broncode en gedumpte DB-rijen staan. Geen enkel van die geheimen mag in

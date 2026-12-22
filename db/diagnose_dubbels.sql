@@ -3,7 +3,7 @@
 -- =============================================================================
 -- WAT:   Toont per host/poort/protocol waar meer dan één open bevinding staat,
 --        met id, titel, status, exploit en eerste/laatste run. Apart blok voor
---        alle MariaDB/MySQL-bevindingen (de "MariaDB 10.42"-dubbel die Jonas zag;
+--        alle MariaDB/MySQL-bevindingen (de "MariaDB 10.42"-dubbel die de beheerder zag;
 --        bewust niet op één IP vastgepind, want het is niet zeker of 10.42 het
 --        adres of de versie is).
 -- WAAROM: De oorzaak van die dubbel is nog niet bevestigd op de echte DB. Met deze

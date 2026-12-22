@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_kpi_randen.py  -  KPI-tegels met rare waarden (backlog R2)
+# tests/test_kpi_randen.py  -  KPI-tegels met rare waarden
 # =============================================================================
 # WAT:   (1) een created_at zonder tijdzone (of als tekst) laat de KPI-kop niet
 #            crashen; zonder tijdzone geldt UTC;

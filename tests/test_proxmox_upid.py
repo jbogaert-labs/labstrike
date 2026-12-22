@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_proxmox_upid.py  -  Proxmox-paden: regeleinde en taak-id (backlog N1)
+# tests/test_proxmox_upid.py  -  Proxmox-paden: regeleinde en taak-id
 # =============================================================================
 # WAT:   (1) een node of snapshotnaam met een regeleinde aan het einde ('pve1\n')
 #            wordt geweigerd (bugfix: '^…$' liet dat door);

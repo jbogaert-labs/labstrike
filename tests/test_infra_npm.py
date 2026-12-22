@@ -18,7 +18,7 @@ from backend.config import config
 db_nodig = pytest.mark.skipif(os.environ.get("ORCH_TEST_DB") != "1",
                               reason="zet ORCH_TEST_DB=1 + DB-env naar een wegwerp-DB")
 H = "10.0.20.40"
-LOGIN = "jonas@voorbeeld.be:NpmWachtwoordGeheim42"
+LOGIN = "alice@voorbeeld.be:NpmWachtwoordGeheim42"
 JWT = "eyJ.nep.jwt"
 
 PROXYHOSTS = [
@@ -38,7 +38,7 @@ API = {
     "/nginx/streams": [{"incoming_port": 2222, "forwarding_port": 22, "enabled": 1},
                        {"incoming_port": 25565, "forwarding_port": 25565, "enabled": 1},
                        {"incoming_port": 5433, "forwarding_port": 5432, "enabled": 0}],
-    "/users": [{"email": "admin@example.com", "is_disabled": False}, {"email": "jonas@voorbeeld.be"}],
+    "/users": [{"email": "admin@example.com", "is_disabled": False}, {"email": "alice@voorbeeld.be"}],
 }
 HTTP80 = {  # Host -> (status, location, body)
     "media.voorbeeld.be": (301, "https://media.voorbeeld.be/", b""),
@@ -88,7 +88,7 @@ class NepNet(k.Net):
             if pad == "/api/tokens":
                 assert methode == "POST"
                 self.logins += 1
-                ok = self.login_ok and json.loads(content) == {"identity": "jonas@voorbeeld.be",
+                ok = self.login_ok and json.loads(content) == {"identity": "alice@voorbeeld.be",
                                                               "secret": "NpmWachtwoordGeheim42"}
                 return k.Antwoord(200 if ok else 401, {}, json.dumps({"token": JWT} if ok else {}).encode())
             assert methode == "GET" and headers["Authorization"] == f"Bearer {JWT}"

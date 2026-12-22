@@ -71,7 +71,7 @@ def over_pagina(request: Request, m: str = "", ok: str = "1"):
         "reden": reden,
         "releases_url": over.veilige_url(config.UPDATE_RELEASES_URL) or "",
         "koffie": over.koffie_url(),
-        # Sponsorknop (Jonas 14-12): enkel uit de omgeving (SPONSOR_URL), enkel https.
+        # Sponsorknop (14-12): enkel uit de omgeving (SPONSOR_URL), enkel https.
         "sponsor": over.sponsor_url(),
         "updatelog": over.update_log(),
         "docs": over.docs_url(),

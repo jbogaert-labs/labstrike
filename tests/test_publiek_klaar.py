@@ -9,7 +9,7 @@
 #              van scripts/publiek-scan.sh dekt): enkel voorbeeldnetten;
 #          (5) één standaardpoort: .env.example, deploy/compose.yaml en beide installers;
 #          (6) CI draait gitleaks met .gitleaks.toml én de lekscan.
-#        Bron = jbogaert-labs/pentest (Jonas 20-12): er is geen export/.publicignore
+#        Bron = jbogaert-labs/pentest (20-12): er is geen export/.publicignore
 #        meer; wat in git staat is publiek. Dependabot houdt de afhankelijkheden bij.
 # WAAROM: elk punt liep al eens uit elkaar; een test houdt het zo.
 # =============================================================================
@@ -119,7 +119,7 @@ def test_ci_draait_gitleaks_en_lekscan():
 
 
 def test_geen_export_meer_en_dependabot_aan():
-    # Bron = deze repo (Jonas 20-12): de oude export (publiceer.yml met rsync --delete)
+    # Bron = deze repo (20-12): de oude export (publiceer.yml met rsync --delete)
     # zou dit werk wissen, en .publicignore heeft geen betekenis meer.
     assert not (ROOT / ".github" / "workflows" / "publiceer.yml").exists()
     assert not (ROOT / ".publicignore").exists()

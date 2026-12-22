@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_logo_opruimen.py  -  Oude huisstijl-logo's opruimen (backlog Q9)
+# tests/test_logo_opruimen.py  -  Oude huisstijl-logo's opruimen
 # =============================================================================
 # WAT:   (1) een vervangen logo verdwijnt van de schijf, het nieuwe blijft;
 #        (2) "logo weg" haalt het bestand ook echt weg;

@@ -2,7 +2,7 @@
 # tests/test_plugin_release.py  -  Plugin-levering (GHCR-images + compose) bewaken
 # =============================================================================
 # WAT:   controleert deploy/plugin/ (compose.yml, Lokale-AI-manifest), Dockerfile.db en
-#        release.yml op de afspraken van Jonas (13-12):
+#        release.yml op de afspraken van 
 #          - images gepind op VERSION, geen bouwstap, geen docker-socket;
 #          - vaste veiligheidsstand (scheduler/destructief/CF uit, scope leeg);
 #          - geen eigen IP's, hostnamen of geheimen als standaardwaarde;

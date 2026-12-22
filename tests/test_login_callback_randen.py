@@ -53,7 +53,7 @@ def test_error_kan_geen_logregel_vervalsen(omgeving, caplog):  # noqa: F811
 
 
 @pytest.mark.parametrize("claims, naam", [
-    ({"preferred_username": "jonas\nINFO login: admin", "name": "J\x1b[31m"}, "jonas INFO login: admin"),
+    ({"preferred_username": "alice\nINFO login: admin", "name": "J\x1b[31m"}, "alice INFO login: admin"),
     ({"preferred_username": "\x00\x07", "email": None}, "u-123"),
     ({"preferred_username": "ﬀ" * 300}, "ﬀ" * 100),
 ])

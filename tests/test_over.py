@@ -143,7 +143,7 @@ def test_beheer_modus_en_cf_url(monkeypatch):
 
 
 def test_veilige_url():
-    assert over.veilige_url("https://buymeacoffee.com/jonas") == "https://buymeacoffee.com/jonas"
+    assert over.veilige_url("https://buymeacoffee.com/alice") == "https://buymeacoffee.com/alice"
     for slecht in ("http://x.be", "javascript:alert(1)", "https://a:b@x.be", "https://x.be/\"",
                    "https:///pad", "https://x.be:99999", "https://x.be/" + "a" * 300, "", " "):
         assert over.veilige_url(slecht) is None, slecht
@@ -237,9 +237,9 @@ def test_updateverzoek(monkeypatch, tmp_path):
         over.vraag_update_aan("v1; rm -rf", "t")
     with pytest.raises(over.UpdateFout, match="niet_nieuwer"):
         over.vraag_update_aan("v0.0.1", "t")
-    v = over.vraag_update_aan("v99.0.0", "jonas")
+    v = over.vraag_update_aan("v99.0.0", "alice")
     data = json.loads((d / "verzoek.json").read_text())
-    assert data["tag"] == "v99.0.0" and data["door"] == "jonas" and v == data
+    assert data["tag"] == "v99.0.0" and data["door"] == "alice" and v == data
     assert oct((d / "verzoek.json").stat().st_mode)[-3:] == "600"
     assert list(d.glob(".verzoek-*")) == []                           # geen tmp-rest
     st = over.update_status()
@@ -307,10 +307,10 @@ def test_pagina_clusterforge_blokkeert_en_toont_stappen(client, monkeypatch):
 def test_koffielink_enkel_als_ingesteld(client, monkeypatch):
     r = client.get("/beheer/over")
     assert 'id="koffie"' not in r.text and 'id="sponsor"' not in r.text
-    monkeypatch.setattr(config, "KOFFIE_URL", "https://buymeacoffee.com/jonas")
+    monkeypatch.setattr(config, "KOFFIE_URL", "https://buymeacoffee.com/alice")
     r = client.get("/beheer/over")
-    assert 'href="https://buymeacoffee.com/jonas"' in r.text and 'id="sponsor"' not in r.text
-    # Vaste tekst van Jonas (14-12), EN en NL.
+    assert 'href="https://buymeacoffee.com/alice"' in r.text and 'id="sponsor"' not in r.text
+    # Vaste tekst van de beheerder (14-12), EN en NL.
     assert "buy me a coffee if you want to keep receiving updates, new features and projects" in r.text.lower()
     assert 'rel="noopener noreferrer"' in r.text and "window.open" not in r.text
     client.cookies.set("taal", "nl")
@@ -319,7 +319,7 @@ def test_koffielink_enkel_als_ingesteld(client, monkeypatch):
 
 
 def test_sponsor_en_koffieknop_standaard(client, monkeypatch):
-    # Jonas 14-12: beide knoppen standaard aanwezig met de vaste links.
+    # beide knoppen standaard aanwezig met de vaste links.
     # Standaardwaarden in een apart proces (de klasse leest de omgeving bij import).
     import subprocess
     import sys

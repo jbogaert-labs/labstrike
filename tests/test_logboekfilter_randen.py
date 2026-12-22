@@ -7,7 +7,7 @@
 #            pagina (200), de filters gaan schoon naar actielog.recent();
 #        (3) een fout bij het laden van de regels toont NIET "keten niet in orde",
 #            en een fout in de keten niet als "regels niet geladen";
-#        (4) met test-DB: 'ui:j_nas' vindt 'ui:jonas' niet meer; '%' vindt niet alles.
+#        (4) met test-DB: 'ui:al_ce' vindt 'ui:alice' niet meer; '%' vindt niet alles.
 # WAAROM: bugs: '_' was een jokerteken; een NUL in de filter gaf een DB-fout die
 #        als "KETEN NIET IN ORDE" verscheen (vals alarm over de integriteit).
 # =============================================================================
@@ -25,7 +25,7 @@ KETEN_OK = {"ok": True, "aantal": 1, "laatste_id": 1, "laatste_hash": "a" * 64, 
 
 
 @pytest.mark.parametrize("invoer, uit", [
-    ("ui:jonas", "ui:jonas%"), ("50%", "50\\%%"), ("ui:j_nas", "ui:j\\_nas%"),
+    ("ui:alice", "ui:alice%"), ("50%", "50\\%%"), ("ui:al_ce", "ui:al\\_ce%"),
     ("a\\", "a\\\\%"), ("", "%"),
 ])
 def test_like_voorvoegsel(invoer, uit):
@@ -43,7 +43,7 @@ def c(monkeypatch):
 
 
 @pytest.mark.parametrize("params, verwacht", [
-    ({"actie": "run.\x00start", "actor": "ui:\njonas"}, {"actie": "run.start", "actor": "ui: jonas"}),
+    ({"actie": "run.\x00start", "actor": "ui:\nalice"}, {"actie": "run.start", "actor": "ui: alice"}),
     ({"actie": "bestaat.niet"}, {"actie": "bestaat.niet"}),
     ({"actie": "x" * 500}, {"actie": "x" * 100}),
     ({"target_id": "9" * 30, "run_id": "٣", "voor": "-5", "opdracht": "1e3"},
@@ -90,8 +90,8 @@ def test_ketenfout_is_geen_regelfout(c, monkeypatch):
 @db_nodig
 def test_jokertekens_letterlijk_in_de_db():
     # Via log_actie (niet met de hand): zo blijft de hash-keten van de test-DB heel.
-    actielog.log_actie("o9.test", actor="ui:jonas-o9", doel="x", resultaat="x")
-    assert actielog.recent(10, actor="ui:jonas-o9")
-    assert not actielog.recent(10, actor="ui:j_nas-o9")
+    actielog.log_actie("o9.test", actor="ui:alice-o9", doel="x", resultaat="x")
+    assert actielog.recent(10, actor="ui:alice-o9")
+    assert not actielog.recent(10, actor="ui:al_ce-o9")
     assert not actielog.recent(10, actor="%-o9")
     assert actielog.recent(10, actie="o9.test")

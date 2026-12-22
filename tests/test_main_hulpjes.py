@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_main_hulpjes.py  -  Hulpfuncties van het dashboard (backlog J9)
+# tests/test_main_hulpjes.py  -  Hulpfuncties van het dashboard
 # =============================================================================
 # WAT:   zonder DB, rechtstreeks op de functies in backend/main.py:
 #        (1) opstart: elke achtergronddienst wordt gestart, een mislukte migratie

@@ -1,5 +1,5 @@
 # =============================================================================
-# backend/risico.py  -  Geaccepteerd risico met vervaldatum (backlog D2)
+# backend/risico.py  -  Geaccepteerd risico met vervaldatum
 # =============================================================================
 # WAT:   Een bevinding op 'Geaccepteerd risico' heeft een vervaldatum (risico_tot,
 #        gezet bij de triage; standaard en maximum RISICO_MAX_DAGEN). Elk uur kijkt
@@ -88,7 +88,7 @@ def _lus() -> None:
             heropen_verlopen()
         except Exception as e:  # nooit de thread laten sterven
             _log.warning("controle verlopen risico's mislukt: %s", e)
-        # Backlog F7: zelfde uurritme, dus geen eigen thread: loopt de actieve
+        # Zelfde uurritme, dus geen eigen thread: loopt de actieve
         # opdracht bijna af (of is ze verlopen maar nog actief)? Eén melding.
         try:
             from . import opdrachtwacht

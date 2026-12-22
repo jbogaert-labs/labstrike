@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_export.py  -  Bevindingen als CSV/JSON (backlog B5), zonder DB
+# tests/test_export.py  -  Bevindingen als CSV/JSON, zonder DB
 # =============================================================================
 # WAT:   zelfde redactie als het rapport (geen wachtwoord, geen web-body), vals
 #        positief niet mee, CSV-injectie geneutraliseerd, JSON leesbaar, en de

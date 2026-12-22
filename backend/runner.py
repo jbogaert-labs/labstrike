@@ -283,7 +283,7 @@ def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
         )
 
     # 1c. AANVAL-TOESTEMMING-POORT. Bovenop het doeltype moet een doel expliciet
-    #     pentest_allowed hebben (door Jonas of via ClusterForge aangezet). Fail-safe:
+    #     pentest_allowed hebben (door de beheerder of via ClusterForge aangezet). Fail-safe:
     #     default is FALSE, dus zonder expliciete toestemming geen destructieve aanval,
     #     ook niet op een wegwerp-doel. Read-only scans vallen hier buiten.
     if exploit["destructiveness"] != "read-only" and not target.get("pentest_allowed"):
@@ -372,7 +372,7 @@ def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
     # alsnog op, en geven we een nette dict terug i.p.v. te crashen.
     herstel.aangevallen = True
     try:
-        # Backlog G1: tweede argument is de POORT voor {port} in het sjabloon. Hier
+        # Tweede argument is de POORT voor {port} in het sjabloon. Hier
         # stond target.get("vlan"), waardoor {port} het VLAN-nummer (bv. 250) werd.
         # Een doel heeft geen eigen poort; de poort staat vast in het sjabloon (zie
         # runbook §11 en tests/test_catalogus.py). Dus None: {port} wordt leeg.
@@ -428,7 +428,7 @@ def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
     #     zoals ze was — deze tak is puur additief en raakt bestaande runs niet.
     gevonden: list = []          # Finding-objecten uit deze run (voor de run-diff)
     xml_text = ""
-    # Backlog K2: fouten bij het verwerken van het resultaat. Een fout in parsen,
+    # Fouten bij het verwerken van het resultaat. Een fout in parsen,
     # opslaan of de hertest-vergelijking mocht vroeger tot buiten execute_run
     # doorvallen; dan liep de rollback van het wegwerp-doel (stap 4) niet meer.
     # Nu: loggen, verder met wat wél lukte, rollback draait altijd.
@@ -445,7 +445,7 @@ def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
             # Niet-nmap web-tool (nikto/sqlmap): parse de tekst-output. Bevindingen
             # worden tot 'type + pad' geredigeerd in findings.parse_web_text_findings
             # (nooit response-bodies, broncode of gedumpte DB-inhoud).
-            # Backlog K1: het IP van het doel meegeven; nooit een IP uit de tooluitvoer.
+            # Het IP van het doel meegeven; nooit een IP uit de tooluitvoer.
             gevonden = findings_mod.parse_web_text_findings(res["stdout"], exploit,
                                                              host=str(target["ip"]))
     except Exception as e:
@@ -453,7 +453,7 @@ def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
         _log.error("run %s: %s", run_id, verwerkfout)
         gevonden = []
 
-    # Backlog K3: enkel bevindingen over HET DOEL zelf bewaren. De nmap-XML en de
+    # Enkel bevindingen over HET DOEL zelf bewaren. De nmap-XML en de
     # tooluitvoer komen (deels) van het doel; staat daar een ander IP in (een tweede
     # host in de XML, een sjabloon dat meer scant dan {ip}), dan hoort die bevinding
     # niet onder dit doel, en zeker niet in zijn hertest-vergelijking. Wegloggen,
@@ -556,7 +556,7 @@ def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
         except Exception as e:
             _log.warning("run-diff run %s mislukt: %s", run_id, e)
 
-    # 3c-quater. WAARNEMINGEN (backlog A2): welke bevindingen deze run zelf aantoonde
+    # 3c-quater. WAARNEMINGEN: welke bevindingen deze run zelf aantoonde
     #     en of het doel bereikbaar was, zodat je later twee willekeurige runs of een
     #     doel op twee data kan vergelijken. Nooit-fataal, raakt geen status.
     if geslaagd:

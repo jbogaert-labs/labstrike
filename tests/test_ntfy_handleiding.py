@@ -10,7 +10,7 @@
 #        (4) klik-link naar de juiste UI-pagina; time-out hooguit 5 s;
 #        (5) melding zonder IP-adres;
 #        (6) pagina /instellingen/meldingen + testknop, zonder het token te tonen.
-# WAAROM: de server staat op deny-all en Jonas wil rust: enkel nieuw/erger, de juiste
+# WAAROM: de server staat op deny-all en de beheerder wil rust: enkel nieuw/erger, de juiste
 #        prioriteit, met één tik naar het probleem, en nooit een token in de UI.
 # =============================================================================
 import httpx

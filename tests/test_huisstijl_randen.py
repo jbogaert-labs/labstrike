@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_huisstijl_randen.py  -  Huisstijl met rare invoer (backlog P1)
+# tests/test_huisstijl_randen.py  -  Huisstijl met rare invoer
 # =============================================================================
 # WAT:   logo op schijf met rechten 600 (map 700), opsteller/label zonder stuurtekens
 #        of bidi-overrides, paginavoet van het rapport blijft een geldige CSS-string
@@ -55,11 +55,11 @@ def test_zelfde_logo_opnieuw_zet_rechten_terug(nep_db, tmp_path):
 
 
 def test_opsteller_en_label_zonder_stuurtekens(nep_db):
-    huisstijl.bewaar(1, label=f"TLP{RLO}:AMBER\x1b[31m", opsteller=f"Jo\x00nas{RLO}\nX\x7f")
+    huisstijl.bewaar(1, label=f"TLP{RLO}:AMBER\x1b[31m", opsteller=f"Al\x00ice{RLO}\nX\x7f")
     params = nep_db[0][1]
     assert params[1] == "TLP:AMBER"
     assert "\x00" not in params[2] and RLO not in params[2] and "\n" not in params[2]
-    assert "\x7f" not in params[2] and params[2].startswith("Jonas")
+    assert "\x7f" not in params[2] and params[2].startswith("Alice")
 
 
 def test_opsteller_enkel_stuurtekens_wordt_leeg(nep_db):

@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_lifespan.py  -  opstarten/afsluiten via lifespan (backlog E5)
+# tests/test_lifespan.py  -  opstarten/afsluiten via lifespan
 # =============================================================================
 # WAT:   de app start _startup() bij het opstarten en _shutdown() bij het afsluiten
 #        (ook na een fout in een request), en _shutdown stopt elke achtergrond-

@@ -48,7 +48,7 @@ DESTRUCTIVITEIT = ["read-only", "intrusive", "exploit"]
 TOEGESTANE_EXT = {".pdf", ".png", ".jpg", ".jpeg", ".txt", ".docx", ".eml", ".msg"}
 MAX_DOC_BYTES = 20 * 1024 * 1024  # 20 MB is ruim genoeg voor een getekende PDF
 
-# Backlog F6: de INHOUD moet bij de extensie passen. WAT: per binair formaat de
+# De INHOUD moet bij de extensie passen. WAT: per binair formaat de
 # vaste beginbytes ("magic"); tekstformaten (.txt/.eml) mogen geen NUL-bytes
 # bevatten. WAAROM: de extensie alleen zegt niets; een hernoemde .exe of HTML als
 # ".pdf" kwam er tot nu toe door. Het document is juridisch bewijs, dus liever een
@@ -197,7 +197,7 @@ def waarom_niet(e: dict | None, target: dict, destructiveness: str,
 
 
 def nu_open(e: dict | None, nu: datetime | None = None) -> dict:
-    """Backlog F8: mag er NU iets draaien binnen deze opdracht, los van het doel?
+    """Mag er NU iets draaien binnen deze opdracht, los van het doel?
     Geeft {open: bool, reden: str|None, opent_om: datetime|None}. 'opent_om' is
     het eerstvolgende moment (UTC) waarop tijd- en dagvenster samen open zijn, of
     None als dat nooit meer gebeurt (verlopen) of niet van de tijd afhangt (geen
@@ -432,7 +432,7 @@ def _opslagmap(eid: int) -> str:
 
 
 def beveilig_opslag() -> dict:
-    """Backlog G3: zet bij het opstarten alles onder RESULTS_DIR/opdrachten/ op map
+    """Zet bij het opstarten alles onder RESULTS_DIR/opdrachten/ op map
     700 en bestand 600 (toestemmingsdocumenten en huisstijl-logo's). WAAROM: sinds
     F6 (#97) schrijven we zo, maar bestanden van daarvoor hielden hun oude rechten
     en vroegen een handmatige chmod op de box. Idempotent en niet-fataal; volgt geen
@@ -469,7 +469,7 @@ def beveilig_opslag() -> dict:
 
 
 def veilige_bestandsnaam(naam: str | None, standaard: str = "toestemming") -> str:
-    """Originele bestandsnaam zonder pad en met enkel veilige tekens (backlog I7).
+    """Originele bestandsnaam zonder pad en met enkel veilige tekens.
     WAT:   alles na de laatste '/' of '\\', andere tekens dan letters, cijfers, spatie,
            '.', '-' en '_' worden '_', geen punt vooraan, max 200 tekens.
     WAAROM: de naam komt van de browser van wie uploadt. os.path.basename op Linux

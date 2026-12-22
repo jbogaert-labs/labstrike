@@ -277,7 +277,7 @@ def test_db_weigert_destructief_buiten_de_code_om(dbdoel):
 
 
 def test_vlan_wordt_nooit_de_poort(nep, monkeypatch):
-    """Backlog G1: de runner gaf target.vlan door als poort, zodat {port} in een
+    """De runner gaf target.vlan door als poort, zodat {port} in een
     sjabloon '250' werd. Nu nooit meer: de poort staat vast in het sjabloon."""
     gezien = {}
 

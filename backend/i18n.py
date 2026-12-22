@@ -9,7 +9,7 @@
 #        - taal_van(request): de taal van deze bezoeker. Volgorde: cookie 'taal'
 #          (keuze van de gebruiker, via de taalkiezer) -> APP_TAAL (standaardtaal van
 #          de installatie) -> 'en'.
-# WAAROM: Jonas (13-12): de app gaat publiek; Engels is de standaard, Nederlands
+# WAAROM: de app gaat publiek; Engels is de standaard, Nederlands
 #        blijft. Geen hardcoded teksten meer in nieuwe code: alles via deze module.
 #        Bestaande schermen gaan stap voor stap over (zie docs/vertalen.md).
 # VEILIG: de vertaalbestanden zijn statische JSON in de image; een taalcode van de
@@ -272,7 +272,7 @@ def registreer(env) -> None:
     from . import over   # laat: over importeert db; i18n blijft zo licht importeerbaar
     from . import uiterlijk   # thema en huisstijl in elke <head>
     from . import tijdzone
-    from .stabiliteit import experimenteel   # label 'Experimental' (Jonas 14-12)
+    from .stabiliteit import experimenteel   # label 'Experimental' (14-12)
     env.globals.update({"experimenteel": experimenteel,"_t": _t_template, "_th": _th_template, "ui_taal": _taal_template,
                         "ui_talen": talen, "koffie_url": over.koffie_url,
                         "sponsor_url": over.sponsor_url,

@@ -1,5 +1,5 @@
 # =============================================================================
-# backend/metrics.py  -  /metrics in Prometheus-tekstformaat (backlog D4)
+# backend/metrics.py  -  /metrics in Prometheus-tekstformaat
 # =============================================================================
 # WAT:   Geaggregeerde cijfers voor Prometheus/Grafana: open bevindingen per ernst,
 #        over termijn (D1), runs per status, doelen per doeltype, kill-switch,
@@ -60,7 +60,7 @@ def _regel(uit: list, naam: str, help_: str, waarden: list[tuple[dict, float]], 
     uit.append(f"# HELP {naam} {help_}")
     uit.append(f"# TYPE {naam} {soort}")
     for labels, w in waarden:
-        # Backlog L7: labelwaarden escapen volgens het Prometheus-tekstformaat (\\, ", \n).
+        # Labelwaarden escapen volgens het Prometheus-tekstformaat (\\, ", \n).
         # Vandaag zijn het vaste waarden, maar een aanhalingsteken of regeleinde in een
         # threadnaam of versie mocht nooit een extra (verzonnen) meetregel maken.
         lab = ",".join(f'{k}="{_esc(v)}"' for k, v in labels.items())

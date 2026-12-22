@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_startpagina.py  -  GitHub-startpagina + steunknoppen (Jonas 14-12)
+# tests/test_startpagina.py  -  GitHub-startpagina + steunknoppen (14-12)
 # =============================================================================
 # WAT:   README.md en README.nl.md volgen het goedgekeurde concept (zelfde opbouw),
 #        alle afbeeldingen bestaan, de security-badges blijven HTML-commentaar, de

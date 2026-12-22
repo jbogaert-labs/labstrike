@@ -80,8 +80,8 @@ class NepAuthentik:
                 return httpx.Response(400, json={"error": "invalid_grant", "reden": "pkce"})
             nu = int(time.time())
             claims = {"iss": ISSUER, "aud": CLIENT_ID, "sub": "u-123", "iat": nu, "exp": nu + 300,
-                      "nonce": nonce, "preferred_username": "jonas", "name": "Jonas Test",
-                      "email": "jonas@example.test", "groups": self.groepen}
+                      "nonce": nonce, "preferred_username": "alice", "name": "Alice Test",
+                      "email": "alice@example.test", "groups": self.groepen}
             claims.update(self.claims_aanpassing)
             if self.alg == "none":
                 token = jwt.encode(claims, None, algorithm="none")
@@ -132,8 +132,8 @@ def test_volledig_verloop_en_wie_ben_ik(omgeving):
     assert r.status_code == 303 and r.headers["location"] == "/ik"
     r = c.get("/ik")
     assert r.status_code == 200
-    assert "Jonas Test" in r.text and "pentest-beheer" in r.text and "beheer" in r.text
-    assert "ui:jonas" in r.text and "verloopt uiterlijk" in r.text
+    assert "Alice Test" in r.text and "pentest-beheer" in r.text and "beheer" in r.text
+    assert "ui:alice" in r.text and "verloopt uiterlijk" in r.text
     # Uitloggen: sessie weg en door naar Authentik's end-session.
     r = c.post("/auth/logout", headers={"origin": "https://testserver"})
     assert r.status_code == 303 and "end-session" in r.headers["location"]

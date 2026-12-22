@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_login_randen.py  -  Randen van de Authentik-login (backlog J5)
+# tests/test_login_randen.py  -  Randen van de Authentik-login
 # =============================================================================
 # WAT:   met dezelfde nep-Authentik als test_oidc_verloop.py (geen netwerk):
 #        (1) Authentik onbereikbaar of fout ingesteld (issuer klopt niet, veld
@@ -136,7 +136,7 @@ def test_intrekken_als_actielog_faalt(monkeypatch, caplog):
         raise RuntimeError("logboek weg")
     monkeypatch.setattr(actielog, "log_actie", stuk)
     monkeypatch.setattr(auth, "_sv_cache", (0.0, None))
-    assert auth.trek_sessies_in("jonas") == 4
+    assert auth.trek_sessies_in("alice") == 4
     assert "niet in actielog" in caplog.text
     assert auth._sv_cache[1] == 4
 

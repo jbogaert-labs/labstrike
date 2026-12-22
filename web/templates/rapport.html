@@ -29,7 +29,7 @@
            margin: 0; font-size: 10.5pt; line-height: 1.45; }
     main { max-width: 900px; margin: 0 auto; padding: 24px; }
     h1 { font-size: 22pt; margin: 0 0 4px; }
-    /* Klantstijl (backlog A1): --accent = gevalideerde #rrggbb van de opdracht. */
+    /* Klantstijl: --accent = gevalideerde #rrggbb van de opdracht. */
     :root { --accent: {{ stijl.kleur }}; }
     h2 { font-size: 14pt; margin: 28px 0 10px; padding-bottom: 4px; border-bottom: 2px solid var(--accent); }
     .voorblad { border-top: 6px solid var(--accent); padding-top: 12px; }
@@ -119,7 +119,7 @@
     <div><b>{{ aantal_open }}</b>{{ t.open }}</div>
     <div><b>{{ aantal_dicht }}</b>{{ t.afgesloten }}</div>
   </div>
-  {# Backlog E10: trend t.o.v. het vorige rapport (enkel als er een is). #}
+  {# Trend t.o.v. het vorige rapport (enkel als er een is). #}
   {% if trend %}<p>{{ trend.zin }}</p>{% endif %}
   <table>
     <tr><th>{{ t.ernst }}</th><th class="num">{{ t.open }}</th>{% if trend %}<th class="num">{{ t.vorig }}</th>{% endif %}<th class="num">{{ t.afgesloten }}</th></tr>
@@ -175,7 +175,7 @@
   <p>{{ t.geen_bevindingen }}</p>
   {% endif %}
 
-  {# Backlog E6: overzicht van de aanvaarde risico's (tot wanneer + reden). #}
+  {# Overzicht van de aanvaarde risico's (tot wanneer + reden). #}
   {% if aanvaard %}
   <h3>{{ t.h_aanvaard }}</h3>
   <p class="muted">{{ t.aanvaard_intro }}</p>
@@ -208,7 +208,7 @@
           {% if i.cvss_vector %}<span class="muted">{{ i.cvss_vector }}</span>{% endif %}
           <span class="muted">({{ t.cvss_bron }}: {{ i.cvss_bron }})</span></td></tr>
       <tr><td>{{ t.status }}</td><td>{{ i.status }}</td></tr>
-      {# Backlog E6: termijn van een open bevinding; tot wanneer een risico aanvaard is. #}
+      {# Termijn van een open bevinding; tot wanneer een risico aanvaard is. #}
       {% if i.termijn %}<tr><td>{{ t.termijn }}</td><td>{{ i.termijn }}</td></tr>{% endif %}
       {% if i.aanvaard %}<tr><td>{{ t.aanvaard_tot }}</td><td>{{ i.aanvaard.tot }}{% if i.aanvaard.reden %} · {{ t.reden }}: {{ i.aanvaard.reden }}{% endif %}</td></tr>{% endif %}
       <tr><td>{{ t.eerst_gezien }} / {{ t.laatst_gezien }}</td><td>{{ i.eerst }} / {{ i.laatst }}</td></tr>
@@ -219,7 +219,7 @@
       {% if i.bewijs %}<pre>{{ i.bewijs }}</pre>{% endif %}
       {% if i.commando %}<div class="muted" style="margin-top:4px">{{ t.commando }}:</div><pre>{{ i.commando }}</pre>{% endif %}
     </div>
-    {# Backlog A3: CVE's van de gevonden versie + herstelvoorstel met prioriteit. #}
+    {# CVE's van de gevonden versie + herstelvoorstel met prioriteit. #}
     {% if i.cve and i.cve.aantal %}
     <div class="veld"><span class="lbl">{{ t.bekende_cves }}</span>
       {{ i.cve.product }} {{ i.cve.version }} · {{ i.cve.aantal }} CVE

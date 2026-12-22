@@ -73,7 +73,7 @@
     .tegels { display:flex; gap:10px; flex-wrap:wrap; }
     .tegel { flex:1 1 160px; border:1px solid var(--rand); border-radius:8px; padding:10px 12px; }
     .tegel b { font-size:22px; display:block; }
-    /* Backlog D3: KPI-tegels zijn links naar een tab; kleur enkel bij aandacht. */
+    /* KPI-tegels zijn links naar een tab; kleur enkel bij aandacht. */
     .kpi { margin:10px 0 12px; }
     .kpi a.tegel { color:inherit; text-decoration:none; flex:1 1 120px; }
     .kpi a.tegel:hover { border-color:var(--grijs-rand); }
@@ -223,7 +223,7 @@
     <div class="banner" style="background:var(--blauw-vlak-5);color:var(--blauw-tekst);border-color:var(--blauw-rand)">
       {{ _t('idx.actieve_opdr') }}: <b>{{ opdr.naam }}</b> · scope {{ opdr.scope_subnets | join(', ') }}
       · max {{ opdr.max_destructiveness }} · <a href="/opdrachten">{{ _t('idx.opdr_beheren') }}</a>
-      {# Backlog G7: mag er nu iets draaien binnen de opdracht (tijd, dagvenster,
+      {# Mag er nu iets draaien binnen de opdracht (tijd, dagvenster,
          toestemming)? Zo zie je naast de STOP-knop meteen waarom er niets loopt. #}
       {% set nu = opdracht_nu_open(opdr) %}
       <br><span id="nu-open">{% if nu.open %}<span class="ok">● {{ _t('idx.nu_open') }}</span>
@@ -356,7 +356,7 @@
        data-tab; een klein script toont enkel de gekozen groep en onthoudt de keuze
        (#tab in de URL + localStorage). Zonder JavaScript zie je gewoon alles.
        Noodrem, status en venster hierboven blijven altijd zichtbaar. #}
-    {# Backlog D3: KPI-kop. Eén rij kerncijfers; elke tegel linkt naar de tab waar
+    {# KPI-kop. Eén rij kerncijfers; elke tegel linkt naar de tab waar
        het detail staat. Rood/geel enkel als er iets aandacht vraagt. #}
     {% if not licht or open_findings %}
     <div class="tegels kpi" aria-label="{{ _t('idx.kpi') }}">
@@ -379,7 +379,7 @@
     </nav>
 
     <section data-tab="doelen">
-      {# Backlog B2: doelen die niet meer in de CF-inventaris staan. Enkel een voorstel:
+      {# Doelen die niet meer in de CF-inventaris staan. Enkel een voorstel:
          er wordt nooit iets automatisch weggehaald. #}
       {% if cf_verdwenen %}
       <div class="flash" style="border-color:var(--geel-rand-4)">
@@ -499,7 +499,7 @@
     {% if not licht or open_findings %}
     <section data-tab="bevindingen">
       <h2>{{ _t('idx.open_bev') }}
-        {# Backlog D1: over termijn = verlopen handmatige deadline of verlopen SLA. #}
+        {# Over termijn = verlopen handmatige deadline of verlopen SLA. #}
         {% if verlopen_deadlines %}<span class="verweesd" style="font-size:14px">· ⏰ {{ _t('idx.n_over', n=verlopen_deadlines) }}</span>{% endif %}
         <form class="inline" action="/ai/beoordeel-open" method="post" style="float:right"
               data-bevestig="{{ _t('idx.ai_bev') }}">
@@ -543,7 +543,7 @@
       {% elif sweep.interval_min %}
       <p class="muted" style="margin-top:0">{{ _t('idx.sweep_interval', n=sweep.interval_min) }}</p>
       {% endif %}
-      {# Backlog D1: SLA-beleid + wat over termijn is, langst over eerst. Ingeklapt:
+      {# SLA-beleid + wat over termijn is, langst over eerst. Ingeklapt:
          de volledige lijst staat hieronder; dit is de "wat eerst"-weergave. #}
       <p class="muted" style="margin:0 0 .4em">{{ _t('idx.termijn_uitleg') }}
         ({% for e, d in sla_beleid.items() %}{{ e|_w|lower }} {{ d }} d{% if not loop.last %}, {% endif %}{% else %}{{ _t('idx.sla_uit') }}{% endfor %}; <code>SLA_DAGEN</code>).</p>
@@ -563,7 +563,7 @@
         </table>
       </details>
       {% endif %}
-      {# Backlog E9: enkel de bevindingen waarvan jij eigenaar bent (server-side filter). #}
+      {# Enkel de bevindingen waarvan jij eigenaar bent (server-side filter). #}
       {% if mijn_ingelogd %}
       <p class="mijn-balk">{% if mijn %}{{ _th('idx.enkel_jouw', n=mijn_aantal) }} · <a href="/#bevindingen">{{ _t('idx.alles_tonen') }}</a>
         {% else %}<a href="/?mijn=1#bevindingen">{{ _t('idx.mijn', n=mijn_aantal) }}</a> <span class="muted">· {{ _t('idx.eigenaar_jij') }}</span>{% endif %}</p>
@@ -571,7 +571,7 @@
       <p class="muted">{{ _t('idx.mijn_login') }}</p>
       {% endif %}
       {% if open_tabel %}
-      {# Backlog B4: filterbalk (zoeken, ernst) via /static/app.js; puur weergave. #}
+      {# Filterbalk (zoeken, ernst) via /static/app.js; puur weergave. #}
       <table data-filter>
         <tr><th>{{ _t('alg.ernst') }}</th><th>{{ _t('alg.doel') }}</th><th>{{ _t('alg.bevinding') }}</th><th>{{ _t('alg.status') }}</th><th>{{ _t('alg.ai_oordeel') }}</th><th>{{ _t('doel.ai_score') }}</th><th>Triage <span class="muted">· {{ _t('doel.handmatig') }}</span></th></tr>
         {% for f in open_tabel %}
@@ -585,7 +585,7 @@
             {# Opvolgen: eigenaar + deadline (rood als verlopen). Aanpassen + hertesten
                gebeurt op de detailpagina van het doel. #}
             {% if f.eigenaar %}<br><span class="muted">{{ f.eigenaar }}</span>{% endif %}
-            {# Backlog D1: termijn (deadline of SLA): rood = over, geel = ≤ 7 dagen. #}
+            {# Termijn (deadline of SLA): rood = over, geel = ≤ 7 dagen. #}
             {% set tm = f.termijn %}
             {% if tm %}<br><span class="{% if tm.staat == 'over' %}verweesd{% elif tm.staat == 'bijna' %}warn{% else %}muted{% endif %}" title="{{ _t('idx.handm_deadline') if tm.bron == 'deadline' else _t('idx.sla_ernst') }}">
               ⏰ {% if tm.staat == 'over' %}{{ _t('doel.d_over', n=-tm.rest) }}{% else %}{{ _t('doel.d_nog', n=tm.rest) }}{% endif %} · {{ _t('idx.tegen') if tm.bron == 'deadline' else 'SLA' }} {{ tm.vervalt.strftime('%d-%m-%Y') }}</span>{% endif %}
@@ -601,7 +601,7 @@
                 {% for s in triage_statussen %}<option value="{{ s }}"{% if s == f.status %} selected{% endif %}>{{ s|_w }}{% if s in triage_afsluitend %} ({{ _t('doel.sluit') }}){% endif %}</option>{% endfor %}
               </select>
               <input name="notitie" placeholder="{{ _t('idx.reden') }}" size="10">
-              {# Backlog D2: vervaldatum, enkel gebruikt bij 'Geaccepteerd risico'. #}
+              {# Vervaldatum, enkel gebruikt bij 'Geaccepteerd risico'. #}
               <input type="date" name="risico_tot" title="{{ _t('doel.risico_tot', n=risico_max_dagen) }}">
               <button type="submit" class="secondary">{{ _t('doel.zet') }}</button>
             </form>
@@ -642,7 +642,7 @@
                 {% for s in triage_statussen %}<option value="{{ s }}"{% if s == 'Buiten scope' %} selected{% endif %}>{{ s|_w }}{% if s in triage_afsluitend %} ({{ _t('doel.sluit') }}){% endif %}</option>{% endfor %}
               </select>
               <input name="notitie" placeholder="{{ _t('idx.reden') }}" size="10">
-              {# Backlog D2: vervaldatum, enkel gebruikt bij 'Geaccepteerd risico'. #}
+              {# Vervaldatum, enkel gebruikt bij 'Geaccepteerd risico'. #}
               <input type="date" name="risico_tot" title="{{ _t('doel.risico_tot', n=risico_max_dagen) }}">
               <button type="submit" class="secondary">{{ _t('doel.zet') }}</button>
             </form>
@@ -996,7 +996,7 @@
 
     {% if not licht or runs %}
     <section data-tab="runs">
-      {# Backlog B9: oudere runs via de gepagineerde lijst /runs. #}
+      {# Oudere runs via de gepagineerde lijst /runs. #}
       <h2>{{ _t('idx.recente_runs') }} <span class="muted">· {{ _t('idx.laatste25') }} · <a href="/runs">{{ _t('idx.alle_runs') }}</a></span></h2>
       {% if runs %}
       <table>

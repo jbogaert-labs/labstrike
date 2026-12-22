@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_schema_idempotent.py  -  Schema-update twee keer (backlog S1)
+# tests/test_schema_idempotent.py  -  Schema-update twee keer
 # =============================================================================
 # WAT:   met test-DB (die het schema al één keer kreeg): db/schema.sql en de seeds
 #        nog eens draaien geeft geen fout, en daarna zijn tabellen, kolommen,

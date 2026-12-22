@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_watchdog_randen.py  -  Watchdog bij rare DB-waarden (backlog P4)
+# tests/test_watchdog_randen.py  -  Watchdog bij rare DB-waarden
 # =============================================================================
 # WAT:   (1) een hartslag of starttijd in de toekomst houdt een run niet eeuwig op
 #            'bezig': dan telt created_at, en de reden zegt waarom;

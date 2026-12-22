@@ -1,5 +1,5 @@
 # =============================================================================
-# backend/opdrachtwacht.py  -  Melding als de actieve opdracht afloopt (backlog F7)
+# backend/opdrachtwacht.py  -  Melding als de actieve opdracht afloopt
 # =============================================================================
 # WAT:   Kijkt (elk uur, vanuit de risico-lus) naar de ACTIEVE opdracht en stuurt
 #        één ntfy-melding als:
@@ -103,7 +103,7 @@ def _controleer(nu: datetime) -> str | None:
     if _al_gemeld(e["id"], actie, sleutel):
         return None
     if s == "verlopen":
-        # Backlog K8: het opdracht-NUMMER, niet de naam. WAAROM: ntfy kan een externe
+        # Het opdracht-NUMMER, niet de naam. WAAROM: ntfy kan een externe
         # server zijn (ntfy.sh); de naam bevat vaak de klant. Zo doet rundiff.py het
         # al. De naam staat op /opdrachten.
         # ntfy in de taal van de box (APP_TAAL): sjabloon(…, None) vertaalt de NL-zin.

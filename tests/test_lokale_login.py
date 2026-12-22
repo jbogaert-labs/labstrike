@@ -10,7 +10,7 @@
 #            (lezen = POST geweigerd, beheer = door);
 #        (4) uitschakelen beëindigt een lopende sessie;
 #        (5) het actielogboek bevat het wachtwoord en de code niet.
-# WAAROM: Jonas (1-12): lokale aanmelding met MFA moet altijd werken naast Authentik.
+# WAAROM: lokale aanmelding met MFA moet altijd werken naast Authentik.
 # =============================================================================
 import os
 import time
@@ -147,5 +147,5 @@ def test_db_weg_geeft_geen_500(client, monkeypatch):
     def boem(*a, **k):
         raise RuntimeError("db weg")
     monkeypatch.setattr(db, "query", boem)
-    r = client.post("/auth/lokaal", data={"gebruiker": "jonas", "wachtwoord": W, "mfa_token": "123456"})
+    r = client.post("/auth/lokaal", data={"gebruiker": "alice", "wachtwoord": W, "mfa_token": "123456"})
     assert r.status_code == 503 and "db weg" not in r.text

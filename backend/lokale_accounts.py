@@ -15,7 +15,7 @@
 #          python -m backend.lokale_accounts uitschakelen|inschakelen <naam>
 #          python -m backend.lokale_accounts lijst
 #
-# WAAROM: Jonas (1-12), voor alle projecten: "Authentik/LDAP is een toevoeging,
+# WAAROM, voor alle projecten: "Authentik/LDAP is een toevoeging,
 #        geen omzetting." Lokale aanmelding met MFA moet altijd blijven werken:
 #        als Authentik of nginx plat ligt, voor API-clients en extensies. Tot nu toe
 #        kon je enkel via Authentik binnen; lag dat plat, dan kon niemand iets doen.
@@ -333,7 +333,7 @@ def lijst() -> list[dict]:
 
 
 # -----------------------------------------------------------------------------
-# Inloggen (backlog V2)
+# Inloggen
 # -----------------------------------------------------------------------------
 class LoginFout(Exception):
     """Login geweigerd. Altijd dezelfde tekst naar buiten: we verklappen niet of
@@ -531,9 +531,9 @@ def aantal_actief() -> int:
 # -----------------------------------------------------------------------------
 # Koppelen met Authentik (V4): enkel expliciet, nooit op naam of e-mail
 # -----------------------------------------------------------------------------
-# WAAROM (principe Jonas 1-12): een SSO-login mag nooit vanzelf een bestaand account
-# overnemen. Wie heet "jonas" in Authentik is niet automatisch het lokale account
-# "jonas": anders kan wie in Authentik die naam krijgt, binnen als iemand anders.
+# WAAROM (principe 1-12): een SSO-login mag nooit vanzelf een bestaand account
+# overnemen. Wie heet "alice" in Authentik is niet automatisch het lokale account
+# "alice": anders kan wie in Authentik die naam krijgt, binnen als iemand anders.
 # Koppelen vraagt dus een SSO-sessie ÉN opnieuw wachtwoord + MFA van het lokale account.
 class KoppelFout(Exception):
     """Koppelen kan niet; de tekst mag de gebruiker zien."""
@@ -574,7 +574,7 @@ def ontkoppel(naam: str) -> None:
 
 
 # -----------------------------------------------------------------------------
-# API-tokens (backlog V5)
+# API-tokens
 # -----------------------------------------------------------------------------
 # WAAROM: extensies en API-clients kunnen geen browser-login met MFA doen. Een
 # token hoort bij één lokaal account, krijgt diens rol en stopt als het account

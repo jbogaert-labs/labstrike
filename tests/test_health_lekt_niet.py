@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_health_lekt_niet.py  -  /health en /metrics lekken niets (backlog T3)
+# tests/test_health_lekt_niet.py  -  /health en /metrics lekken niets
 # =============================================================================
 # WAT:   /health en /metrics staan buiten de login. Met een DB-fout die een pad,
 #        IP en wachtwoord noemt, een kapotte toestand() en een ORCH_VERSIE vol
