@@ -72,7 +72,7 @@ def test_lopende_pogingen_tellen_mee():
 
 @pytest.mark.parametrize("fout", [None, RuntimeError, la.LoginBezet])
 def test_geslaagd_of_storing_telt_niet(fout):
-    def f():
+    def f(*a):
         if fout:
             raise fout()
         return "ok"
@@ -89,7 +89,7 @@ def test_geslaagde_login_wist_eerdere_fouten_niet():
     for _ in range(2):
         with pytest.raises(la.LoginFout):
             asyncio.run(auth._met_rem(_req(), _fout))
-    asyncio.run(auth._met_rem(_req(), lambda: "ok"))
+    asyncio.run(auth._met_rem(_req(), lambda *a: "ok"))
     assert len(auth._ip_pogingen["10.0.20.9"]) == 2
 
 

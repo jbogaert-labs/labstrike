@@ -1121,7 +1121,8 @@ def _poging_terug(bewijs: tuple[str, float]) -> None:
 
 
 async def _met_rem(request: Request, functie, *args):
-    """Voer een controle van wachtwoord + code uit binnen de rem per adres. Gooit
+    """Voer een controle van wachtwoord + code uit binnen de rem per adres; het adres
+    gaat als laatste argument mee (voor het slot van het account). Gooit
     TeVeelPogingen zonder te rekenen als het adres aan zijn grens zit."""
     from starlette.concurrency import run_in_threadpool
     from . import lokale_accounts
@@ -1129,7 +1130,7 @@ async def _met_rem(request: Request, functie, *args):
     if bewijs is None:
         raise TeVeelPogingen()
     try:
-        uit = await run_in_threadpool(functie, *args)
+        uit = await run_in_threadpool(functie, *args, bewijs[0])
     except lokale_accounts.LoginFout:
         raise                       # enkel dit telt als mislukte poging
     except Exception:

@@ -1020,8 +1020,12 @@ CREATE INDEX IF NOT EXISTS idx_rapport_momenten_opdracht ON rapport_momenten (op
 -- werken, ook als Authentik of nginx plat ligt. Beheer via
 -- 'python -m backend.lokale_accounts'. Geen standaardaccount.
 --   wachtwoord_hash   : 'scrypt$n$r$p$zout$hash', nooit het wachtwoord zelf
---   totp_geheim       : MFA-geheim (base32); laatste_totp_stap = elke code maar één keer
---   mislukt/slot_tot  : tijdelijk slot na herhaalde mislukte pogingen (V2)
+--   totp_geheim       : MFA-geheim, versleuteld ('v1:...', backend/geheimkluis.py, context
+--                       'totp/<naam>'). Oude waarden in klare tekst versleutelt de app bij
+--                       het opstarten (de sleutel staat bewust niet in de DB)
+--   laatste_totp_stap : elke code werkt maar één keer
+--   mislukt/slot_tot  : fouten op rij; na de grens op slot tot slot_tot. Tijdens een slot
+--                       telt mislukt de nog toegelaten controles
 --   oidc_sub          : enkel gezet na EXPLICIET koppelen in "Mijn account" (V4),
 --                       nooit automatisch op naam of e-mail
 -- Idempotent.

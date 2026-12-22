@@ -141,9 +141,10 @@ or the reverse proxy is down.
 | Signed out after every restart | `config/session_secret` is missing | Create it, see [5](#5-rotating-secrets) |
 | "Authentik unreachable", or Authentik is down | Authentik server down or unreachable from the container | STOP still works. Need the buttons: sign in with a **local account** at `http://10.0.0.5:8090/auth/aanmelden` (the 502 page links to it too). Only if there is no local account: emergency valve `AUTH_ENABLED=false` and restart; the dashboard is then open to everyone on the LAN, so go straight back to `auto` and create a local account first. |
 | NPM/nginx is down | Proxy down; forward auth does not work | Go directly to `:8090` and sign in locally. |
-| Local sign-in says "incorrect" even with the right details | Your phone clock is more than 30 s off (a locked account still accepts the correct password and code) | Set the phone clock to automatic; `wachtwoord <name>` resets the password and the failure counter |
+| Local sign-in says "incorrect" even with the right details | Your phone clock is more than 30 s off, or the account is locked and its remaining checks are used up | Set the phone clock to automatic; `ontgrendelen <name>` lifts the lock, `wachtwoord <name>` also resets the password |
 | "Sign-in is busy" (HTTP 503) on the sign-in page | More sign-ins at once than `LOKAAL_MAX_HASHES` allows | Try again after a few seconds |
 | "Too many attempts" (HTTP 429) on the sign-in page | More than `LOKAAL_IP_POGINGEN` failed attempts from your address within `LOKAAL_SLOT_MIN` minutes | Wait `LOKAAL_SLOT_MIN` minutes, or restart the orchestrator (the counter lives in memory) |
+| Local sign-in says "database unreachable?" and the log mentions the secret store | The key in `GEHEIM_SLEUTEL_FILE` is not the one the MFA secrets were stored with (for example after a restore) | Put the old key back, or run `mfa-opnieuw <name>` per account |
 | Lost the phone with the authenticator | MFA secret gone | Run `mfa-opnieuw <name>` and add the new secret to the app; also review your API tokens |
 
 STOP always keeps working through `config/SCHEDULER_STOP`, also without signing in.
@@ -157,6 +158,7 @@ written to the action log, never the password or the secret:
 python -m backend.lokale_accounts aanmaken <name> [--rol beheer|lezen]   # create
 python -m backend.lokale_accounts lijst                                  # list
 python -m backend.lokale_accounts wachtwoord <name>       # new password, also lifts a lock
+python -m backend.lokale_accounts ontgrendelen <name>     # lift a lock, password unchanged
 python -m backend.lokale_accounts mfa-opnieuw <name>      # new MFA secret
 python -m backend.lokale_accounts uitschakelen|inschakelen <name>        # disable / enable
 python -m backend.lokale_accounts ontkoppelen <name>      # remove the link with Authentik
@@ -170,7 +172,12 @@ python -m backend.lokale_accounts token-maken <name> [--label x] | tokens <name>
   `aanmaken` and `mfa-opnieuw` a secret and an `otpauth://` link for your authenticator app
   (Aegis, Google Authenticator, 1Password, ...) are shown once. Each code works only once.
 - **Lock**: after `LOKAAL_SLOT_POGINGEN` (default 5) failed attempts the account is locked
-  for `LOKAAL_SLOT_MIN` (default 15) minutes.
+  for `LOKAAL_SLOT_MIN` (default 15) minutes. During the lock only a few more attempts are
+  checked (2 per address, 4 x `LOKAAL_SLOT_POGINGEN` in total); the right password and code
+  together lift the lock. After that nothing is checked until the lock ends or an
+  administrator runs `ontgrendelen <name>`.
+- **MFA secret** is stored encrypted with the key in `GEHEIM_SLEUTEL_FILE` (see
+  [configuration](configuration.md)). Back that key up together with the database.
 - **Role** comes from the account (`beheer` = admin or `lezen` = read-only), not from
   Authentik groups. Disabling an account ends a running session within 15 s.
 - **Linking with Authentik** never happens by itself, not even when the names match. To link:

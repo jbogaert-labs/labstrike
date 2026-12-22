@@ -291,6 +291,12 @@ def _startup():
         engagements.migreer_homelab()
     except Exception as e:
         _log.error("opdrachten-migratie mislukt (fail-safe: zonder actieve opdracht draait niets): %s", e)
+    # MFA-geheimen van lokale accounts van vóór de versleuteling nu versleutelen.
+    try:
+        from . import lokale_accounts
+        lokale_accounts.versleutel_bestaande()
+    except Exception as e:
+        _log.warning("MFA-geheimen niet nagekeken: %s", type(e).__name__)
     # Backlog G3: oude toestemmingsdocumenten/logo's (van vóór #97) op 600/700 zetten.
     try:
         engagements.beveilig_opslag()
