@@ -1129,10 +1129,12 @@ def _terug(terug: str, query: str) -> str:
     alleen '/targets/<cijfers>' toe, zodat 'terug' nooit een open redirect naar een
     andere site of pagina wordt."""
     import re
-    basis = terug if re.fullmatch(r"/targets/\d+", terug or "") else "/"
+    # Het pad wordt opnieuw opgebouwd uit het nummer; de tekst van het formulier gaat er nooit in.
+    m = re.fullmatch(r"/targets/(\d{1,18})", terug or "")
+    basis = f"/targets/{int(m[1])}" if m else "/"
     # De waarde coderen: een reden met '&', '#', '+' of '%' werd anders afgekapt.
     sleutel, _, waarde = query.partition("=")
-    return f"{basis}?{sleutel}={quote(waarde, safe=':,')}"
+    return basis + "?" + (sleutel + "=" + quote(waarde, safe=":,"))
 
 
 def _doel_bestaat(target_id: int) -> bool:

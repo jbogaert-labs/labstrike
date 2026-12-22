@@ -179,3 +179,10 @@ def test_geweigerde_run_geeft_zijn_nummer_terug(doel):
     assert res["status"] == "geblokkeerd" and res["run_id"]
     rij = db.query("SELECT status, command FROM attack_runs WHERE id = %s", (res["run_id"],))[0]
     assert rij["status"] == "geblokkeerd" and rij["command"] == res["reden"]
+
+
+@pytest.mark.parametrize("terug", ["https://example.org/targets/4", "//example.org", "/targets/4/../x", "/targets/4\n",
+                                   "/targets/", "/runs/4", ""])
+def test_terug_gaat_enkel_naar_een_doel_of_het_dashboard(terug):
+    assert main._terug(terug, "run=bezig") == "/?run=bezig"
+    assert main._terug("/targets/4", "run=bezig") == "/targets/4?run=bezig"

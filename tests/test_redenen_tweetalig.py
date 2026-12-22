@@ -20,7 +20,7 @@ from backend import i18n
 WORTEL = Path(__file__).resolve().parents[1]
 # Waarden die in beide talen hetzelfde zijn (namen, instellingen, protocollen).
 NEUTRAAL = re.compile(
-    r"^(\W|\{\}|v\d*|account|database|container|cipher|parameter|bits|http|ssl|off|on|true|pve|OpenSSH|Docker|API|"
+    r"^(\W|v\d*|account|database|container|cipher|parameter|bits|http|ssl|off|on|true|pve|OpenSSH|Docker|API|"
     r"Proxmox|VE|Portainer|PermitRootLogin|PasswordAuthentication|MaxAuthTries|agent\.version|listen_addresses|"
     r"bind_address|have_ssl|ssl_min_protocol_version|enable_signup)+$")
 # Geen schermtekst: de Docker-proxy (Engels API-antwoord), de testcrash in het
