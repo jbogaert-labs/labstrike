@@ -46,6 +46,10 @@ as release notes; the app shows them on *About & updates*.
 - **Self-update** refuses a release tag that moved since this installation first saw it, or that is
   not on the default branch. With `deploy/release-signers` present, the tag must also be signed by
   one of those SSH keys. See *Verifying releases* in `docs/updaten.md`.
+- **Audit logins** (Proxmox, Authentik, MySQL/MariaDB) remember the server's certificate at the
+  first login and stop when it changes, before anything is sent. A renewed certificate from a
+  public CA for the configured host name is accepted. After an expected change, run
+  `python -m backend.certpin vergeet <ip>:<port>`. MySQL/MariaDB audit logins require TLS.
 - **Local accounts**: the lock after `LOKAAL_SLOT_POGINGEN` failed sign-ins allows a small fixed
   number of checks until it ends; the right password and code, or the new command
   `python -m backend.lokale_accounts ontgrendelen <name>`, lifts it. A lock is written to the

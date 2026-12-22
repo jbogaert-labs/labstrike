@@ -1354,3 +1354,12 @@ CREATE TABLE IF NOT EXISTS codescan_runs (
     fout           TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_codescan_runs_project ON codescan_runs(project, id DESC);
+
+-- cert_vastgelegd (22-12): fingerprint of the server certificate seen at the first audit
+-- login on an address (backend/certpin.py). A later login goes ahead only when the server
+-- shows the same certificate. Idempotent.
+CREATE TABLE IF NOT EXISTS cert_vastgelegd (
+    adres          TEXT PRIMARY KEY,             -- ip:port
+    vingerafdruk   TEXT NOT NULL,                -- SHA-256 of the DER certificate
+    vastgelegd_op  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
