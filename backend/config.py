@@ -340,6 +340,13 @@ class Config:
     AUTH_PROXY_IPS = [
         p.strip() for p in os.environ.get("AUTH_PROXY_IPS", "").split(",") if p.strip()
     ]
+    # Reverse proxy('s) waarvan het doorgestuurde client-adres (X-Forwarded-For) vertrouwd
+    # wordt, komma-gescheiden IP's/subnetten. Dat adres telt voor de rem op aanmelden en
+    # staat in het actielogboek. AUTH_PROXY_IPS telt vanzelf mee. Van elk ander adres
+    # wordt de header genegeerd. Geeft geen login-rechten (dat doet enkel AUTH_PROXY_IPS).
+    WEB_PROXY_IPS = [
+        p.strip() for p in os.environ.get("WEB_PROXY_IPS", "").split(",") if p.strip()
+    ]
     # Forward-auth: header met de gebruikersnaam (enkel vertrouwd van AUTH_PROXY_IPS).
     AUTH_PROXY_USER_HEADER = os.environ.get("AUTH_PROXY_USER_HEADER", "X-authentik-username").strip().lower()
     # Forward-auth: header met de groepen ('a|b|c').

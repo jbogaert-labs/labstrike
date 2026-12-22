@@ -70,4 +70,6 @@ EXPOSE 8000
 
 # uvicorn serveert de FastAPI-app. 1 worker is genoeg voor een homelab-tool en
 # houdt de in-memory toestand simpel.
-CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# --no-proxy-headers: X-Forwarded-For verwerkt de app zelf (auth.client_adres), enkel van
+# de ingestelde proxy.
+CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers"]

@@ -37,7 +37,7 @@ def _schoon(monkeypatch):
 
 
 def _req(ip="10.0.20.9"):
-    return SimpleNamespace(client=SimpleNamespace(host=ip))
+    return SimpleNamespace(scope={"client": (ip, 1), "headers": []})
 
 
 def _fout(*a):

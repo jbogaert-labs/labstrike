@@ -87,7 +87,7 @@ services:
     # Meer nodig (bv. heel grote rapporten)? Zet ORCH_MEM_LIMIT in .env.
     mem_limit: ${ORCH_MEM_LIMIT:-2g}
     pids_limit: 512
-    command: ["sh", "-c", "exec uvicorn backend.main:app --host 0.0.0.0 --port 8000"]
+    command: ["sh", "-c", "exec uvicorn backend.main:app --host 0.0.0.0 --port 8000 --no-proxy-headers"]
     # Gepubliceerde poort: BIND_ADDRESS=127.0.0.1 in .env houdt de UI lokaal (bv. achter
     # een eigen reverse proxy). Standaard 8090, gelijk aan .env.example (WEB_PORT) van de
     # git-stack; enkel de Lokale-AI-plugin wijkt uit naar 8091 (draait naast die stack).
@@ -143,6 +143,8 @@ services:
       # --- Login: verplicht; lokale accounts met MFA. Geen proxy-headers vertrouwd. ---
       AUTH_ENABLED: auto
       AUTH_PROXY_IPS: ""
+      # Adres van je reverse proxy: enkel van daar telt X-Forwarded-For.
+      WEB_PROXY_IPS: ${WEB_PROXY_IPS:-}
       # --- Vaste veiligheidsstand (niet via .env te wijzigen) ---
       SCHEDULER_ENABLED: "false"
       SCHEDULER_INCLUDE_DESTRUCTIVE: "false"
