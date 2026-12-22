@@ -228,3 +228,10 @@ def test_database_weg_geeft_de_standaardstijl(monkeypatch):
         assert u.instellingen() == u._leeg() and u.css() == "" and u.logo_url() == ""
     finally:
         u.wis_cache()
+
+
+@pytest.mark.parametrize("terug,pad", [("/targets/4?x=1", "/targets/4?x=1"), ("//a.example", "/"), ("/\\a.example", "/"),
+                                       ("/\t/a.example", "/"), ("https://a.example/", "/"), ("", "/")])
+def test_terug_blijft_op_deze_site(terug, pad):
+    from backend.uiterlijk_web import eigen_pad
+    assert eigen_pad(terug) == pad

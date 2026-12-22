@@ -25,6 +25,19 @@ die map. Enkel deze variabelen werken daar; andere sleutels worden genegeerd:
 De planner, destructieve tests en de koppeling met ClusterForge staan uit in deze editie en zijn niet
 aan te zetten in `.env`.
 
+## Huisstijl
+
+Elke gebruiker kiest bovenaan de pagina donker, licht of volgens het systeem. De rest stelt een
+beheerder in onder *Over & updates* → *Huisstijl*, voor iedereen:
+
+- **Accentkleur** voor knoppen, links en randen. Links en randen worden per modus aangepast waar
+  dat nodig is, zodat ze leesbaar blijven.
+- **Achtergrond**: één foto (PNG, JPEG of WebP, tot 5 MB). Je kunt ze uitzetten zonder ze te verliezen.
+- **Logo** bovenaan elke pagina (PNG, JPEG of WebP, tot 1 MB).
+
+Dit staat in de database en zit dus in een back-up. De stijl van de klantrapporten staat hier los
+van; die stel je in per opdracht.
+
 ## Volledige stack
 
 Alle instellingen staan als omgevingsvariabelen in `config/config.env`. Geheimen nooit

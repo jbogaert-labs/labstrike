@@ -1617,7 +1617,7 @@
   "stijl.achtergrond": "Achtergrond",
   "stijl.achtergrond_uitleg": "Eén foto die het hele scherm vult. PNG, JPEG of WebP, tot 5 MB.",
   "stijl.logo": "Logo",
-  "stijl.logo_uitleg": "Staat bovenaan elke pagina en op de loginpagina. PNG, JPEG of WebP, tot 1 MB.",
+  "stijl.logo_uitleg": "Staat bovenaan elke pagina. PNG, JPEG of WebP, tot 1 MB.",
   "stijl.bewaar": "Bewaren",
   "stijl.upload": "Uploaden",
   "stijl.standaard": "Standaard terugzetten",

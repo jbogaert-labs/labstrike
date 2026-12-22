@@ -15,7 +15,7 @@
 # =============================================================================
 from __future__ import annotations
 
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -94,11 +94,23 @@ def beeld(deel: str, v: str = ""):
     return Response(b[0], media_type=b[1], headers=_CACHE if v else {"Cache-Control": "no-cache"})
 
 
+def eigen_pad(terug: str) -> str:
+    """Het adres als het een pad op deze site is, anders het dashboard. WAAROM: anders kan
+    een formulier van elders de browser naar een andere site sturen. Een browser leest '\\'
+    als '/' en laat tabs en regeleinden weg, dus die gaan er eerst uit."""
+    pad = "".join(c for c in terug.replace("\\", "/") if c.isprintable())
+    if not pad.startswith("/") or pad.startswith("//"):
+        return "/"
+    delen = urlsplit(pad)
+    if not delen.netloc and not delen.scheme:
+        return pad
+    return "/"
+
+
 @router.post("/thema")
 def kies_thema(thema: str = Form(""), terug: str = Form("/")):
     """Eigen thema, bewaard in een cookie zoals de taal. 'terug' moet een eigen pad zijn."""
-    pad = terug if terug.startswith("/") and not terug.startswith("//") and "\\" not in terug else "/"
-    r = RedirectResponse(pad, status_code=303)
+    r = RedirectResponse(eigen_pad(terug), status_code=303)
     if thema in uiterlijk.THEMAS:
         r.set_cookie(uiterlijk.COOKIE, thema, max_age=365 * 24 * 3600, httponly=True, samesite="lax",
                      secure=config.AUTH_COOKIE_SECURE)

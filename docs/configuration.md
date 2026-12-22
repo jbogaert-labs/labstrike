@@ -25,6 +25,19 @@ Only these variables work there; other keys are ignored:
 Scheduler, destructive tests and the ClusterForge connection are off in this edition and cannot be
 switched on in `.env`.
 
+## Appearance
+
+Every user chooses dark, light or system at the top of the page. An administrator sets the rest
+under *About & updates* → *Appearance*, for everyone:
+
+- **Accent colour** for buttons, links and borders. Links and borders are adjusted per mode where
+  needed, so they stay readable.
+- **Background**: one picture (PNG, JPEG or WebP, up to 5 MB). It can be turned off without losing it.
+- **Logo** at the top of each page (PNG, JPEG or WebP, up to 1 MB).
+
+These are stored in the database, so they are part of a backup. The style of client reports is
+separate and is set per engagement.
+
 ## Full stack
 
 All settings are environment variables in `config/config.env`. Secrets are never put
