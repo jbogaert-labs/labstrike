@@ -75,7 +75,9 @@ confirmation checkbox). What happens (`deploy/self-update.sh`):
 1. The app writes `update/verzoek.json`; the path unit starts the script on the host.
 2. **Backup** in `backup/update-<time>/`: `db.dump` (pg_dump, verified), `config.tgz` and
    `commit.txt`. If the backup fails, nothing is changed.
-3. `git fetch --tags`; only a tag that really exists in origin is used.
+3. Only the requested tag is fetched. It must exist in origin, point to a commit on origin's
+   default branch and, when this installation already knew the tag, still point to the same
+   commit. See [Verifying releases](#verifying-releases).
 4. Checkout of the tag, schema + seeds (idempotent), rebuild of the orchestrator.
 5. **Health check**: `/health` must return 200 with the new commit within 2 minutes.
 6. If step 4 or 5 fails: **automatic rollback** (old commit, database from the dump,
@@ -88,6 +90,17 @@ following `main`: `rm deploy/.release-modus`.
 The script shares its lock with `auto-deploy.sh`: there is never more than one rollout at a
 time. Log: `/var/log/orchestrator-selfupdate.log` or `journalctl -u orchestrator-selfupdate`;
 the output of the latest update is also in `update/update.log` (live on the page).
+
+### Verifying releases
+
+- **Moved tag**: when a tag this installation already knew now points to another commit, the
+  update is refused. If the release was republished on purpose, delete the local tag
+  (`git tag -d vX.Y.Z`) and request the update again.
+- **Signed tags (optional)**: create `deploy/release-signers` on the host and the update only
+  accepts a tag signed with one of the SSH keys in it. It uses the `allowed signers` format of
+  `ssh-keygen`: one `<e-mail> <public key>` per line. Needs Git 2.34 or later and `ssh-keygen`
+  on the host. Sign releases with `git tag -s` (and `git config gpg.format ssh`,
+  `git config user.signingkey ~/.ssh/<key>.pub`); an unsigned or lightweight tag is refused.
 
 ### Manual recovery (if the rollback failed as well)
 
