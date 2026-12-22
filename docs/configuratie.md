@@ -8,7 +8,7 @@ Elke sleutel die de orchestrator uit de omgeving leest (op de box: `config/confi
 Secrets staan **nooit** in `config.env`: daar staat enkel het pad naar een 600-bestand
 (sleutels die eindigen op `_FILE`).
 
-Aantal sleutels: **198**.
+Aantal sleutels: **199**.
 
 ## Database
 
@@ -125,6 +125,7 @@ Aantal sleutels: **198**.
 |---|---|---|
 | `AUTH_ENABLED` | `"auto"` | AUTH_ENABLED heeft drie standen (zie auth.py): auto  (STANDAARD, ook als de sleutel ontbreekt): login is verplicht. Is de Authentik-config compleet, dan log je in. Is ze NIET compleet, dan is het dashboard VERGRENDELD: kijken mag, niets wijzigen. STOP blijft werken. true  : login verplicht; onvolledige config = alles dicht (503), behalve STOP. false : GEEN login, iedereen op het LAN mag alles (enkel als noodklep). WAAROM auto als standaard: tot 30/11 stond de standaard op 'uit' en kon iedereen op het LAN 'Cyclus nu draaien', triage of de kill-switch bedienen. Volledig dichtzetten bij een onvolledige config zou ook STOP blokkeren; de vergrendeling houdt het dashboard leesbaar en de noodrem bruikbaar. |
 | `AUTH_PROXY_IPS` | `""` | Forward-auth: een reverse proxy (NPM + Authentik-outpost) logt in en geeft de gebruikersnaam door in een header. ENKEL vertrouwd als de request rechtstreeks van één van deze IP's/subnetten komt (komma-gescheiden), anders kan elke client die header zelf zetten. Leeg = forward-auth uit. |
+| `WEB_PROXY_IPS` | `""` | Reverse proxy('s) waarvan het doorgestuurde client-adres (X-Forwarded-For) vertrouwd wordt, komma-gescheiden IP's/subnetten. Dat adres telt voor de rem op aanmelden en staat in het actielogboek. AUTH_PROXY_IPS telt vanzelf mee. Van elk ander adres wordt de header genegeerd. Geeft geen login-rechten (dat doet enkel AUTH_PROXY_IPS). |
 | `AUTH_PROXY_USER_HEADER` | `"X-authentik-username"` | Forward-auth: header met de gebruikersnaam (enkel vertrouwd van AUTH_PROXY_IPS). |
 | `AUTH_PROXY_GROUPS_HEADER` | `"X-authentik-groups"` | Forward-auth: header met de groepen ('a\|b\|c'). |
 | `AUTH_PROXY_EMAIL_HEADER` | `"X-authentik-email"` | Forward-auth: header met het e-mailadres. |

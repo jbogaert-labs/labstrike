@@ -195,14 +195,45 @@ def gebruiker_uit_scope(scope) -> dict | None:
 
 
 def _ip_vertrouwd(ip: str | None) -> bool:
-    """Komt de request rechtstreeks van een vertrouwde reverse proxy?"""
-    if not ip or not config.AUTH_PROXY_IPS:
+    """Komt de request rechtstreeks van een vertrouwde reverse proxy (forward-auth)?"""
+    return _ip_in(ip, config.AUTH_PROXY_IPS)
+
+
+def client_adres(scope) -> str:
+    """Het adres van de bezoeker. Komt de verbinding van een ingestelde proxy
+    (WEB_PROXY_IPS of AUTH_PROXY_IPS), dan het adres uit X-Forwarded-For: van rechts
+    naar links het eerste dat zelf geen proxy is. WAAROM van rechts: elke proxy voegt
+    achteraan toe; wat links staat, kan de bezoeker zelf meegestuurd hebben.
+    Van elk ander adres telt de header niet. scope["client"] blijft ongewijzigd: de
+    forward-auth kijkt naar wie er echt verbindt (daarom draait uvicorn met
+    --no-proxy-headers)."""
+    peer = str((scope.get("client") or ("?",))[0])
+    proxies = [p for p in [*config.WEB_PROXY_IPS, *config.AUTH_PROXY_IPS] if not p.endswith("/0")]
+    if not _ip_in(peer, proxies):
+        return peer
+    keten = ",".join(v.decode("latin-1") for k, v in scope.get("headers") or []
+                     if k.lower() == b"x-forwarded-for")
+    adres = peer
+    for deel in reversed(keten.split(",")[-20:]):
+        try:
+            adres = str(ipaddress.ip_address(deel.strip()))
+        except ValueError:
+            return adres      # leeg of onleesbaar: niet verder terug dan wat we weten
+        if not _ip_in(adres, proxies):
+            return adres
+    return adres
+
+
+def _ip_in(ip: str | None, netten) -> bool:
+    if not ip or not netten:
         return False
     try:
         adres = ipaddress.ip_address(ip)
     except ValueError:
         return False
-    for net in config.AUTH_PROXY_IPS:
+    if adres.version == 6 and adres.ipv4_mapped:
+        adres = adres.ipv4_mapped
+    for net in netten:
         try:
             if adres in ipaddress.ip_network(net, strict=False):
                 return True
@@ -1126,7 +1157,7 @@ async def _met_rem(request: Request, functie, *args):
     TeVeelPogingen zonder te rekenen als het adres aan zijn grens zit."""
     from starlette.concurrency import run_in_threadpool
     from . import lokale_accounts
-    bewijs = _poging_boeken(request.client.host if request.client else "?")
+    bewijs = _poging_boeken(client_adres(request.scope))
     if bewijs is None:
         raise TeVeelPogingen()
     try:
@@ -1349,6 +1380,12 @@ def log_status_bij_opstart() -> None:
         _log.warning("LOGIN STAAT UIT (AUTH_ENABLED=false): het dashboard en de API "
                      "zijn zonder login bereikbaar voor iedereen op het netwerk.")
         return
+    for net in config.WEB_PROXY_IPS:
+        try:
+            if ipaddress.ip_network(net, strict=False).prefixlen == 0:
+                raise ValueError
+        except ValueError:
+            _log.error("WEB_PROXY_IPS: ongeldige of te brede waarde %r genegeerd", net)
     if config.AUTH_PROXY_IPS:
         _log.info("forward-auth actief: header %s vertrouwd van %s",
                   config.AUTH_PROXY_USER_HEADER, ", ".join(config.AUTH_PROXY_IPS))

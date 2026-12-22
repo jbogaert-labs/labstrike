@@ -709,11 +709,12 @@ class ActieLogMiddleware:
             m = _RUN_PAD.match(pad)
             run_id = int(m.group(1)) if m else (
                 int(velden["run_id"]) if velden and str(velden.get("run_id", "")).isdigit() else None)
-            client = scope.get("client") or ("?", 0)
+            from . import auth
+            client_ip = auth.client_adres(scope)
             anoniem = _is_anoniem(actor)
             onderdrukt, loggen = 0, True
             if anoniem:
-                loggen, onderdrukt = _anoniem_toelaten(str(client[0]), pad)
+                loggen, onderdrukt = _anoniem_toelaten(client_ip, pad)
                 velden = None          # nooit zelfgekozen velden van een anonieme client
                 actor = "anoniem"
             resultaat = (f"HTTP {status['code']}" if status["code"] else "geen antwoord")
@@ -730,7 +731,7 @@ class ActieLogMiddleware:
                         doel=pad, target_id=target_id, run_id=run_id,
                         commando=f"{scope.get('method')} {pad}",
                         resultaat=resultaat,
-                        details={"velden": velden, "client_ip": client[0],
+                        details={"velden": velden, "client_ip": client_ip,
                                  "user_agent": headers.get("user-agent", "")[:200],
                                  **({"onderdrukt_vorige_minuut": onderdrukt} if onderdrukt else {})},
                         actor=actor,

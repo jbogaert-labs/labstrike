@@ -7,6 +7,12 @@ as release notes; the app shows them on *About & updates*.
 
 ## [Unreleased]
 
+### Added
+
+- `WEB_PROXY_IPS`: address of the reverse proxy whose `X-Forwarded-For` is used as the visitor's
+  address, for sign-in limits and the action log. `AUTH_PROXY_IPS` counts as well. Without either
+  the header is ignored, also from 127.0.0.1. **Behind a reverse proxy, set this after upgrading.**
+
 ### Changed
 
 - **Local accounts**: the lock after `LOKAAL_SLOT_POGINGEN` failed sign-ins allows a small fixed

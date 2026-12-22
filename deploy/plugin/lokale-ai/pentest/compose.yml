@@ -80,7 +80,7 @@ services:
     # Host-netwerk: bereikt de eigen netwerken (scans) en Ollama op 127.0.0.1 van de
     # host, zoals de andere Lokale-AI-plugins. Poort via PORT, adres via BIND_ADDRESS.
     network_mode: host
-    command: ["sh", "-c", "exec uvicorn backend.main:app --host \"$$BIND_ADDRESS\" --port \"$$PORT\""]
+    command: ["sh", "-c", "exec uvicorn backend.main:app --host \"$$BIND_ADDRESS\" --port \"$$PORT\" --no-proxy-headers"]
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -122,6 +122,8 @@ services:
       # --- Login: verplicht; lokale accounts met MFA (zie README). Geen proxy-headers. ---
       AUTH_ENABLED: auto
       AUTH_PROXY_IPS: ""
+      # Adres van je reverse proxy: enkel van daar telt X-Forwarded-For.
+      WEB_PROXY_IPS: ${WEB_PROXY_IPS:-}
       # --- Vaste veiligheidsstand van de plugin (niet via .env te wijzigen) ---
       SCHEDULER_ENABLED: "false"
       SCHEDULER_INCLUDE_DESTRUCTIVE: "false"
