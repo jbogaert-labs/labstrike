@@ -248,6 +248,31 @@ def test_install_sh_nachtelijke_backup(tmp_path):
 
 
 @pytest.mark.skipif(os.uname().sysname != "Linux", reason="enkel Linux")
+def test_install_sh_cve_instelling_blijft(tmp_path):
+    """Nieuw: CVE-opzoeking uit. Bestaande .env zonder de regel: blijft aan (zoals voorheen),
+    één keer toegevoegd. Een eigen keuze blijft staan."""
+    b = _bin(tmp_path, met_docker=True)
+    env = tmp_path / "opt" / "pentest" / ".env"
+
+    def regels():
+        r = _draai(tmp_path, b)
+        assert r.returncode == 0, r.stdout + r.stderr
+        return re.findall(r"^CVE_ENRICH_ENABLED=.*$", env.read_text(), re.M)
+    assert regels() == ["CVE_ENRICH_ENABLED=false"]
+    assert regels() == ["CVE_ENRICH_ENABLED=false"]      # opnieuw draaien zet het niet aan
+
+    geheim = "SESSION_SECRET=" + "a" * 96 + "\nGEHEIM_SLEUTEL=" + "b" * 64
+    oud = geheim + "\n# CVE_ENRICH_ENABLED=false\nPORT=8090"   # geen regeleinde op het einde
+    env.write_text(oud)
+    assert regels() == ["CVE_ENRICH_ENABLED=true"]
+    assert env.read_text().startswith(oud + "\n") and oct(env.stat().st_mode & 0o777) == "0o600"
+    assert regels() == ["CVE_ENRICH_ENABLED=true"]       # niet dubbel
+
+    env.write_text(geheim + "\nCVE_ENRICH_ENABLED=false\n")
+    assert regels() == ["CVE_ENRICH_ENABLED=false"]
+
+
+@pytest.mark.skipif(os.uname().sysname != "Linux", reason="enkel Linux")
 def test_install_sh_mislukte_pull(tmp_path):
     """Pull mislukt en geen images: stoppen met uitleg. Staan ze er al: gewoon starten."""
     b = _bin(tmp_path, met_docker=True)
@@ -277,6 +302,8 @@ def test_install_ps1_basis():
     assert f"repos/{NS}/pentest/releases/latest" in tekst and "/pentest/main/" not in tekst
     assert "ghcr.io and pkg-containers.githubusercontent.com (firewall, proxy, DNS)" in tekst
     assert "if (Test-Path $envPath)" in tekst and "Start-Process $url" in tekst
+    # Nieuw: uit; bestaande .env zonder de regel: aan laten staan.
+    assert "'CVE_ENRICH_ENABLED=false'," in tekst and "`nCVE_ENRICH_ENABLED=true`n" in tekst
     # 'exit' zou bij 'irm | iex' het PowerShell-venster van de gebruiker sluiten.
     assert not re.search(r"^\s*exit\b", tekst, re.M | re.I)
     assert tekst.rstrip().splitlines()[-1] == "Install-Pentesting"

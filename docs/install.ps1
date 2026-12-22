@@ -133,6 +133,13 @@ function Install-Pentesting {
     $envPath = Join-Path $InstallDir '.env'
     if (Test-Path $envPath) {
         Say 'Keeping existing .env (never overwritten)'
+        # Older versions looked up CVE details without a line in .env. Keep that on for an
+        # existing installation; only a new one starts with it off.
+        if (-not (Select-String -Quiet -Path $envPath -Pattern '^\s*(export\s+)?CVE_ENRICH_ENABLED\s*=')) {
+            Say 'Adding CVE_ENRICH_ENABLED=true to .env (keeps the current behaviour)'
+            # The leading newline also covers a file without one at the end.
+            [IO.File]::AppendAllText($envPath, "`n# Look up CVE details at NVD and FIRST (sends product names and versions found).`nCVE_ENRICH_ENABLED=true`n", (New-Object System.Text.UTF8Encoding $false))
+        }
     } else {
         Say 'Creating .env with random secrets'
         $port = if ($env:PORT) { $env:PORT } else { '8090' }
@@ -172,6 +179,9 @@ function Install-Pentesting {
             'WEBPENTEST_LAN_VIPS=',
             '# Database pentest: IP addresses or CIDRs of your own database servers',
             'DBPENTEST_ALLOWLIST=',
+            '',
+            '# Optional: look up CVE details at NVD and FIRST (sends product names and versions found).',
+            'CVE_ENRICH_ENABLED=false',
             '',
             '# Optional: local LLM (Ollama), e.g. http://host.docker.internal:11434',
             'AI_ENABLED=false',

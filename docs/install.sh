@@ -13,7 +13,7 @@
 #   3. downloads compose.yaml and the backup script of the latest release to
 #      /opt/pentest;
 #   4. creates .env with random secrets (mode 600). An existing .env is never
-#      overwritten, so the same command also updates;
+#      overwritten, only missing lines are added, so the same command also updates;
 #   5. pulls the images, starts the app and shows the address;
 #   6. on a new installation: enables a nightly database backup (systemd timer).
 #
@@ -211,6 +211,14 @@ write_env() {
                 fi
             fi
         done
+        # Older versions looked up CVE details without a line in .env. Keep that on for an
+        # existing installation; only a new one starts with it off.
+        if ! $SUDO grep -Eq '^[[:space:]]*(export[[:space:]]+)?CVE_ENRICH_ENABLED[[:space:]]*=' "$env"; then
+            say "Adding CVE_ENRICH_ENABLED=true to .env (keeps the current behaviour)"
+            # The leading newline also covers a file without one at the end.
+            printf '\n# Look up CVE details at NVD and FIRST (sends product names and versions found).\nCVE_ENRICH_ENABLED=true\n' \
+                | $SUDO tee -a "$env" >/dev/null
+        fi
         $SUDO chmod 600 "$env"
         return
     fi
@@ -247,6 +255,9 @@ WEBPENTEST_ALLOWLIST=
 WEBPENTEST_LAN_VIPS=
 # Database pentest: IP addresses or CIDRs of your own database servers
 DBPENTEST_ALLOWLIST=
+
+# Optional: look up CVE details at NVD and FIRST (sends product names and versions found).
+CVE_ENRICH_ENABLED=false
 
 # Optional: local LLM (Ollama) for advisory verdicts.
 AI_ENABLED=false
