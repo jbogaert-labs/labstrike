@@ -360,11 +360,24 @@ def _run_cycle_gebundeld(trigger: str = "auto") -> dict:
 
 
 def _run_cycle(trigger: str) -> dict:
-    """De eigenlijke cyclus (zie run_cycle); apart zodat de bundel er rond kan."""
+    """De eigenlijke cyclus (zie run_cycle); apart zodat de bundel er rond kan.
+    H1: ook een onverwachte fout sluit de logregel af, anders lijkt de cyclus eeuwig
+    bezig."""
     log = db.execute(
         "INSERT INTO scheduler_log (trigger) VALUES (%s) RETURNING id", (trigger,)
     )
-    log_id = log["id"]
+    try:
+        return _doe_cyclus(trigger, log["id"])
+    except Exception:
+        try:
+            db.execute("UPDATE scheduler_log SET finished_at = now(), samenvatting = %s WHERE id = %s",
+                       ("gestopt door een onverwachte fout (zie de containerlog)", log["id"]))
+        except Exception as e:
+            _log.error("cyclus %s niet afgesloten: %s", log["id"], e)
+        raise
+
+
+def _doe_cyclus(trigger: str, log_id: int) -> dict:
 
     # OPDRACHT-POORT voor de cyclus. Fail-safe: geen actieve opdracht = geen
     # cyclus. Een autonome ('auto') cyclus mag bovendien alleen als de opdracht
@@ -402,6 +415,9 @@ def _run_cycle(trigger: str) -> dict:
     n_runs = 0
     n_findings = 0
     n_opgelost = 0
+    # Bugaudit H3: per doel de checks die de hertest-lus hieronder nog mag draaien:
+    # dezelfde selectie als deze lus, min wat deze cyclus al draaide.
+    voor_hertest: dict[int, set[str]] = {}
     for target in targets:
         # Productie-doel? Dan autonoom ALLEEN read-only scans. De runner weigert een
         # destructieve run op een niet-wegwerp doel sowieso (doeltype-poort); dit
@@ -420,6 +436,8 @@ def _run_cycle(trigger: str) -> dict:
         # die toch; zo vult de cyclus de historiek niet met geblokkeerde runs).
         mag_destructief = (wegwerp and bool(target.get("pentest_allowed")) and in_wegwerp_vlan
                            and not target.get("rollback_fout"))
+        voor_hertest[target["id"]] = {x["id"] for x in exploits
+                                      if x["destructiveness"] == "read-only" or mag_destructief}
         onbereikbaar = False
         for exploit in exploits:
             if exploit["destructiveness"] != "read-only" and not mag_destructief:
@@ -443,6 +461,7 @@ def _run_cycle(trigger: str) -> dict:
             res = runner.execute_run(target, exploit,
                                      max_sec=rest_seconden() if trigger == "auto" else None)
             n_runs += 1
+            voor_hertest[target["id"]].discard(exploit["id"])
             if res.get("onbereikbaar"):
                 onbereikbaar = True
                 _log.warning("doel %s onbereikbaar -> overige aanvallen deze cyclus overgeslagen", target["id"])
@@ -452,13 +471,16 @@ def _run_cycle(trigger: str) -> dict:
     # Na de aanval-ronde: hertest-lus (bevestigt fixes van eerdere cycli).
     if config.SCHEDULER_HERTEST:
         for target in targets:
-            # Kill-switch of venster-einde? Hertest is read-only maar we respecteren
-            # beide remmen ook hier, zodat 'stop' echt alles stillegt.
+            # Kill-switch of venster-einde? Beide remmen gelden ook hier, zodat 'stop'
+            # echt alles stillegt. H3: de hertest is niet vanzelf read-only (hij draait
+            # de checks van open bevindingen); voor_hertest houdt hem binnen dezelfde
+            # grenzen als de gewone lus.
             if killswitch_actief():
                 break
             if trigger == "auto" and (not in_venster() or _te_weinig_tijd()):
                 break
-            h = hertest.hertest_target(target["id"])
+            h = hertest.hertest_target(target["id"], enkel=voor_hertest[target["id"]],
+                                       max_sec=rest_seconden if trigger == "auto" else None)
             n_opgelost += len(h.get("opgeloste_findings") or [])
 
     # Nog-niet-beoordeelde (open) bevindingen alsnog door de AI halen — ook die het

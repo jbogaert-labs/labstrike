@@ -331,7 +331,7 @@ def test_vereistentabel_gelijk_aan_scripts(pad):
 def test_readme_volgorde_en_ai_vermelding():
     tekst = (ROOT / "README.md").read_text(encoding="utf-8")
     # Opbouw volgens het goedgekeurde concept (Jonas 14-12).
-    posities = [tekst.index("<h1 align=\"center\">Pentest interface</h1>"),
+    posities = [tekst.index("<h1 align=\"center\">LabStrike</h1>"),
                 tekst.index(f'<a href="https://github.com/orgs/{NS}/discussions">'),
                 tekst.index("docs/assets/screenshots/dashboard.png"),
                 tekst.index("## Key features"),

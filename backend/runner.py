@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import ipaddress
 import threading
+import time
 from datetime import datetime, timezone
 
 from . import db
@@ -132,18 +133,87 @@ def execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
     doel (zonder te wachten). Is het bezet, dan wordt de run geblokkeerd met de
     reden in de historiek, zoals elke andere poort."""
     if exploit.get("destructiveness") == "read-only":
-        return _execute_run(target, exploit, is_hertest=is_hertest, max_sec=max_sec)
+        return _met_herstel(target, exploit, is_hertest=is_hertest, max_sec=max_sec)
     slot = _doel_slot(target["id"])
     if not slot.acquire(blocking=False):
         return _blokkeer(target["id"], exploit["id"], f"GEBLOKKEERD: {BEZIG_REDEN}")
     try:
-        return _execute_run(target, exploit, is_hertest=is_hertest, max_sec=max_sec)
+        return _met_herstel(target, exploit, is_hertest=is_hertest, max_sec=max_sec)
     finally:
         slot.release()
 
 
+class _Herstel:
+    """Bugaudit H1: onthoudt in het geheugen wat er na een snapshot nog hersteld moet
+    worden. WAAROM: de rollback was de laatste stap van de run; elke onverwachte fout
+    daarvóór (DB weg, schijf vol, fout sjabloon) sloeg hem over en het doel bleef
+    aangevallen staan. Nu voert _met_herstel hem altijd uit, hoe de run ook eindigt."""
+
+    def __init__(self, target: dict):
+        self.target = target
+        self.run_id: int | None = None
+        self.snapname: str | None = None
+        self.snapshot_id: int | None = None
+        self.aangevallen = False
+
+    def voer_uit(self) -> None:
+        """Hoogstens één keer: terugrollen na een aanval, of de nutteloze snapshot
+        weghalen als er nog niets aangevallen was. Gooit nooit."""
+        snapname, self.snapname = self.snapname, None
+        if not snapname:
+            return
+        t = self.target
+        if not self.aangevallen:
+            try:
+                proxmox.delete_snapshot(t.get("proxmox_node") or config.PROXMOX_NODE, int(t["vm_id"]),
+                                        t.get("vm_type"), snapname)
+            except Exception as e:   # niet-fataal: de cleanup-sweep ruimt hem later op
+                _log.warning("ongebruikte snapshot %s niet verwijderd: %s", snapname, e)
+            return
+        # Alleen als rollback_allowed aan staat. WAAROM: terugrollen stopt + herstart de
+        # VM/CT; op een clusternode kan dat quorum breken. Staat het uit, dan blijft de
+        # snapshot staan (met de hand terug te rollen; de cleanup ruimt hem later op).
+        if config.ROLLBACK_POLICY != "always" or not t.get("rollback_allowed"):
+            _log.info("rollback overgeslagen (ROLLBACK_POLICY=%s, rollback_allowed=%s) voor vm %s; "
+                      "snapshot blijft staan", config.ROLLBACK_POLICY, bool(t.get("rollback_allowed")),
+                      t.get("vm_id"))
+            return
+        try:
+            _rollback(t, self.snapshot_id, snapname)
+        except Exception as e:
+            _log.error("ROLLBACK MISLUKT voor vm %s snapshot %s: %s", t.get("vm_id"), snapname, e)
+            _zet_rollback_fout(t, snapname, e)
+
+
+def _met_herstel(target: dict, exploit: dict, *, is_hertest: bool, max_sec: int | None) -> dict:
+    """Draait _execute_run en herstelt het doel altijd, ook na een onverwachte fout.
+    Zo'n fout boekt de run als 'mislukt' (als hij al bestond); de aanroeper, bv. de
+    autonome cyclus, kan dan gewoon verder met het volgende doel."""
+    herstel = _Herstel(target)
+    try:
+        return _execute_run(target, exploit, is_hertest=is_hertest, max_sec=max_sec, herstel=herstel)
+    except Exception as e:
+        if herstel.run_id is None:
+            raise                    # de run bestond nog niet: niets af te sluiten
+        _log.exception("run %s onverwacht gestopt", herstel.run_id)
+        herstel.voer_uit()           # eerst het doel, dan pas de boekhouding
+        try:
+            db.execute(
+                """UPDATE attack_runs SET status = 'mislukt', finished_at = now(),
+                       command = COALESCE(command, %s) WHERE id = %s AND status = 'bezig'""",
+                (f"INTERNE FOUT: {type(e).__name__}", herstel.run_id))
+        except Exception as dbfout:  # de watchdog sluit de run later af
+            _log.error("run %s niet als mislukt geboekt: %s", herstel.run_id, dbfout)
+        rundiff.run_resultaat(target, exploit["id"], False, "interne fout")
+        return {"status": "mislukt", "run_id": herstel.run_id, "finding_ids": [],
+                "opgeloste_findings": [], "fout": f"interne fout: {type(e).__name__}",
+                "is_hertest": is_hertest}
+    finally:
+        herstel.voer_uit()
+
+
 def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
-                 max_sec: int | None = None) -> dict:
+                 max_sec: int | None = None, herstel: _Herstel) -> dict:
     """Voert één run uit. 'target' en 'exploit' zijn de DB-rijen (dicts).
     is_hertest=True zet in de DB vast dat dit een hertest-run is én zorgt dat de
     hertest-vergelijking draait (verdwenen finding = opgelost).
@@ -237,12 +307,13 @@ def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
             )
         except proxmox.ProxmoxError as e:
             return _blokkeer(target_id, exploit_id, f"GEBLOKKEERD: snapshot mislukt ({e})")
+        herstel.snapname = snapname
         snap = db.execute(
             """INSERT INTO snapshots (target_id, proxmox_snapname)
                VALUES (%s, %s) RETURNING id""",
             (target_id, snapname),
         )
-        snapshot_id = snap["id"]
+        snapshot_id = herstel.snapshot_id = snap["id"]
 
         # 2b. POORTEN OPNIEUW, NU UIT DE DB (Q4). WAAROM: 'target' is de rij zoals de
         #     aanroeper die las; de scheduler doet dat soms minuten vóór de run, en de
@@ -252,6 +323,7 @@ def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
         #     snapshot is dan nutteloos en wordt (best effort) weer verwijderd.
         reden = _poorten_na_snapshot(target_id)
         if reden:
+            herstel.snapname = None      # wordt hier zelf opgeruimd
             try:
                 proxmox.delete_snapshot(node, int(vm_id), target.get("vm_type"), snapname)
                 opgeruimd = "snapshot weer verwijderd"
@@ -271,7 +343,7 @@ def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
         # laatste_voortgang/voortgang_fase: startpunt voor de watchdog (zie watchdog.py).
         (target_id, exploit_id, snapshot_id, is_hertest, opdracht["id"]),
     )
-    run_id = run["id"]
+    run_id = herstel.run_id = run["id"]
     # Hartslag vlak vóór het (lange) aanval-commando: de watchdog weet zo dat de
     # run tot hier kwam en meet de stilte vanaf de start van het commando.
     _voortgang(run_id, "aanval-commando in attacker-container")
@@ -279,6 +351,7 @@ def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
     # De aanval zelf. Faalt de engine (container weg, socket onbereikbaar), dan
     # leggen we de run netjes als 'mislukt' vast, ruimen we een eventuele snapshot
     # alsnog op, en geven we een nette dict terug i.p.v. te crashen.
+    herstel.aangevallen = True
     try:
         # Backlog G1: tweede argument is de POORT voor {port} in het sjabloon. Hier
         # stond target.get("vlan"), waardoor {port} het VLAN-nummer (bv. 250) werd.
@@ -296,11 +369,6 @@ def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
         # Centraal meldsysteem: "scan mislukt" (prioriteit 4). Enkel een vaste categorie
         # als reden, nooit de fouttekst (kan een IP of pad bevatten). Nooit-fataal.
         rundiff.run_resultaat(target, exploit_id, False, "engine-fout")
-        if snapshot_id and config.ROLLBACK_POLICY == "always" and target.get("rollback_allowed"):
-            _rollback(target, snapshot_id)
-        elif snapshot_id:
-            _log.info("rollback overgeslagen (rollback_allowed uit) voor vm %s; snapshot blijft staan",
-                      target.get("vm_id"))
         return {"status": "mislukt", "run_id": run_id, "finding_ids": [],
                 "opgeloste_findings": [], "fout": str(e), "is_hertest": is_hertest}
     geslaagd = res["exit_code"] == 0
@@ -321,8 +389,6 @@ def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
             "UPDATE attack_runs SET command = %s, raw_output_path = %s WHERE id = %s",
             (res["commando"], res["logpad"], run_id),
         )
-        if snapshot_id and config.ROLLBACK_POLICY == "always" and target.get("rollback_allowed"):
-            _rollback(target, snapshot_id)
         return {"status": "afgebroken", "run_id": run_id, "finding_ids": [],
                 "opgeloste_findings": [], "is_hertest": is_hertest}
 
@@ -478,6 +544,11 @@ def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
             run_id, [{"id": hoofd_id.get(f.finding_id(), f.finding_id()), "severity": f.severity}
                      for f in gevonden], doel_bereikbaar)
 
+    # 4. ROLLBACK. Het resultaat is binnen, dus het doel meteen herstellen: de AI en
+    #    ClusterForge hieronder kunnen minuten duren en hebben het doel niet nodig.
+    #    Gaat er hierboven iets mis, dan doet _met_herstel dit alsnog.
+    herstel.voer_uit()
+
     # 3c-bis. AI-OORDEEL (fase 4): de lokale Ollama beoordeelt de nieuwe bevindingen
     #     (kwetsbaar/onzeker/niet-kwetsbaar + score) en vat dat samen op de run.
     #     Adviserend en niet-fataal: valt dit weg, dan blijft alles gewoon staan.
@@ -513,8 +584,8 @@ def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
             )
         except Exception as e:
             # WAAROM elke Exception (niet enkel ClusterForgeError): deze push is
-            # niet-fataal, en een onverwachte fout hier mocht de rollback in stap 4
-            # nooit overslaan (zo gebeurde het bij de findings-push, zie E2).
+            # niet-fataal, en een onverwachte fout hier mag een geslaagde run niet
+            # alsnog als mislukt boeken.
             cf_resultaat = {"fout": str(e)}
             clusterforge.log_sync("nmap-import", False, str(e), run_id=run_id, target_id=target_id)
 
@@ -532,21 +603,9 @@ def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
                 run_id=run_id, target_id=target_id,
             )
         except Exception as e:
-            # Elke fout: niet-fataal, en de rollback hieronder moet altijd nog draaien.
+            # Elke fout: niet-fataal.
             _log.warning("findings-push run %s mislukt: %s", run_id, e)
             clusterforge.log_sync("findings-push", False, str(e), run_id=run_id, target_id=target_id)
-
-    # 4. ROLLBACK na een destructieve aanval (ROLLBACK_POLICY=always), maar ALLEEN
-    #    als rollback_allowed aan staat. WAAROM: terugrollen stopt + herstart de
-    #    VM/CT; op een clusternode kan dat quorum breken. Alleen wegwerpklonen
-    #    waarvoor Jonas/CF rollback_allowed heeft gezet worden teruggerold. Staat het
-    #    uit, dan blijft de snapshot staan (handmatig terug te rollen; de cleanup-
-    #    sweep ruimt een verlaten snapshot later op).
-    if snapshot_id and config.ROLLBACK_POLICY == "always" and target.get("rollback_allowed"):
-        _rollback(target, snapshot_id)
-    elif snapshot_id:
-        _log.info("rollback overgeslagen (rollback_allowed uit) voor vm %s; snapshot blijft staan",
-                  target.get("vm_id"))
 
     return {
         "status": "afgebroken" if onbereikbaar else ("geslaagd" if geslaagd else "mislukt"),
@@ -584,46 +643,90 @@ def _enkel_doel(gevonden: list, doel_ip: str) -> tuple[list, set[str]]:
     return eigen, vreemd
 
 
-def _rollback(target: dict, snapshot_id: int) -> None:
+# Zo lang wacht een rollback op een database die even weg is (herstart). WAAROM: elke
+# Proxmox-schrijfactie moet eerst in het actielogboek; zonder DB is er dus geen rollback.
+_DB_WACHT_SEC = 120
+_DB_WACHT_STAP = 3
+
+
+def _wacht_op_db() -> None:
+    """Wacht tot de database antwoordt, hoogstens _DB_WACHT_SEC. Gooit nooit."""
+    einde = time.monotonic() + _DB_WACHT_SEC
+    while True:
+        try:
+            db.query("SELECT 1 AS ok")
+            return
+        except Exception as e:
+            if time.monotonic() >= einde:
+                _log.error("database blijft weg vóór de rollback: %s", e)
+                return
+            time.sleep(_DB_WACHT_STAP)
+
+
+def _rollback(target: dict, snapshot_id: int | None, snapname: str | None = None) -> None:
     """Rolt terug naar de snapshot, herstart het doel en ruimt de snapshot op.
-    Faalt dit, dan blijft de snapshot staan zodat je 'm handmatig kan terugrollen."""
+    Faalt dit, dan blijft de snapshot staan zodat je 'm handmatig kan terugrollen.
+    snapname komt uit het geheugen van de run (H1); zonder naam uit de DB."""
     node = target.get("proxmox_node") or config.PROXMOX_NODE
     vm_id = int(target["vm_id"])
     vm_type = target.get("vm_type")
-    snaprow = db.query("SELECT proxmox_snapname FROM snapshots WHERE id = %s", (snapshot_id,))
-    if not snaprow:
-        return
-    snapname = snaprow[0]["proxmox_snapname"]
+    if snapname is None:
+        snaprow = db.query("SELECT proxmox_snapname FROM snapshots WHERE id = %s", (snapshot_id,))
+        if not snaprow:
+            return
+        snapname = snaprow[0]["proxmox_snapname"]
+    else:
+        _wacht_op_db()
     try:
         proxmox.rollback_snapshot(node, vm_id, vm_type, snapname)
+    except Exception as e:
+        # Terugrollen mislukt: de snapshot blijft staan zodat je 'm handmatig kan
+        # terugrollen; de cleanup laat hem staan tot "Nagekeken".
+        _log.error("ROLLBACK MISLUKT voor vm %s snapshot %s: %s", vm_id, snapname, e)
+        _zet_rollback_fout(target, snapname, e)
+        return
+    # Vanaf hier is het doel hersteld; de boekhouding mag het herstarten niet tegenhouden.
+    try:
         db.execute(
             "UPDATE snapshots SET rolled_back = TRUE, rolled_back_at = now() WHERE id = %s",
             (snapshot_id,),
         )
-        # Een disk-snapshot laat de VM/CT gestopt achter -> opnieuw starten.
+    except Exception as e:
+        _log.warning("rollback van snapshot %s niet geboekt: %s", snapname, e)
+    # Een disk-snapshot laat de VM/CT gestopt achter -> opnieuw starten.
+    try:
+        proxmox.start_vm(node, vm_id, vm_type)
+    except Exception as e:
+        _log.warning("herstarten na rollback mislukt (vm %s): %s", vm_id, e)
+    # Snapshot opruimen zodat ze niet opstapelen (één per destructieve run).
+    try:
+        proxmox.delete_snapshot(node, vm_id, vm_type, snapname)
+    except Exception as e:
+        _log.warning("snapshot %s opruimen na rollback mislukt: %s", snapname, e)
+    # Brak de watchdog deze run intussen af, dan zette hij het doel op slot (H1). De
+    # rollback is nu toch gelukt, dus dat slot mag weg; enkel voor deze snapshot.
+    if target.get("id") is not None:
         try:
-            proxmox.start_vm(node, vm_id, vm_type)
-        except proxmox.ProxmoxError as e:
-            _log.warning("herstarten na rollback mislukt (vm %s): %s", vm_id, e)
-        # Snapshot opruimen zodat ze niet opstapelen (één per destructieve run).
-        try:
-            proxmox.delete_snapshot(node, vm_id, vm_type, snapname)
-        except proxmox.ProxmoxError as e:
-            _log.warning("snapshot %s opruimen na rollback mislukt: %s", snapname, e)
-    except proxmox.ProxmoxError as e:
-        # Terugrollen mislukt: de snapshot blijft staan zodat je 'm handmatig kan
-        # terugrollen. De snapshot-cleanup-sweep (cleanup.py) ruimt 'm later op.
-        _log.error("ROLLBACK MISLUKT voor vm %s snapshot %s: %s", vm_id, snapname, e)
-        # U2: op het doel vastleggen. WAAROM: enkel een logregel was te stil; het doel
-        # bleef gewoon aanvalbaar en de cleanup wiste na een tijd het terugrolpunt.
-        # Nu blokkeert de rollback-poort destructieve runs tot "Nagekeken".
-        try:
-            db.execute(
-                """UPDATE targets SET rollback_fout = %s, rollback_fout_snap = %s,
-                          rollback_fout_at = now() WHERE id = %s""",
-                (f"rollback naar {snapname} mislukt: {str(e)[:200]}", snapname, target["id"]))
-        except Exception as dbfout:   # niet-fataal: de logregel hierboven staat er al
-            _log.error("rollback-fout niet op doel %s gezet: %s", target.get("id"), dbfout)
+            if db.query("SELECT 1 FROM targets WHERE rollback_fout_snap = %s AND id = %s",
+                        (snapname, target["id"])):
+                db.execute("""UPDATE targets SET rollback_fout = NULL, rollback_fout_snap = NULL,
+                                     rollback_fout_at = NULL
+                              WHERE id = %s AND rollback_fout_snap = %s""", (target["id"], snapname))
+        except Exception as e:
+            _log.warning("rollback-slot van doel %s niet gewist: %s", target["id"], e)
+
+
+def _zet_rollback_fout(target: dict, snapname: str, fout: Exception) -> None:
+    """U2: de mislukte rollback op het doel vastleggen. WAAROM: enkel een logregel was te
+    stil; het doel bleef gewoon aanvalbaar en de cleanup wiste na een tijd het
+    terugrolpunt. Nu blokkeert de rollback-poort destructieve runs tot "Nagekeken"."""
+    try:
+        db.execute(
+            """UPDATE targets SET rollback_fout = %s, rollback_fout_snap = %s,
+                      rollback_fout_at = now() WHERE id = %s""",
+            (f"rollback naar {snapname} mislukt: {str(fout)[:200]}", snapname, target["id"]))
+    except Exception as dbfout:   # niet-fataal: de logregel van de aanroeper staat er al
+        _log.error("rollback-fout niet op doel %s gezet: %s", target.get("id"), dbfout)
 
 
 def run_by_ids(target_id: int, exploit_id: str, *, is_hertest: bool = False) -> dict:

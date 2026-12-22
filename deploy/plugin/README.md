@@ -1,4 +1,4 @@
-# Pentest orchestrator as a plugin (published images)
+# LabStrike as a plugin (published images)
 
 *Nederlands: zie onderaan.*
 

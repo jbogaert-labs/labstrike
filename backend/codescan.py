@@ -99,7 +99,7 @@ def projecten() -> list[dict]:
     verdict per target. A project without a single in-scope target cannot start."""
     rauw: list[dict] = []
     if config.CODESCAN_PLATFORM_REPO or config.CODESCAN_PLATFORM_IMAGES:
-        rauw.append({"slug": PLATFORM_SLUG, "naam": "Pentest orchestrator",
+        rauw.append({"slug": PLATFORM_SLUG, "naam": "LabStrike",
                      "repo": config.CODESCAN_PLATFORM_REPO, "images": list(config.CODESCAN_PLATFORM_IMAGES)})
     try:
         from . import eigenprojecten

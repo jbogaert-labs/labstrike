@@ -66,16 +66,16 @@ def test_handmatige_run_geblokkeerd_door_killswitch(monkeypatch):
     monkeypatch.setattr(runner, "_blokkeer", lambda t, e, reden: geblokkeerd.append(reden) or
                         {"status": "geblokkeerd", "reden": reden, "run_id": None})
     monkeypatch.setattr(runner, "run_attack", lambda *a, **k: pytest.fail("aanval mocht niet starten"))
-    res = runner._execute_run({"id": 1, "ip": "10.0.250.9", "in_scope": True},
-                              {"id": "EXP-recon-nmap-top100", "destructiveness": "read-only"})
+    res = runner.execute_run({"id": 1, "ip": "10.0.250.9", "in_scope": True},
+                             {"id": "EXP-recon-nmap-top100", "destructiveness": "read-only"})
     assert res["status"] == "geblokkeerd" and "kill-switch" in geblokkeerd[0]
 
 
 def test_killswitch_onleesbaar_blokkeert_run(monkeypatch):
     monkeypatch.setattr(scheduler, "killswitch_actief", _db_weg)
     monkeypatch.setattr(runner, "_blokkeer", lambda t, e, reden: {"status": "geblokkeerd", "reden": reden})
-    res = runner._execute_run({"id": 1, "ip": "10.0.250.9", "in_scope": True},
-                              {"id": "X", "destructiveness": "read-only"})
+    res = runner.execute_run({"id": 1, "ip": "10.0.250.9", "in_scope": True},
+                             {"id": "X", "destructiveness": "read-only"})
     assert res["status"] == "geblokkeerd"
 
 

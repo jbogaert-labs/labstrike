@@ -348,7 +348,7 @@ def export(maskeren: bool = True) -> str:
     from . import over
     info = over.versie_info()
     regels = [
-        "# Crash report pentest-orchestrator",
+        "# Crash report LabStrike",
         f"Created:      {datetime.now(timezone.utc).isoformat(timespec='seconds')}",
         f"Version:      {info['versie']} (commit {info['commit']}, build {info['builddatum'] or '?'})",
         f"Install:      {'ClusterForge' if over.beheer_modus() == 'clusterforge' else 'Docker Compose (self-update)'}",

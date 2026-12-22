@@ -17,7 +17,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {# Live-status: ververs zolang er op dit doel een run 'bezig' is. #}
   {% if live_actief %}<meta http-equiv="refresh" content="8">{% endif %}
-  <title>{{ t.ip }} · orchestrator</title>
+  <title>{{ t.ip }} · LabStrike</title>
   <style>
     :root { color-scheme: dark; }
     body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
@@ -80,6 +80,8 @@
     /* Backlog D10: CF claimt gefixt maar wij hebben het nog niet bevestigd. */
     .bulkbalk { margin: 6px 0; gap: 6px; }
     .cf-claim { background:#123a4a; color:#8fd3f0; }
+    /* Smal scherm: brede tabellen schuiven binnen hun kader, niet de hele pagina. */
+    @media (max-width: 700px) { section { overflow-x: auto; } }
   </style>
 </head>
 <body>
@@ -190,8 +192,8 @@
         <select name="exploit_id">
           {% for e in exploits %}<option value="{{ e.id }}">{{ e.naam|_w }} ({{ e.destructiveness }})</option>{% endfor %}
         </select>
-        <button type="submit" {% if poort.niveau == 'geblokkeerd' %}disabled title="{{ _t('doel.buiten_scope') }}"{% endif %}>{{ _t('doel.start') }}</button>
-        <span class="muted">{{ _t('doel.start_noot') }}</span>
+        <button type="submit" {% if editie_licht() %}disabled title="{{ _t('idx.licht') }}"{% elif poort.niveau == 'geblokkeerd' %}disabled title="{{ _t('doel.buiten_scope') }}"{% endif %}>{{ _t('doel.start') }}</button>
+        <span class="muted">{{ _t('idx.licht_knop' if editie_licht() else 'doel.start_noot') }}</span>
       </form>
     </section>
 
@@ -211,7 +213,7 @@
         {% endfor %}
         <form class="inline" action="/hertest" method="post" style="margin-left:auto">
           <input type="hidden" name="target_id" value="{{ t.id }}">
-          <button type="submit" class="secondary" title="{{ _t('doel.hertest_title') }}">D: {{ _t('alg.hertest') }}</button>
+          <button type="submit" class="secondary"{% if editie_licht() %} disabled title="{{ _t('idx.licht') }}"{% else %} title="{{ _t('doel.hertest_title') }}"{% endif %}>D: {{ _t('alg.hertest') }}</button>
         </form>
       </div>
     </section>
@@ -300,7 +302,7 @@
             <form class="inline" action="/findings/{{ f.id }}/hertest" method="post"
                   data-bevestig="{{ _t('doel.ht_bev', check=f.exploit_id, ip=t.ip) }}">
               <input type="hidden" name="terug" value="/targets/{{ t.id }}">
-              <button type="submit" class="secondary" title="{{ _t('doel.ht_title', check=f.exploit_id) }}">↻ {{ _t('alg.hertest') }}</button>
+              <button type="submit" class="secondary"{% if editie_licht() %} disabled title="{{ _t('idx.licht') }}"{% else %} title="{{ _t('doel.ht_title', check=f.exploit_id) }}"{% endif %}>↻ {{ _t('alg.hertest') }}</button>
             </form>
             {% endif %}
             {% if f.hertest_resultaat %}

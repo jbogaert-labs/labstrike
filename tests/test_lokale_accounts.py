@@ -73,7 +73,7 @@ def test_totp_venster_en_rommel():
 
 def test_otpauth_uri():
     u = la.otpauth_uri("jonas", "ABC")
-    assert u.startswith("otpauth://totp/Pentest-orchestrator%3Ajonas?secret=ABC&")
+    assert u.startswith("otpauth://totp/LabStrike%3Ajonas?secret=ABC&")
     assert "digits=6" in u and "period=30" in u
 
 

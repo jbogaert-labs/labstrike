@@ -1,5 +1,31 @@
 # Configuratie
 
+## Installatie met een regel
+
+De instellingen staan in `/opt/pentest/.env`. Pas het bestand aan en draai `docker compose up -d` in
+die map. Enkel deze variabelen werken daar; andere sleutels worden genegeerd:
+
+| Variabele | Betekenis |
+|---|---|
+| `PORT`, `BIND_ADDRESS` | Poort (8090) en adres van de web-UI. `127.0.0.1` houdt ze op deze machine. |
+| `APP_TAAL` | Standaardtaal: `en` of `nl`. |
+| `WEBPENTEST_ALLOWLIST`, `WEBPENTEST_LAN_VIPS` | Webpentest: je eigen hostnamen, en LAN-adressen van je eigen apps. |
+| `DBPENTEST_ALLOWLIST` | Databasepentest: adressen of CIDR's van je eigen databaseservers. |
+| `SEGMENT_ALLOWLIST`, `DOCKER_ALLOWLIST`, `SSH_ALLOWLIST`, `PROXMOX_ALLOWLIST`, `AUTHENTIK_ALLOWLIST`, `NPM_ALLOWLIST`, `VERKEER_ALLOWLIST` | Infra-modules: adressen of CIDR's van je eigen hosts, één lijst per module. |
+| `SCOPE_ALLOWED_SUBNETS`, `SCOPE_NEVER_TOUCH`, `SCOPE_HOST_ADDRESSES` | Subnetten die überhaupt doel kunnen zijn, adressen die dat nooit zijn, en de adressen van deze host. |
+| `LICHTE_SCANS_ENABLED` | `true`: herhaal de lichte scans van bewaarde doelen automatisch. |
+| `CVE_ENRICH_ENABLED` | `true`: zoek CVE-details op bij NVD en FIRST. Standaard uit. |
+| `AI_ENABLED`, `OLLAMA_URL`, `AI_MODEL_TRIAGE`, `AI_MODEL_ANALYSE` | Optionele AI-oordelen via je eigen Ollama-server. |
+| `NTFY_URL`, `NTFY_TOPIC`, `NTFY_TOKEN`, `ORCHESTRATOR_UI_URL` | Optionele meldingen via ntfy, en het adres voor de links erin. |
+| `WEB_PROXY_IPS`, `WEB_TOEGELATEN_HOSTS`, `WEB_TOEGELATEN_ORIGINS` | Achter een reverse proxy: het adres ervan, en de hostnamen en origins die je gebruikt. |
+| `DB_MEM_LIMIT`, `DB_PIDS_LIMIT`, `ORCH_MEM_LIMIT`, `ORCH_PIDS_LIMIT`, `NOFILE_LIMIT` | Grenzen op geheugen, processen en open bestanden per container. |
+| `SESSION_SECRET`, `GEHEIM_SLEUTEL` | Sleutels die de installer maakte. Niet wijzigen. |
+
+De planner, destructieve tests en de koppeling met ClusterForge staan uit in deze editie en zijn niet
+aan te zetten in `.env`.
+
+## Volledige stack
+
 Alle instellingen staan als omgevingsvariabelen in `config/config.env`. Geheimen nooit
 daar: enkel het pad naar een 600-bestand (sleutels die eindigen op `_FILE`).
 

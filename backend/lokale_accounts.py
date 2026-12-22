@@ -67,7 +67,7 @@ _SCRYPT_MAXMEM = 64 * 1024 * 1024
 
 TOTP_STAP = 30
 TOTP_CIJFERS = 6
-TOTP_UITGEVER = "Pentest-orchestrator"
+TOTP_UITGEVER = "LabStrike"
 
 
 class AccountFout(ValueError):

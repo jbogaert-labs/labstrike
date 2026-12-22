@@ -129,6 +129,7 @@ jobs:
           images: ghcr.io/${{ needs.controle.outputs.eigenaar }}/${{ matrix.naam }}
           tags: |
             type=raw,value=${{ needs.controle.outputs.versie }}
+            type=raw,value=v${{ needs.controle.outputs.versie }}
             type=semver,pattern={{major}}.{{minor}},value=${{ github.event.release.tag_name }},enable=${{ !github.event.release.prerelease }}
             type=raw,value=latest,enable=${{ !github.event.release.prerelease }}
       - id: datum
