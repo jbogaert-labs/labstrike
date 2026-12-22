@@ -626,9 +626,13 @@ def migreer_homelab() -> None:
             n_r = 0
         cur.execute("UPDATE findings SET engagement_id = %s WHERE engagement_id IS NULL", (hid,))
         n_f = cur.rowcount
+        if naam == VOORBEELD_NAAM:
+            details = f"Example engagement created from the settings; {n_t} targets linked"
+        else:
+            details = (f"opdracht '{naam}' aangemaakt uit config; {n_t} doelen, {n_r} runs, "
+                       f"{n_f} bevindingen gekoppeld; actief={not al_actief}")
         cur.execute(
             "INSERT INTO engagement_events (engagement_id, actie, details, door) VALUES (%s,'migratie',%s,'systeem')",
-            (hid, f"opdracht '{naam}' aangemaakt uit config; {n_t} doelen, {n_r} runs, "
-                  f"{n_f} bevindingen gekoppeld; actief={not al_actief}"))
+            (hid, details))
         conn.commit()
     _log.warning("opdrachten-migratie: '%s' (#%s) aangemaakt, %s doelen gekoppeld", naam, hid, n_t)
