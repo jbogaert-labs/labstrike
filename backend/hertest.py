@@ -133,7 +133,7 @@ def hertest_target(target_id: int, *, lees_cf: bool = True, enkel: set[str] | No
                 continue
             if exploit[0].get("destructiveness") != "read-only" and not scheduler.in_venster():
                 resultaten.append({"exploit_id": eid, "status": "overgeslagen",
-                                   "reden": "niet read-only en buiten het pentest-venster (:45-:00)",
+                                   "reden": f"niet read-only en buiten het pentest-venster ({scheduler.venster_tekst()})",
                                    "reden_code": "venster",
                                    "run_id": None, "opgelost": []})
                 continue
@@ -215,7 +215,7 @@ def hertest_finding(finding_id: str, door: str = "ui") -> dict:
         if not scheduler.in_venster():
             return {"ok": False,
                     "fout": f"check is {exploit['destructiveness']}: hertest enkel binnen het "
-                            "pentest-venster (:45-:00)"}
+                            f"pentest-venster ({scheduler.venster_tekst()})"}
 
     # Dubbele klik / al lopende run van exact deze check op dit doel -> niets starten.
     bezig = db.query(

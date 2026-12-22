@@ -62,6 +62,17 @@ def _venster() -> tuple[int, int] | None:
     return b, e
 
 
+def venster_tekst() -> str:
+    """Het ingestelde venster zoals op het scherm: ':45–:00'. Ongeldig = '—'."""
+    v = _venster()
+    return f":{v[0]:02d}–:{v[1] % 60:02d}" if v else "—"
+
+
+def destructieve_netten() -> str:
+    """De ingestelde subnetten voor autonome destructieve checks, voor op het scherm."""
+    return ", ".join(config.SCHEDULER_DESTRUCTIVE_SUBNETS) or "SCHEDULER_DESTRUCTIVE_SUBNETS"
+
+
 def _utc(nu: datetime | None) -> datetime:
     """Q8: altijd in UTC rekenen. WAAROM: in de nacht van de wintertijd komt 02:xx
     Brusselse tijd twee keer voor; in UTC bestaat elk uur maar één keer. Een tijd
@@ -99,6 +110,11 @@ def _te_weinig_tijd() -> bool:
     return rest_seconden() < config.SCHEDULER_MIN_REST_MIN * 60
 
 
+# De laatste controle kon de stand niet lezen (telt als STOP): enkel voor de reden die
+# een gestopte run krijgt, nooit om toch door te gaan.
+stand_onbekend = False
+
+
 def killswitch_actief() -> bool:
     """Ligt de scheduler stil door de kill-switch? True als OF het sentinel-bestand
     bestaat (hands-on 'touch' op de box) OF de DB-vlag scheduler_control.killswitch
@@ -107,6 +123,8 @@ def killswitch_actief() -> bool:
     óók werkt als de UI/DB niet meewerkt. Eén van beide actief = geen autonome runs.
     Fail-safe maar niet-fataal: kan de DB niet gelezen worden, dan telt alleen het
     bestand en loggen we een waarschuwing (we blokkeren de thread niet op een DB-fout)."""
+    global stand_onbekend
+    stand_onbekend = False
     # 1. Bestand-sentinels (onafhankelijk van de DB; snelste noodrem): het handmatige
     #    bestand op de box en het bestand dat de STOP-knop zelf schrijft (PT-04).
     for bestand in (config.SCHEDULER_KILLSWITCH_FILE, ui_stopbestand()):
@@ -125,6 +143,7 @@ def killswitch_actief() -> bool:
         # "geen STOP", zodat een STOP die enkel in de DB stond vergeten werd precies
         # wanneer de DB problemen gaf. Onbekend = niets nieuws starten.
         _log.warning("kill-switch-stand onbekend (DB-fout), telt als ACTIEF: %s", e)
+        stand_onbekend = True
         return True
     return False
 

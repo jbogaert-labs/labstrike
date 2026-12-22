@@ -24,6 +24,7 @@ from datetime import datetime, timezone
 from . import achtergrond
 from . import db
 from . import proxmox
+from . import cleanup
 from . import clusterforge
 from . import findings as findings_mod
 from . import ai
@@ -170,16 +171,27 @@ class _Herstel:
             try:
                 proxmox.delete_snapshot(t.get("proxmox_node") or config.PROXMOX_NODE, int(t["vm_id"]),
                                         t.get("vm_type"), snapname)
+                cleanup.boek_opgeruimd(self.snapshot_id)
             except Exception as e:   # niet-fataal: de cleanup-sweep ruimt hem later op
                 _log.warning("ongebruikte snapshot %s niet verwijderd: %s", snapname, e)
             return
         # Alleen als rollback_allowed aan staat. WAAROM: terugrollen stopt + herstart de
         # VM/CT; op een clusternode kan dat quorum breken. Staat het uit, dan blijft de
         # snapshot staan (met de hand terug te rollen; de cleanup ruimt hem later op).
-        if config.ROLLBACK_POLICY != "always" or not t.get("rollback_allowed"):
-            _log.info("rollback overgeslagen (ROLLBACK_POLICY=%s, rollback_allowed=%s) voor vm %s; "
-                      "snapshot blijft staan", config.ROLLBACK_POLICY, bool(t.get("rollback_allowed")),
+        if not t.get("rollback_allowed"):
+            _log.info("rollback overgeslagen voor vm %s: rollback staat uit op dit doel; de snapshot blijft staan",
                       t.get("vm_id"))
+            return
+        if config.ROLLBACK_POLICY == "ask":
+            # Zelf beslissen: het doel gaat op slot en het terugrolpunt blijft bewaard tot
+            # iemand het nakeek ("Nagekeken" op de doelpagina).
+            _log.warning("rollback van vm %s naar %s wacht op een beslissing (ROLLBACK_POLICY=ask)",
+                         t.get("vm_id"), snapname)
+            _zet_op_slot(t, snapname, f"rollback naar {snapname} wacht op jouw beslissing (ROLLBACK_POLICY=ask)")
+            return
+        if config.ROLLBACK_POLICY != "always":
+            _log.info("rollback overgeslagen voor vm %s: ROLLBACK_POLICY=%s; de snapshot blijft staan",
+                      t.get("vm_id"), config.ROLLBACK_POLICY)
             return
         try:
             _rollback(t, self.snapshot_id, snapname)
@@ -213,6 +225,8 @@ def _met_herstel(target: dict, exploit: dict, *, is_hertest: bool, max_sec: int 
                 "is_hertest": is_hertest}
     finally:
         herstel.voer_uit()
+        if herstel.run_id is not None:
+            engine.vergeet_afbreken(herstel.run_id)
 
 
 def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
@@ -299,7 +313,7 @@ def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
                 "GEBLOKKEERD: destructieve aanval, maar target heeft geen "
                 "Proxmox vm_id/node om een snapshot van te maken",
             )
-        snapname = "preattack-" + datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+        snapname = cleanup.snapshot_prefix() + datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
         try:
             # PT-07: de gast moet zelf het doeladres dragen, anders geen snapshot
             # (en dus geen aanval): nooit een andere VM terugrollen.
@@ -329,6 +343,7 @@ def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
             herstel.snapname = None      # wordt hier zelf opgeruimd
             try:
                 proxmox.delete_snapshot(node, int(vm_id), target.get("vm_type"), snapname)
+                cleanup.boek_opgeruimd(snapshot_id)
                 opgeruimd = "snapshot weer verwijderd"
             except Exception as e:   # niet-fataal: de cleanup-sweep ruimt hem later op
                 _log.warning("snapshot %s na geblokkeerde run niet verwijderd: %s", snapname, e)
@@ -386,7 +401,7 @@ def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
     if res.get("gestopt"):
         db.execute("""UPDATE attack_runs SET status = 'afgebroken', finished_at = now(),
                              afbreek_reden = %s WHERE id = %s AND status = 'bezig'""",
-                   ("gestopt via STOP of 'Run afbreken'", run_id))
+                   (res.get("stopreden") or "gestopt via STOP of 'Run afbreken'", run_id))
     if _was_afgebroken(run_id):
         _log.warning("run %s kwam terug nadat hij afgebroken werd; resultaat niet verwerkt", run_id)
         db.execute(
@@ -705,10 +720,12 @@ def _rollback(target: dict, snapshot_id: int | None, snapname: str | None = None
     except Exception as e:
         _log.warning("rollback van snapshot %s niet geboekt: %s", snapname, e)
     # Een disk-snapshot laat de VM/CT gestopt achter -> opnieuw starten.
+    startfout = None
     try:
         proxmox.start_vm(node, vm_id, vm_type)
     except Exception as e:
         _log.warning("herstarten na rollback mislukt (vm %s): %s", vm_id, e)
+        startfout = e
     # Snapshot opruimen zodat ze niet opstapelen (één per destructieve run).
     try:
         proxmox.delete_snapshot(node, vm_id, vm_type, snapname)
@@ -725,17 +742,24 @@ def _rollback(target: dict, snapshot_id: int | None, snapname: str | None = None
                               WHERE id = %s AND rollback_fout_snap = %s""", (target["id"], snapname))
         except Exception as e:
             _log.warning("rollback-slot van doel %s niet gewist: %s", target["id"], e)
+        # Teruggerold maar uit: zichtbaar op de doelpagina, niet enkel in de log.
+        if startfout is not None:
+            _zet_op_slot(target, snapname, f"teruggerold, maar opnieuw starten mislukt: {str(startfout)[:300]}")
 
 
 def _zet_rollback_fout(target: dict, snapname: str, fout: Exception) -> None:
     """U2: de mislukte rollback op het doel vastleggen. WAAROM: enkel een logregel was te
     stil; het doel bleef gewoon aanvalbaar en de cleanup wiste na een tijd het
     terugrolpunt. Nu blokkeert de rollback-poort destructieve runs tot "Nagekeken"."""
+    _zet_op_slot(target, snapname, f"rollback naar {snapname} mislukt: {str(fout)[:200]}")
+
+
+def _zet_op_slot(target: dict, snapname: str, reden: str) -> None:
     try:
         db.execute(
             """UPDATE targets SET rollback_fout = %s, rollback_fout_snap = %s,
                       rollback_fout_at = now() WHERE id = %s""",
-            (f"rollback naar {snapname} mislukt: {str(fout)[:200]}", snapname, target["id"]))
+            (reden, snapname, target["id"]))
     except Exception as dbfout:   # niet-fataal: de logregel van de aanroeper staat er al
         _log.error("rollback-fout niet op doel %s gezet: %s", target.get("id"), dbfout)
 

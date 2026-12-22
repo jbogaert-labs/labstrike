@@ -202,8 +202,8 @@ class Net:
 
     def poort(self, host: str) -> None:
         """Stop/limiet/scope/pauze vóór elke verbinding."""
-        if self._stop():
-            raise Gestopt("gestopt via STOP-knop/kill-switch")
+        if stand := self._stop():
+            raise Gestopt(hartslag.stop_reden(stand))
         if self.verbindingen >= self.max:
             raise Gestopt(f"limiet van {self.max} verbindingen bereikt")
         controleer_ip(host, self.allowlist)
@@ -573,7 +573,7 @@ def stop() -> None:
     _stop_run.set()
 
 
-def _killswitch() -> bool:
+def _killswitch() -> bool | str:
     from . import webpentest
     return webpentest._killswitch()
 
@@ -664,7 +664,10 @@ def _draai(run_id, m: Module, doel_id, schoon, profiel, net) -> None:
         except Mislukt as e:
             status, fout = "mislukt", str(e)[:300]
         r.notities += getattr(net, "meldingen", [])
-        _bewaar(run_id, status, resultaat(r), fout)
+        res = resultaat(r)
+        if status != "klaar":
+            res["oordeel"] = None        # een halve meting zonder bevindingen is geen cijfer A
+        _bewaar(run_id, status, res, fout)
     except Exception as e:
         _log.exception("infra-run #%s crashte", run_id)
         try:
@@ -741,11 +744,12 @@ def per_doel(slug: str) -> list[dict]:
     laatste = {r["doel_id"]: r for r in db.query(
         """SELECT DISTINCT ON (doel_id) id, doel_id, status, klaar_op, oordeel, bevindingen
            FROM infra_runs WHERE module = %s AND doel_id IS NOT NULL AND status IN ('klaar', 'gestopt')
-           ORDER BY doel_id, id DESC""", (slug,))}
+           ORDER BY doel_id, (status = 'klaar') DESC, id DESC""", (slug,))}
     uit = []
     for d in doelen(slug):
         rij = laatste.get(d["id"])
-        d["laatste"] = ({"id": rij["id"], "klaar_op": rij["klaar_op"], "oordeel": rij["oordeel"],
+        d["laatste"] = ({"id": rij["id"], "klaar_op": rij["klaar_op"],
+                         "oordeel": rij["oordeel"] if rij["status"] == "klaar" else None,
                          "status": rij["status"], "telling": telling(rij["bevindingen"] or [])} if rij else None)
         uit.append(d)
     return uit

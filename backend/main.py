@@ -467,7 +467,10 @@ def _dashboard_melding(request: Request) -> dict | None:
     if q.get("cyclus") == "geen-vlan250":
         # Backlog H1: de route weigerde, net als de uitgeschakelde knop.
         return {"soort": "fout",
-                "tekst": m("Niets gedraaid: er is geen in-scope wegwerp-doel in VLAN 250.")}
+                "tekst": m("Niets gedraaid: er is geen in-scope wegwerp-doel in {netten}.",
+                           netten=scheduler.destructieve_netten())}
+    if q.get("ai") == "hervat":
+        return {"soort": "ok", "tekst": m("AI-sweep hervat: de volgende ronde start vanzelf.")}
     if "killswitch" in q:
         aan = q["killswitch"] == "aan"
         return {"soort": "fout" if aan else "ok",
@@ -706,7 +709,7 @@ def _snapshot_historiek(target_id: int | None = None, limiet: int = 15) -> list[
     filter_sql = "WHERE s.target_id = %s" if target_id is not None else ""
     params = (target_id, limiet) if target_id is not None else (limiet,)
     return db.query(
-        f"""SELECT s.id, s.proxmox_snapname, s.created_at, s.rolled_back, s.rolled_back_at,
+        f"""SELECT s.id, s.proxmox_snapname, s.created_at, s.rolled_back, s.rolled_back_at, s.opgeruimd_at,
                    t.id AS target_id, t.ip, t.hostname, t.vm_id, t.vm_type, t.proxmox_node,
                    r.id AS run_id, r.status AS run_status, e.naam AS exploit_naam
             FROM snapshots s
@@ -762,7 +765,7 @@ def dashboard(request: Request):
         """
         SELECT r.id, r.status, r.ai_oordeel, r.score, r.is_hertest,
                r.started_at, r.finished_at, r.command, r.snapshot_id, r.afbreek_reden,
-               s.proxmox_snapname, s.rolled_back,
+               s.proxmox_snapname, s.rolled_back, s.opgeruimd_at,
                t.ip, t.hostname, e.naam AS exploit_naam
         FROM attack_runs r
         JOIN targets t ON t.id = r.target_id
@@ -1034,6 +1037,7 @@ def dashboard(request: Request):
             "afgebroken_runs": afgebroken_runs,          # watchdog: afgebroken + reden
             "watchdog_min": watchdog.drempel_min(),      # 0 = watchdog uit
             "exploit_catalogus": exploit_catalogus,      # volledige catalogus per categorie
+            "destructieve_netten": scheduler.destructieve_netten(),
             "heeft_vlan250_doel": heeft_vlan250_doel,    # bepaalt of 'Cyclus nu' mag
             # Rapport per opdracht: keuzelijst (zonder opdrachten-model: enkel Homelab).
             "rapport_opdrachten": _rapport_opdrachten(),
@@ -1042,12 +1046,13 @@ def dashboard(request: Request):
 
 
 def _venster_status() -> dict:
-    """Huidige staat van het :45-:00-aanvalsvenster, voor het planning-paneel.
+    """Huidige staat van het aanvalsvenster (standaard :45-:00), voor het planning-paneel.
     WAAROM: zo zie je in de UI meteen of autonome runs nú zouden mogen starten."""
     from datetime import datetime, timezone
     nu = datetime.now(timezone.utc)
     return {
         "open": scheduler.in_venster(nu),
+        "tekst": scheduler.venster_tekst(),
         "start": config.SCHEDULER_WINDOW_START_MIN,
         "end": config.SCHEDULER_WINDOW_END_MIN,
         "minuut": nu.minute,
@@ -1514,10 +1519,11 @@ def rapport_job_download(request: Request, job_id: str):
 # redactie als het rapport. Het downloaden komt in het actielogboek (niet-streng).
 # -----------------------------------------------------------------------------
 @app.get("/opdrachten/{opdracht_id}/bevindingen.{formaat}")
-def opdracht_export(request: Request, opdracht_id: int, formaat: str, taal: str = "nl"):
+def opdracht_export(request: Request, opdracht_id: int, formaat: str, taal: str = ""):
     if formaat not in ("csv", "json"):
         return _fout_html(request, "Formaat moet csv of json zijn.", 404)
-    taal = taal if taal in ("nl", "en") else "nl"
+    # Zonder keuze in de link: de taal van het scherm, zoals het rapport.
+    taal = taal if taal in ("nl", "en") else ("nl" if i18n.taal_van(request) == "nl" else "en")
     try:
         opdracht, rijen = export.items(opdracht_id, taal)
     except rapport.RapportFout as e:
@@ -1647,7 +1653,7 @@ def markeer_dubbel(request: Request, finding_id: str, hoofd_id: str = Form(...),
 @app.post("/targets/{target_id}/cf-patchstatus")
 def cf_patchstatus_ophalen(request: Request, target_id: int):
     try:
-        res = cfpatch.haal_op(target_id, door=f"ui:{auth.actor(request)}")
+        res = cfpatch.haal_op(target_id, door=auth.actor(request))
     except Exception as e:
         _log.warning("CF-patchstatus ophalen mislukt voor doel %s: %s", target_id, e)
         res = {"ok": False, "status": "interne fout, zie de log"}
@@ -1873,7 +1879,7 @@ def view_target(request: Request, target_id: int):
     runs = db.query(
         """SELECT r.id, r.status, r.ai_oordeel, r.score, r.is_hertest, r.started_at,
                   r.finished_at, r.command, r.snapshot_id, r.cf_run_id, r.afbreek_reden,
-                  s.proxmox_snapname, s.rolled_back,
+                  s.proxmox_snapname, s.rolled_back, s.opgeruimd_at,
                   e.naam AS exploit_naam, e.destructiveness
            FROM attack_runs r
            JOIN exploit_catalog e ON e.id = r.exploit_id
@@ -2053,7 +2059,7 @@ def runs_lijst(request: Request, pagina: str = "1", status: str = "", doel: str 
     runs = db.query(
         f"""SELECT r.id, r.status, r.ai_oordeel, r.score, r.is_hertest, r.started_at,
                    r.finished_at, r.snapshot_id, r.afbreek_reden, r.target_id,
-                   s.proxmox_snapname, s.rolled_back,
+                   s.proxmox_snapname, s.rolled_back, s.opgeruimd_at,
                    t.ip, t.hostname, e.naam AS exploit_naam
             FROM attack_runs r
             JOIN targets t ON t.id = r.target_id

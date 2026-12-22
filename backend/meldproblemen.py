@@ -499,6 +499,7 @@ def onderhoud() -> list[dict]:
 
 
 _stop = threading.Event()
+_thread: threading.Thread | None = None
 
 
 def _lus() -> None:
@@ -510,8 +511,12 @@ def _lus() -> None:
 
 
 def start() -> None:
+    global _thread
     _stop.clear()
-    threading.Thread(target=_lus, name="meldingen-onderhoud", daemon=True).start()
+    if _thread and _thread.is_alive():
+        return
+    _thread = threading.Thread(target=_lus, name="meldingen-onderhoud", daemon=True)
+    _thread.start()
 
 
 def stop() -> None:

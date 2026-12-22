@@ -28,9 +28,11 @@ import time
 
 from . import db
 from . import proxmox
+from . import scope
 from .config import config
 from .logging_setup import log
 
+STANDAARD_PREFIX = "preattack-"
 _log = log("cleanup")
 
 # R4: ondergrens voor de leeftijd. WAAROM: SNAPSHOT_MAX_AGE_HOURS=0 (of negatief)
@@ -54,6 +56,24 @@ def _snaptime(waarde) -> float | None:
     return f if math.isfinite(f) and f > 0 else None
 
 
+def snapshot_prefix() -> str:
+    """De prefix voor een nieuwe snapshot: SNAPSHOT_PREFIX, zodat de cleanup hem later
+    herkent. Een prefix die de cleanup weigert, of die met de datum erbij te lang is voor
+    Proxmox (40 tekens), valt terug op de standaard."""
+    p = config.SNAPSHOT_PREFIX
+    return p if isinstance(p, str) and _PREFIX_RE.fullmatch(p) and len(p) <= 25 else STANDAARD_PREFIX
+
+
+def boek_opgeruimd(snapshot_id: int | None) -> None:
+    """De snapshot is weg zonder dat er teruggerold werd. Nooit-fataal."""
+    if snapshot_id is None:
+        return
+    try:
+        db.execute("UPDATE snapshots SET opgeruimd_at = now() WHERE id = %s", (snapshot_id,))
+    except Exception as e:
+        _log.warning("snapshot #%s niet als opgeruimd geboekt: %s", snapshot_id, type(e).__name__)
+
+
 def ruim_verlaten_snapshots() -> dict:
     """Doorloopt alle snapshot-bare in-scope doelen en verwijdert verlaten
     orchestrator-snapshots ouder dan de ingestelde grens. Geeft een telling terug.
@@ -75,9 +95,15 @@ def ruim_verlaten_snapshots() -> dict:
     beschermd = 0
 
     targets = db.query(
-        """SELECT id, ip, proxmox_node, vm_id, vm_type, rollback_fout, rollback_fout_snap
-           FROM targets
-           WHERE in_scope = TRUE AND vm_id IS NOT NULL"""
+        # Ook doelen die intussen buiten scope of gearchiveerd zijn: hun snapshots bleven
+        # anders eeuwig staan. Daar gelden enkel de namen die we zelf in de DB boekten.
+        """SELECT t.id, t.ip, t.proxmox_node, t.vm_id, t.vm_type, t.rollback_fout, t.rollback_fout_snap,
+                  t.in_scope IS TRUE AND t.gearchiveerd IS NOT TRUE AS actief
+           FROM targets t
+           WHERE t.vm_id IS NOT NULL
+             AND ((t.in_scope AND t.gearchiveerd IS NOT TRUE)
+                  OR EXISTS (SELECT 1 FROM snapshots s WHERE s.target_id = t.id
+                             AND NOT s.rolled_back AND s.opgeruimd_at IS NULL))"""
     )
     for t in targets:
         # R4: een onverwachte fout op één doel (vm_id dat geen getal is, rare rij)
@@ -100,6 +126,9 @@ def _ruim_doel(t: dict, prefix: str, grens: float) -> tuple[int, int, int]:
     node = t.get("proxmox_node") or config.PROXMOX_NODE
     if not node:
         return 0, 0, 0
+    # Een adres van de nooit-aanraken-lijst blijft ook hier onaangeroerd.
+    if not t.get("actief", True) and scope.in_nooit_aanraken(t["ip"]):
+        return 0, 0, 0
     try:
         snaps = proxmox.list_snapshots(node, int(t["vm_id"]), t.get("vm_type"))
     except proxmox.ProxmoxError as e:
@@ -117,11 +146,19 @@ def _ruim_doel(t: dict, prefix: str, grens: float) -> tuple[int, int, int]:
     # aangevallen doel niet meer met de hand terugrollen.
     if t.get("rollback_fout") and t.get("rollback_fout_snap"):
         lopend.add(t["rollback_fout_snap"])
+    # Snapshots van vóór een wijziging van SNAPSHOT_PREFIX zijn ook van ons.
+    prefixen = (prefix, STANDAARD_PREFIX)
+    eigen = None
+    if not t.get("actief", True):
+        eigen = {r["proxmox_snapname"] for r in db.query(
+            "SELECT proxmox_snapname FROM snapshots WHERE target_id = %s", (t["id"],))}
     for s in snaps:
         naam = s.get("name") if isinstance(s, dict) else None
         # R4: enkel een tekst die met onze prefix begint en er niet enkel uit bestaat.
-        if not isinstance(naam, str) or not naam.startswith(prefix) or naam == prefix:
+        if not isinstance(naam, str) or not naam.startswith(prefixen) or naam in prefixen:
             continue  # niet van ons: nooit aanraken
+        if eigen is not None and naam not in eigen:
+            continue  # doel buiten scope: enkel wat we zelf boekten
         bekeken += 1
         snaptime = _snaptime(s.get("snaptime"))
         if snaptime is None or naam in lopend:
@@ -135,8 +172,8 @@ def _ruim_doel(t: dict, prefix: str, grens: float) -> tuple[int, int, int]:
             _log.info("verlaten snapshot opgeruimd: %s (vm %s op %s)", naam, t["vm_id"], node)
             # DB bijwerken als we deze snapshot kennen.
             db.execute(
-                """UPDATE snapshots SET rolled_back = TRUE, rolled_back_at = now()
-                   WHERE target_id = %s AND proxmox_snapname = %s AND rolled_back = FALSE""",
+                """UPDATE snapshots SET opgeruimd_at = now()
+                   WHERE target_id = %s AND proxmox_snapname = %s AND opgeruimd_at IS NULL""",
                 (t["id"], naam),
             )
         except proxmox.ProxmoxError as e:

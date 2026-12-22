@@ -13,6 +13,7 @@
 # =============================================================================
 from __future__ import annotations
 
+import ipaddress
 import json
 import re
 from pathlib import Path
@@ -407,6 +408,15 @@ def levert_node_type(raw: dict | None) -> bool:
     return any(isinstance(n, dict) and "node_type" in n for n in _nodelijst(raw))
 
 
+def _heel_getal(waarde, maximum: int) -> int | None:
+    """Een geheel getal van 0 t/m maximum, of None: rommel in één veld mag de sync niet breken."""
+    try:
+        n = int(waarde)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return n if 0 <= n <= maximum and not isinstance(waarde, bool) else None
+
+
 def normaliseer_inventory(raw: dict | None) -> list[dict]:
     """Maakt van het (nog niet vast-gevormde) CF-inventaris-antwoord een vaste lijst
     doelen. TOLERANT: onbekende/extra velden worden genegeerd, ontbrekende velden
@@ -431,8 +441,15 @@ def normaliseer_inventory(raw: dict | None) -> list[dict]:
             continue
         # Echte CF-Node (API v0.1, /api/v1/nodes) gebruikt 'primary_ip'; oudere/
         # alternatieve vormen ('ip', 'address') blijven werken.
-        ip = (n.get("ip") or n.get("primary_ip") or n.get("address") or n.get("ip_address") or "").strip()
+        ip = str(n.get("ip") or n.get("primary_ip") or n.get("address") or n.get("ip_address") or "").strip()
         if not ip:
+            continue
+        # Eén node met een onleesbaar adres brak vroeger de hele sync af.
+        try:
+            ip = str(ipaddress.ip_interface(ip).ip)
+        except ValueError:
+            _log.warning("CF-inventaris: node %.60s overgeslagen, ongeldig IP %.60r",
+                         str(n.get("hostname") or n.get("name") or "?"), ip)
             continue
         # FAIL-SAFE doeltype: alleen een expliciet als kloon ('template-clone')
         # gemarkeerde node wordt 'wegwerp'. 'production', 'unknown' en al het andere
@@ -464,10 +481,10 @@ def normaliseer_inventory(raw: dict | None) -> list[dict]:
         uit.append({
             "ip": ip,
             "hostname": n.get("hostname") or n.get("name") or "",
-            "vlan": n.get("vlan"),
+            "vlan": _heel_getal(n.get("vlan"), 4095),
             "rol": n.get("role") or n.get("rol") or "",
             "proxmox_node": prox.get("node") or prox.get("host") or n.get("proxmox_node") or "",
-            "vm_id": prox.get("vmid") or prox.get("vm_id") or n.get("vm_id"),
+            "vm_id": _heel_getal(prox.get("vmid") or prox.get("vm_id") or n.get("vm_id"), 999_999_999),
             "vm_type": vm_type,
             "vm_type_bekend": bool(vm_type_ruw),   # zonder opgave is 'qemu' maar een aanname
             "doeltype": "wegwerp" if wegwerp else "productie",

@@ -167,10 +167,15 @@ def test_cyclus_knop_volgt_vlan250(c, wegwerpdoel, monkeypatch):
     assert "disabled" not in _knop(c.get("/").text)
     # Valt niets in het destructieve subnet (zoals op een verse box): knop uit.
     monkeypatch.setattr(scheduler, "_in_destructief_subnet", lambda ip: False)
+    monkeypatch.setattr(config, "SCHEDULER_DESTRUCTIVE_SUBNETS", ["10.0.99.0/24"])
+    monkeypatch.setattr(config, "SCHEDULER_WINDOW_START_MIN", 30)
     knop = _knop(c.get("/").text)
-    assert "disabled" in knop and "VLAN 250" in knop
+    assert "disabled" in knop and "10.0.99.0/24" in knop
     # De melding na een geweigerde route (H1) staat bovenaan.
-    assert "geen in-scope wegwerp-doel in VLAN 250" in c.get("/?cyclus=geen-vlan250").text
+    pagina = c.get("/?cyclus=geen-vlan250").text
+    assert "geen in-scope wegwerp-doel in 10.0.99.0/24" in pagina
+    # Het ingestelde venster, niet het standaardvenster.
+    assert ":30–:00" in pagina and ":45–:00" not in pagina and "VLAN 250" not in pagina
 
 
 @db_nodig

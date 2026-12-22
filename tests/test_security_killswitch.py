@@ -17,7 +17,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from backend import engine, runner, scheduler, webpentest
+from backend import engine, hartslag, runner, scheduler, webpentest
 from backend.config import config
 
 
@@ -130,7 +130,21 @@ def test_run_afbreken_doodt_enkel_die_run(traag, monkeypatch):
 
 def test_modules_stoppen_als_stand_onbekend(monkeypatch):
     monkeypatch.setattr(scheduler, "killswitch_actief", _db_weg)
-    assert webpentest._killswitch() is True
+    assert webpentest._killswitch() == hartslag.STAND_ONBEKEND
+
+
+def test_reden_onderscheidt_stop_van_onbekend(monkeypatch, tmp_path):
+    """Een databasepoll die mislukt stopt nog altijd, maar niet onder de naam van STOP."""
+    monkeypatch.setattr(config, "RESULTS_DIR", str(tmp_path))
+    monkeypatch.setattr(config, "SCHEDULER_KILLSWITCH_FILE", "")
+    monkeypatch.setattr(scheduler.db, "query", _db_weg)
+    assert webpentest._killswitch() == engine._moet_stoppen(None) == hartslag.STAND_ONBEKEND
+    monkeypatch.setattr(scheduler.db, "query", lambda *a: [{"killswitch": True}])
+    assert webpentest._killswitch() is True and engine._moet_stoppen(None) is True
+    monkeypatch.setattr(scheduler.db, "query", lambda *a: [])
+    assert not webpentest._killswitch() and not engine._moet_stoppen(None)
+    assert hartslag.stop_reden(True) == "gestopt via STOP-knop/kill-switch"
+    assert "database" in hartslag.stop_reden(hartslag.STAND_ONBEKEND)
 
 
 @pytest.mark.parametrize("rij, status, onthouden", [([], 404, False), ([{"status": "geslaagd"}], 303, False),

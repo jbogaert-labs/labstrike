@@ -342,7 +342,7 @@ def checks(r: k.Run) -> None:
     for host in r.doel["hosts"]:
         open_ = check_poorten(r, host)
         hs = {}
-        if r.doel["ssh_poort"] in open_ or r.doel["ssh_poort"] not in LICHT_POORTEN + ZWARE_EXTRA:
+        if r.doel["ssh_poort"] in open_ or r.doel["ssh_poort"] not in LICHT_POORTEN + (ZWARE_EXTRA if r.zwaar else []):
             hs = ssh_handshake(r.net, host, r.doel["ssh_poort"])
             if hs.get("fout") and hs["fout"] != "poort dicht":
                 r.notities.append(f"{host}: SSH niet te lezen ({hs['fout']})")

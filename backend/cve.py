@@ -578,6 +578,13 @@ def voor_target(target_id: int, top: int = 10) -> list[dict]:
         FROM software_inventory s
         LEFT JOIN cve_cache c ON c.cpe = s.cpe
         WHERE s.target_id = %s AND s.updated_at > now() - interval '30 days'
+          -- Een latere run zag op deze poort een andere versie van hetzelfde product: de
+          -- oude is dan weg, niet pas na 30 dagen.
+          AND NOT EXISTS (
+              SELECT 1 FROM software_inventory n
+              WHERE n.target_id = s.target_id AND n.host = s.host AND n.port = s.port
+                AND n.proto = s.proto AND n.product = s.product
+                AND n.version IS DISTINCT FROM s.version AND n.last_seen_run > s.last_seen_run)
         ORDER BY s.host, s.port, s.updated_at DESC
         """,
         (target_id,),

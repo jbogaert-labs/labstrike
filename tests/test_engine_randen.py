@@ -107,7 +107,10 @@ def test_geen_nmap_geen_xml(monkeypatch, omgeving):
     c = NepContainer()
     _met_container(monkeypatch, c)
     res = engine.run_attack(IP, 80, "nikto -h {ip} -p {port}")
-    assert res["xml_pad"] is None and len(c.cmds) == 1 and "-oX" not in c.cmds[0]
+    assert res["xml_pad"] is None and "-oX" not in c.cmds[0]
+    # Na afloop enkel nog het eigen pid-bestand wissen.
+    pid = c.cmds[0].split()[3].rstrip(";")
+    assert c.cmds[1:] == [f"rm -f {pid}"]
     assert res["commando"] == f"nikto -h {IP} -p 80"
 
 

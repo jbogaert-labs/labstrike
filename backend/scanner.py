@@ -37,6 +37,7 @@ import xml.etree.ElementTree as ET
 from urllib.parse import urlsplit
 
 from . import actielog
+from . import hartslag
 from .config import config
 from .logging_setup import log
 
@@ -193,8 +194,8 @@ def voer_uit(container: str, argv: list[str], *, doel: str, stop=lambda: False,
     gestopt = False
     while th.is_alive():
         th.join(timeout=1.0)
-        if th.is_alive() and stop():
-            gestopt = True
+        if th.is_alive() and (stand := stop()):
+            gestopt = stand
             _dood(c, argv)
             th.join(timeout=10)
             break
@@ -202,7 +203,7 @@ def voer_uit(container: str, argv: list[str], *, doel: str, stop=lambda: False,
     if gestopt:
         actielog.log_actie(f"{actie}.einde", doel=doel, run_id=run_id, commando=commando,
                            resultaat="gestopt", details={"start_id": start_id, "duur_s": duur})
-        raise ScannerGestopt("gestopt via STOP-knop/kill-switch")
+        raise ScannerGestopt(hartslag.stop_reden(gestopt))
     if "fout" in uitkomst or "res" not in uitkomst:
         actielog.log_actie(f"{actie}.einde", doel=doel, run_id=run_id, commando=commando,
                            resultaat="FOUT: exec mislukt", details={"start_id": start_id})

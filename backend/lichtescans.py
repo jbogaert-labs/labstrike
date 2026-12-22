@@ -66,6 +66,7 @@ SOORTEN = ("web", "segmentatie", "docker", "ssh", "proxmox", "authentik", "npm",
 # Korte namen die Jonas typt in de CLI.
 ALIASSEN = {"segment": "segmentatie", "seg": "segmentatie", "pve": "proxmox", "sso": "authentik",
             "wireshark": "verkeer"}
+MAX_GESTOPT = 3
 PROFIEL = "licht"           # het ENIGE profiel dat hier ooit gestart wordt
 DOOR_AUTO = "scheduler:licht"
 DOOR_CLI = "cli:licht"
@@ -176,7 +177,8 @@ def achterstallig(soort: str, doel: dict, nu: datetime | None = None) -> bool:
     """Moet dit doel (weer) gescand worden? Ja als er binnen LICHTE_SCANS_INTERVAL_UUR
     geen geslaagde lichte scan was ÉN binnen LICHTE_SCANS_HERPROBEER_UUR geen
     mislukte/geweigerde poging. 'gestopt' (venster dicht, STOP) en 'overgeslagen'
-    (iets anders bezig) tellen niet: die proberen we het volgende venster opnieuw."""
+    (iets anders bezig) tellen niet: die proberen we het volgende venster opnieuw. Stopte
+    het doel MAX_GESTOPT keer na elkaar, dan past het niet in het venster en wacht het ook."""
     nu = _utc(nu)
     klaar = _laatste(soort, doel["sleutel"], ("klaar",))
     if klaar and klaar["gestart_op"] > nu - timedelta(hours=config.LICHTE_SCANS_INTERVAL_UUR):
@@ -184,7 +186,11 @@ def achterstallig(soort: str, doel: dict, nu: datetime | None = None) -> bool:
     fout = _laatste(soort, doel["sleutel"], ("mislukt", "geweigerd"))
     if fout and fout["gestart_op"] > nu - timedelta(hours=config.LICHTE_SCANS_HERPROBEER_UUR):
         return False
-    return True
+    recent = db.query("""SELECT status, gestart_op FROM lichte_scans WHERE soort = %s AND doel_sleutel = %s
+                         AND status <> 'overgeslagen' ORDER BY id DESC LIMIT %s""",
+                      (soort, doel["sleutel"], MAX_GESTOPT))
+    return not (len(recent) == MAX_GESTOPT and all(r["status"] == "gestopt" for r in recent)
+                and recent[0]["gestart_op"] > nu - timedelta(hours=config.LICHTE_SCANS_HERPROBEER_UUR))
 
 
 def _autonome_soorten() -> list[str]:

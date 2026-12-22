@@ -19,6 +19,7 @@ import docker
 from .config import config
 from .logging_setup import log
 from . import actielog
+from . import hartslag
 
 _log = log("engine")
 
@@ -85,17 +86,19 @@ def breek_af(run_id: int) -> None:
         _afbreken.add(int(run_id))
 
 
-def _moet_stoppen(run_id: int | None) -> bool:
-    """STOP actief (fail-closed bij twijfel) of deze run afgebroken?"""
+def _moet_stoppen(run_id: int | None) -> bool | str:
+    """STOP actief (fail-closed bij twijfel) of deze run afgebroken? Een tekst = stoppen
+    met die reden: de stand van STOP kon niet gelezen worden."""
     if run_id is not None:
         with _afbreken_lock:
             if run_id in _afbreken:
                 return True
     try:
         from . import scheduler
-        return scheduler.killswitch_actief()
+        actief = scheduler.killswitch_actief()
+        return hartslag.STAND_ONBEKEND if actief and scheduler.stand_onbekend else actief
     except Exception:   # kan de stand niet bepaald worden: stoppen (fail-closed)
-        return True
+        return hartslag.STAND_ONBEKEND
 
 
 def _dood(container, pidpad: str) -> None:
@@ -105,6 +108,20 @@ def _dood(container, pidpad: str) -> None:
         container.exec_run(cmd=["/bin/sh", "-c", f'kill -TERM "$(cat {pidpad})" 2>/dev/null; rm -f {pidpad}'])
     except Exception as e:
         _log.warning("aanval kon niet gestopt worden in de container: %s", e)
+
+
+def _wis_pid(container, pidpad: str) -> None:
+    try:
+        container.exec_run(cmd=["/bin/sh", "-c", f"rm -f {pidpad}"])
+    except Exception as e:
+        _log.debug("pid-bestand %s niet gewist: %s", pidpad, e)
+
+
+def vergeet_afbreken(run_id: int) -> None:
+    """De run is helemaal klaar: een verzoek dat te laat kwam (tijdens de verwerking of de
+    rollback) niet laten staan."""
+    with _afbreken_lock:
+        _afbreken.discard(run_id)
 
 
 def run_attack(ip: str, port, tool_template: str, *, target_id: int | None = None,
@@ -171,8 +188,7 @@ def run_attack(ip: str, port, tool_template: str, *, target_id: int | None = Non
     finally:
         # Ook na een fout het afbreekverzoek vergeten.
         if run_id is not None:
-            with _afbreken_lock:
-                _afbreken.discard(run_id)
+            vergeet_afbreken(run_id)
 
 
 def _voer_aanval_uit(ip, commando, volledig, in_shell, pidpad, basis, xml_in_container,
@@ -182,7 +198,7 @@ def _voer_aanval_uit(ip, commando, volledig, in_shell, pidpad, basis, xml_in_con
     # De attacker-container ophalen en het commando starten. Faalt dit (container
     # weg/gestopt, socket onbereikbaar), dan gooien we EngineError zodat de run
     # netjes als 'mislukt' wordt vastgelegd en de snapshot alsnog opgeruimd wordt.
-    gestopt = False
+    gestopt: bool | str = False
     try:
         container = _get_client().containers.get(config.ATTACKER_CONTAINER)
         start = time.time()
@@ -200,13 +216,16 @@ def _voer_aanval_uit(ip, commando, volledig, in_shell, pidpad, basis, xml_in_con
         th.start()
         while th.is_alive():
             th.join(timeout=1.0)
-            if th.is_alive() and not gestopt and stop():
-                gestopt = True
+            if th.is_alive() and not gestopt and (stand := stop()):
+                gestopt = stand
                 _log.warning("run %s: STOP/afbreken, aanval in de container wordt gestopt", run_id)
                 _dood(container, pidpad)
         if "fout" in uitkomst:
             raise uitkomst["fout"]
         resultaat = uitkomst["res"]
+        # Het pid-bestand is enkel nodig zolang het commando loopt. _dood ruimt het zelf op.
+        if not gestopt:
+            _wis_pid(container, pidpad)
     except EngineError:
         raise
     except Exception as e:  # docker.errors.NotFound / APIError e.d.
@@ -258,7 +277,8 @@ def _voer_aanval_uit(ip, commando, volledig, in_shell, pidpad, basis, xml_in_con
         "duur_s": duur,
         "logpad": logpad,
         "xml_pad": xml_pad,
-        "gestopt": gestopt,
+        "gestopt": bool(gestopt),
+        "stopreden": gestopt if isinstance(gestopt, str) else "gestopt via STOP of 'Run afbreken'",
     }
 
 

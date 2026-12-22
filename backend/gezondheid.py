@@ -70,7 +70,7 @@ def schijf(pad: str | None = None) -> dict:
 def toestand() -> dict:
     """De gezondheid per onderdeel. Nooit-fataal: elke check vangt zijn eigen fout."""
     from . import (ai, clusterforge, cve, lichtescans, opruimen, rapportjob, risico, scheduler,
-                   watchdog, weekoverzicht)
+                   meldproblemen, watchdog, weekoverzicht)
 
     uit: dict = {"versie": veilige_versie()}
 
@@ -90,6 +90,7 @@ def toestand() -> dict:
         "ai_sweep": _thread_leeft(ai, "_periodiek_thread"),
         "cf_sync": _thread_leeft(clusterforge, "_sync_thread"),
         "weekoverzicht": _thread_leeft(weekoverzicht, "_thread"),
+        "meldingen": _thread_leeft(meldproblemen, "_thread"),
         "opruimen": _thread_leeft(opruimen, "_thread"),
         "risico": _thread_leeft(risico, "_thread"),
         # Backlog E7: ook deze twee. De CVE-verrijking start bij het opstarten (tenzij
