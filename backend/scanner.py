@@ -240,6 +240,24 @@ def lees_bestand(container: str, pad: str) -> str:
         return ""
 
 
+def zet_hosts(container: str, pad: str, host: str, ip: str) -> dict:
+    """Schrijft in de container een hosts-bestand met enkel host -> ip en geeft de omgeving
+    terug waarmee een Java-tool (ZAP) uitsluitend dat bestand gebruikt om namen op te lossen.
+    Zo gaat ZAP naar het gecontroleerde adres, met de gewone Host-header en SNI, en vindt hij
+    geen enkele andere host. Ontbreekt het bestand, dan lost Java niets op (fail-closed).
+    De lokale naam staat erbij omdat Java die bij het opstarten opvraagt."""
+    script = 'printf "127.0.0.1 localhost %s\\n%s %s\\n" "$(hostname)" "$1" "$2" > "$3"'
+    try:
+        res = _docker().containers.get(container).exec_run(cmd=["sh", "-c", script, "sh", ip, host, pad])
+    except ScannerFout:
+        raise
+    except Exception as e:
+        raise ScannerFout(f"container {container} niet bruikbaar: {type(e).__name__}")
+    if res.exit_code != 0:
+        raise ScannerFout(f"hosts-bestand schrijven in {container} mislukt")
+    return {"JAVA_TOOL_OPTIONS": f"-Djdk.net.hosts.file={pad}"}
+
+
 # =============================================================================
 # 3) Parsers: enkel naam/ernst/pad, nooit inhoud van de server
 # =============================================================================

@@ -6,7 +6,8 @@
 #            die optie zelf toe als een oude rij ze mist;
 #        (2) nuclei volgt geen redirects (-dr) en wordt in het diepe profiel altijd
 #            op het gecontroleerde IP vastgezet; whatweb volgt geen redirects;
-#        (3) ZAP draait niet als de start-URL buiten de scope doorstuurt;
+#        (3) ZAP draait niet als de start-URL buiten de scope doorstuurt, en vindt enkel
+#            de geteste host, op het gecontroleerde IP;
 #        (4) twee-listener-test met de echte sqlmap (enkel als sqlmap geïnstalleerd
 #            is): een doel op 127.0.0.1 stuurt door naar 127.0.0.2; die tweede
 #            listener moet stil blijven.
@@ -77,12 +78,32 @@ def _run(antwoord):
     return r
 
 
+omgevingen: list = []     # omgeving van elk commando in 'gedraaid'
+
+
+class _Zap:
+    """Voert het commando voor het hosts-bestand echt uit, in een tijdelijke map."""
+    def __init__(self, map_, code=0):
+        self.map, self.code = map_, code
+        self.containers = self
+
+    def get(self, naam):
+        return self
+
+    def exec_run(self, cmd):
+        pad = self.map / Path(cmd[-1]).name
+        r = subprocess.run([*cmd[:-1], str(pad)])
+        return type("R", (), {"exit_code": self.code or r.returncode})
+
+
 @pytest.fixture
 def gedraaid(monkeypatch):
     lijst = []
+    omgevingen.clear()
 
-    def voer_uit(container, argv, *, doel, stop, run_id):
+    def voer_uit(container, argv, *, doel, stop, run_id, omgeving=None):
         lijst.append(argv)
+        omgevingen.append(omgeving)
         return 0, ""
     monkeypatch.setattr(scanner, "voer_uit", voer_uit)
     monkeypatch.setattr(scanner, "lees_bestand", lambda c, p: "")
@@ -108,11 +129,24 @@ def test_zap_overgeslagen_bij_redirect_buiten_scope(monkeypatch, gedraaid):
     assert any("ZAP overgeslagen" in n and "sso.elders.example" in n for n in r.notities)
 
 
-def test_zap_draait_zonder_redirect(monkeypatch, gedraaid):
+def test_zap_draait_enkel_op_gecontroleerd_ip(monkeypatch, gedraaid, tmp_path):
     monkeypatch.setattr(config, "DIEP_TOOLS", ["zap"])
+    monkeypatch.setattr(scanner, "_client", _Zap(tmp_path))
     r = _run(lambda req: httpx.Response(200, html="ok"))
     webpentest.check_diep(r)
     assert len(gedraaid) == 1 and "zap-baseline.py" in gedraaid[0]
+    bestand, = tmp_path.iterdir()
+    regels = bestand.read_text().splitlines()
+    assert regels[0].startswith("127.0.0.1 localhost") and regels[1:] == ["10.0.250.60 app.example.com"]
+    assert omgevingen == [{"JAVA_TOOL_OPTIONS": f"-Djdk.net.hosts.file=/zap/wrk/{bestand.name}"}]
+
+
+def test_zap_draait_niet_zonder_hostsbestand(monkeypatch, gedraaid, tmp_path):
+    monkeypatch.setattr(config, "DIEP_TOOLS", ["zap"])
+    monkeypatch.setattr(scanner, "_client", _Zap(tmp_path, code=1))
+    r = _run(lambda req: httpx.Response(200, html="ok"))
+    webpentest.check_diep(r)
+    assert gedraaid == [] and any("zap niet gedraaid" in n for n in r.notities)
 
 
 # --- (4) twee listeners, echte sqlmap (optioneel) -----------------------------
