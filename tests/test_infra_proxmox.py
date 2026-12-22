@@ -85,7 +85,7 @@ class NepNet(k.Net):
         return self.tls_data or {"protocol": "TLSv1.3", "cipher": "TLS_AES_256_GCM_SHA384", "dagen_geldig": 300,
                                  "zelfondertekend": True, "sleutel_bits": 2048, "handtekening": "sha256"}
 
-    def _http(self, methode, url, headers, content):
+    def _http(self, methode, url, headers, content, verify=False):
         assert methode == "GET"
         self.verzoeken.append((url, headers))
         pad = url.split("/api2/json", 1)[1]
@@ -196,7 +196,7 @@ def test_401_403_en_verbroken():
     net = NepNet(api=dict(API, **{"/version": "x"}))
     net.api = dict(API)
     r = _run(net=net)
-    r.net._http = lambda m, u, h, c: k.Antwoord(200, {}, b"[1,2]")
+    r.net._http = lambda m, u, h, c, **_: k.Antwoord(200, {}, b"[1,2]")
     assert px.Api(r, H1).get("/version") is None
 
 

@@ -38,7 +38,7 @@ from typing import Callable
 import httpx
 
 from . import db
-from . import geheimkluis, hartslag
+from . import certpin, geheimkluis, hartslag
 from .config import config
 from .logging_setup import log
 from .webscope import _ALTIJD_NOOIT, _in_netten, _ip
@@ -196,6 +196,7 @@ class Net:
         self.max = max_verbindingen or config.INFRA_MAX_VERBINDINGEN
         self.verbindingen = 0
         self.timeout = config.INFRA_TIMEOUT
+        self.meldingen: list[str] = []    # komen bij de notities van de run
 
     def poort(self, host: str) -> None:
         """Stop/limiet/scope/pauze vóór elke verbinding."""
@@ -237,8 +238,8 @@ class Net:
         finally:
             s.close()
 
-    def _http(self, methode, url, headers, content):
-        with httpx.Client(verify=False, trust_env=False, follow_redirects=False,
+    def _http(self, methode, url, headers, content, verify=False):
+        with httpx.Client(verify=verify, trust_env=False, follow_redirects=False,
                           timeout=httpx.Timeout(self.timeout, connect=min(5, self.timeout)),
                           headers={"User-Agent": _USER_AGENT}) as c, \
                 c.stream(methode, url, headers=headers, content=content) as r:
@@ -258,9 +259,18 @@ class Net:
         self.poort(host)
         h = f"[{host}]" if ":" in host else host
         url = f"{'https' if https else 'http'}://{h}:{poort}{pad}"
+        headers = headers or {}
+        # PT-16: een token gaat enkel naar de server die we al kennen (certpin); zonder
+        # login volstaat lezen zonder controle, want het certificaat is zelf onderwerp van de test.
+        extra = {}
+        if https and any(k.lower() == "authorization" for k in headers):
+            extra["verify"] = certpin.context(host, poort, headers.get("Host", ""))
         try:
-            return self._http(methode, url, headers or {}, content)
+            return self._http(methode, url, headers, content, **extra)
         except httpx.HTTPError:
+            fout = extra["verify"].fout if extra else None
+            if fout and str(fout) not in self.meldingen:
+                self.meldingen.append(str(fout))
             return None
 
     def _tls(self, host: str, poort: int, timeout: float, sni: str | None) -> dict:
@@ -643,6 +653,7 @@ def _draai(run_id, m: Module, doel_id, schoon, profiel, net) -> None:
             status, fout = "mislukt", f"buiten scope: {e}"
         except Mislukt as e:
             status, fout = "mislukt", str(e)[:300]
+        r.notities += getattr(net, "meldingen", [])
         _bewaar(run_id, status, resultaat(r), fout)
     except Exception as e:
         _log.exception("infra-run #%s crashte", run_id)

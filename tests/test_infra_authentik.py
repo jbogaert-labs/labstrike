@@ -95,7 +95,7 @@ class NepNet(k.Net):
         return {"protocol": "TLSv1.3", "cipher": "TLS_AES_128_GCM_SHA256", "dagen_geldig": 80,
                 "namen": ["auth.voorbeeld.be"], "sleutel_bits": 256, "handtekening": "sha256"}
 
-    def _http(self, methode, url, headers, content):
+    def _http(self, methode, url, headers, content, verify=False):
         assert methode == "GET"
         self.verzoeken.append((url, dict(headers)))
         pad = url.split(":9443", 1)[1]
