@@ -6,8 +6,11 @@
 # WHY:   these pages also have to work when nobody is signed in or when something is
 #        broken. The viewport line and 16 px fields keep them readable on a phone:
 #        with a smaller font iOS zooms in on every field.
-# NOTE:  'titel' must be escaped by the caller when it is not our own text, 'body' is HTML.
+# NOTE:  'titel' is plain text and escaped here. 'body' is HTML: the caller escapes every
+#        value in it that is not our own text.
 # =============================================================================
+from html import escape
+
 from fastapi.responses import HTMLResponse
 
 _HTML = """<!doctype html><html lang="{taal}"><head><meta charset="utf-8">
@@ -26,4 +29,4 @@ font-weight:700;cursor:pointer}}</style></head>
 
 
 def pagina(titel: str, body: str, status: int, taal: str = "en") -> HTMLResponse:
-    return HTMLResponse(_HTML.format(titel=titel, body=body, taal=taal), status_code=status)
+    return HTMLResponse(_HTML.format(titel=escape(titel), body=body, taal=escape(taal)), status_code=status)

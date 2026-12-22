@@ -260,7 +260,7 @@ def _foutpagina(scope, sleutel: str, status: int, **velden) -> HTMLResponse:
     from html import escape
     from . import foutpagina, i18n
     taal = _taal(scope)
-    titel = escape(i18n.t(f"fout.{sleutel}.titel", taal))
+    titel = i18n.t(f"fout.{sleutel}.titel", taal)
     tekst = escape(i18n.t(f"fout.{sleutel}.tekst", taal, **velden))
     terug = escape(i18n.t("fout.naar_dashboard", taal))
     return foutpagina.pagina(titel, f"<p>{tekst}</p><p><a href='/'>{terug}</a></p>", status, taal)

@@ -67,7 +67,8 @@ def talen() -> list[dict[str, str]]:
 def geldig(code: str | None) -> str | None:
     """De taalcode als er een vertaalbestand voor is, anders None."""
     c = (code or "").strip().lower()
-    return c if _CODE.match(c) and c in _alles() else None
+    # Return our own copy of the code, never the text from the cookie or the form.
+    return next((eigen for eigen in _alles() if eigen == c), None) if _CODE.match(c) else None
 
 
 def standaardtaal() -> str:
