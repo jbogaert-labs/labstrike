@@ -343,6 +343,8 @@ def _startup():
     clusterforge.start_periodieke_sync()
     # Wekelijkse hardening-samenvatting (backlog A4); enkel lezen + één melding.
     weekoverzicht.start()
+    # Meldingen: gebundelde bevindingen alsnog versturen, afgehandelde problemen sluiten.
+    meldproblemen.start()
     # Dagelijks oude ruwe run-output opruimen (backlog B8; 0 dagen = uit).
     opruimen.start()
     # Elk uur verlopen risico-acceptaties heropenen (backlog D2; enkel administratie).
@@ -400,6 +402,7 @@ def _shutdown():
     # En de CVE-verrijkingsthread.
     cve.stop()
     weekoverzicht.stop()
+    meldproblemen.stop()
     opruimen.stop()
     risico.stop()
     # E5: de CF-sync werd gestart maar nooit gestopt bij het afsluiten.

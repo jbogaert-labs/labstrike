@@ -403,12 +403,6 @@ def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
            WHERE id = %s AND status = 'bezig'""",
         ("geslaagd" if geslaagd else "mislukt", res["commando"], res["logpad"], run_id),
     )
-    # Centraal meldsysteem: een mislukte scan opent (of vult) het probleem "scan
-    # mislukt"; een geslaagde haalt hem eruit, zodat "Opgelost" volgt bij de volgende
-    # geslaagde run. Puur informatief en nooit-fataal (run_resultaat vangt alles).
-    rundiff.run_resultaat(target, exploit_id, geslaagd,
-                          "" if geslaagd else f"exit-code {res['exit_code']}")
-
     # 3b. BEVINDINGEN PARSEN en in de tracker zetten. Zo vullen de open-findings-
     #     lijst, dekkingsmatrix en hardening-score zich vanzelf.
     #       - nmap-tools  -> uit de nmap-XML (parse_findings, met de RULES).
@@ -516,6 +510,13 @@ def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
             _log.warning("run %s: doel %s onbereikbaar -> afgebroken", run_id, target_id)
         except Exception as e:
             _log.warning("run %s: onbereikbaar markeren mislukt: %s", run_id, e)
+    # Centraal meldsysteem: een mislukte scan opent (of vult) het probleem "scan
+    # mislukt"; een geslaagde haalt hem eruit, zodat "Opgelost" volgt bij de volgende
+    # geslaagde run. Puur informatief en nooit-fataal (run_resultaat vangt alles).
+    # Pas hier: een doel dat uit staat, is geen geslaagde scan.
+    rundiff.run_resultaat(target, exploit_id, geslaagd and not onbereikbaar,
+                          "doel onbereikbaar" if onbereikbaar else
+                          "" if geslaagd else f"exit-code {res['exit_code']}")
     # K2: na een verwerkfout is finding_ids onvolledig (of leeg). Vergelijken zou dan
     # elke open bevinding van deze module ten onrechte 'opgelost' zetten. Dus niet.
     if doel_bereikbaar and verwerkfout is None:
@@ -558,7 +559,13 @@ def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
     #     Adviserend en niet-fataal: valt dit weg, dan blijft alles gewoon staan.
     if finding_ids and ai.beschikbaar():
         try:
-            ai.beoordeel_run(run_id, finding_ids)
+            # Enkel wat nieuw, teruggekeerd of van ernst veranderd is; de rest houdt zijn
+            # oordeel. Zonder momentopname: enkel wat nog geen oordeel heeft.
+            voor = voor_diff or {}
+            nu = {hoofd_id.get(f.finding_id(), f.finding_id()): f.severity for f in gevonden}
+            anders = {i for i in finding_ids if i in voor and i in nu and
+                      (voor[i]["severity"] != nu[i] or voor[i]["status"] in rundiff.TERUGGEKEERD_STATUSSEN)}
+            ai.beoordeel_run(run_id, finding_ids, opnieuw=anders)
         except Exception as e:
             # De AI mag een aanval-run nooit laten crashen; oordeel is extra.
             _log.warning("AI-beoordeling run %s mislukt: %s", run_id, e)

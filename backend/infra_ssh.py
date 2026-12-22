@@ -116,8 +116,10 @@ def lees_inventaris(tekst: str, hosts: list[str]) -> list[dict]:
     except ValueError:
         raise k.InfraError("inventaris: geen geldige JSON")
     data = data if isinstance(data, list) else [data]
+    if len(data) > 64:
+        raise k.InfraError(f"inventaris: te veel onderdelen ({len(data)}, hoogstens 64)")
     uit = []
-    for d in data[:64]:
+    for d in data:
         if not isinstance(d, dict):
             continue
         ip = str(d.get("ip") or "")
@@ -363,7 +365,8 @@ MODULE = k.registreer(k.Module(
         k.Veld("hosts", "Hosts (IP's)", "tekst", True, "", "10.0.20.11, 10.0.20.12"),
         k.Veld("ssh_poort", "SSH-poort (leeg = 22)", "tekst", False),
         k.Veld("inventaris", "Host-inventaris (uitvoer van scripts/host-inventaris.py, optioneel)", "tekstvak", False,
-               "Draai het script als root op elke host en plak de uitvoer (één object per host of een lijst)."),
+               "Draai het script als root op elke host en plak de uitvoer (één object per host of een lijst).",
+               maximum=1_000_000),
     ],
     catalogus=CATALOGUS,
     valideer=valideer,

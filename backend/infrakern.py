@@ -49,7 +49,8 @@ PROFIELEN = ("licht", "zwaar")
 ERNSTEN = ("kritiek", "hoog", "middel", "laag", "info")
 _ERNST_RANG = {e: i for i, e in enumerate(ERNSTEN)}
 _ERNST_SCORE = {"kritiek": 9.5, "hoog": 7.5, "middel": 5.0, "laag": 3.0, "info": 0.0}
-_MAX_BODY = 64 * 1024
+_MAX_BODY = 64 * 1024            # een gewone pagina: het begin volstaat
+_MAX_JSON = 16 * 1024 * 1024     # een API-antwoord moet volledig zijn om te kunnen lezen
 _USER_AGENT = "pentest-orchestrator-infra/1.0 (eigen infra-audit)"
 _NAAM = re.compile(r"[a-z0-9][a-z0-9-]{1,40}")
 
@@ -84,6 +85,7 @@ class Veld:
     verplicht: bool = False
     hulp: str = ""
     voorbeeld: str = ""
+    maximum: int = 8000              # tekens; meer = weigeren met een melding, nooit stil afknippen
 
 
 @dataclass
@@ -243,13 +245,16 @@ class Net:
                           timeout=httpx.Timeout(self.timeout, connect=min(5, self.timeout)),
                           headers={"User-Agent": _USER_AGENT}) as c, \
                 c.stream(methode, url, headers=headers, content=content) as r:
-            body = b""
+            # JSON wordt als geheel gelezen: afgekapt op 64 KB was het ongeldig en leek een
+            # Docker-host met veel containers leeg (en dus veilig).
+            is_json = "json" in r.headers.get("content-type", "").lower()
+            grens = _MAX_JSON if is_json else _MAX_BODY
+            body = bytearray()
             for stuk in r.iter_bytes():
                 body += stuk
-                if len(body) >= _MAX_BODY:
-                    body = body[:_MAX_BODY]
-                    break
-            return Antwoord(r.status_code, dict(r.headers), body)
+                if len(body) > grens:
+                    return Antwoord(r.status_code, dict(r.headers), bytes(body[:grens]), afgekapt=is_json)
+            return Antwoord(r.status_code, dict(r.headers), bytes(body))
 
     def http(self, host: str, poort: int, pad: str, *, https: bool = True, methode: str = "GET",
              headers: dict | None = None, content: bytes | None = None) -> "Antwoord | None":
@@ -266,7 +271,11 @@ class Net:
         if https and any(k.lower() == "authorization" for k in headers):
             extra["verify"] = certpin.context(host, poort, headers.get("Host", ""))
         try:
-            return self._http(methode, url, headers, content, **extra)
+            a = self._http(methode, url, headers, content, **extra)
+            if a is not None and a.afgekapt:
+                self.meldingen.append(f"{host}:{poort}{pad.split('?')[0]}: het antwoord was te groot om volledig te "
+                                      "lezen; deze controle is onvolledig.")
+            return a
         except httpx.HTTPError:
             fout = extra["verify"].fout if extra else None
             if fout and str(fout) not in self.meldingen:
@@ -295,6 +304,7 @@ class Antwoord:
     status: int
     headers: dict
     body: bytes
+    afgekapt: bool = False           # een JSON-antwoord dat groter was dan _MAX_JSON
 
     def json(self):
         try:

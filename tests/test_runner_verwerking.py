@@ -103,7 +103,7 @@ def nep(monkeypatch, tmp_path):
     monkeypatch.setattr(runner.vergelijk, "waarnemingen_opslaan", lambda *a: None)
     monkeypatch.setattr(runner.cve, "inventaris_opslaan", lambda *a: None)
     monkeypatch.setattr(runner.ai, "beschikbaar", lambda: True)
-    monkeypatch.setattr(runner.ai, "beoordeel_run", lambda rid, ids: n.ai.append(ids))
+    monkeypatch.setattr(runner.ai, "beoordeel_run", lambda rid, ids, opnieuw: n.ai.append(ids))
 
     def bij():
         n.oordelen_bijgewerkt += 1
@@ -282,3 +282,26 @@ def test_enkel_doel_ipv6_schrijfwijze():
     f.host = "fd00:0:0::5"
     assert runner._enkel_doel([f], "fd00::5")[0] == [f]
     assert runner._enkel_doel([f], "geen-ip") == ([f], set())
+
+
+# ---------------------------------------------------------------- (6) wat gemeld en gevraagd wordt
+def test_onbereikbaar_doel_telt_niet_als_geslaagde_scan(nep, monkeypatch):
+    gemeld = []
+    monkeypatch.setattr(runner.rundiff, "run_resultaat", lambda t, e, ok, reden="": gemeld.append((ok, reden)))
+    runner.execute_run(_doel(), NMAP)
+    monkeypatch.setattr(runner.findings_mod, "host_up_in_xml", lambda *a: False)
+    assert runner.execute_run(_doel(), NMAP)["onbereikbaar"]
+    assert gemeld == [(True, ""), (False, "doel onbereikbaar")]
+
+
+def test_taalmodel_krijgt_enkel_wat_veranderde(nep, monkeypatch):
+    titels = {"bekend": ("MIDDEL", "Bevestigd"), "erger": ("LAAG", "Bevestigd"), "terug": ("MIDDEL", "Opgelost")}
+    nep.gevonden = [_finding(t) for t in (*titels, "nieuw")]
+    ids = {f.title: f.finding_id() for f in nep.gevonden}
+    monkeypatch.setattr(runner.rundiff, "momentopname", lambda i: {
+        ids[t]: {"severity": s, "status": st} for t, (s, st) in titels.items()})
+    gevraagd = []
+    monkeypatch.setattr(runner.ai, "beoordeel_run", lambda rid, alle, opnieuw: gevraagd.append((len(alle), opnieuw)))
+    runner.execute_run(_doel(), NMAP)
+    # "nieuw" heeft nog geen oordeel en gaat in ai.beoordeel_run vanzelf mee.
+    assert gevraagd == [(4, {ids["erger"], ids["terug"]})]

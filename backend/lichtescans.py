@@ -451,21 +451,55 @@ def _meld(resultaten: list[dict], soort: str) -> None:
         elif r["status"] in ("mislukt", "geweigerd"):
             mislukt[sleutel_m] = {"soort": soort, "doel": r["doel"], "status": r["status"],
                                   "prio": ntfy.PRIO_DEGRADED}
-    pad = "/webpentest" if soort == "web" else f"/infra/{soort}"
     if erbij or eraf:
-        meldproblemen.bijwerken(
-            probleem_id(soort), meldproblemen.SOORT_BEVINDINGEN, erbij=erbij, eraf=eraf,
-            maak_tekst=_tekst_soort(soort),
-            opgelost_tekst=(meldproblemen._z("Opgelost: lichte scan {soort}", soort=soort),
-                            meldproblemen._z("Alle gemelde bevindingen van deze module zijn verdwenen.")),
-            click=ntfy.link(pad), tags=["shield"])
+        _probleem_bevindingen(soort, erbij, eraf)
     if mislukt or weer_ok:
-        meldproblemen.bijwerken(
-            PROBLEEM_MISLUKT, meldproblemen.SOORT_RUN_MISLUKT, erbij=mislukt, eraf=weer_ok,
-            maak_tekst=_tekst_mislukt,
-            opgelost_tekst=(meldproblemen._z("Opgelost: lichte scans slagen weer"),
-                            meldproblemen._z("Alle lichte scans zijn weer geslaagd.")),
-            click=ntfy.link(pad), tags=["warning"])
+        _probleem_mislukt(soort, mislukt, weer_ok)
+
+
+def _pad(soort: str) -> str:
+    return "/webpentest" if soort == "web" else f"/infra/{soort}"
+
+
+def _probleem_bevindingen(soort: str, erbij: dict, eraf: list[str]) -> dict:
+    return meldproblemen.bijwerken(
+        probleem_id(soort), meldproblemen.SOORT_BEVINDINGEN, erbij=erbij, eraf=eraf,
+        maak_tekst=_tekst_soort(soort),
+        opgelost_tekst=(meldproblemen._z("Opgelost: lichte scan {soort}", soort=soort),
+                        meldproblemen._z("Alle gemelde bevindingen van deze module zijn verdwenen.")),
+        click=ntfy.link(_pad(soort)), tags=["shield"])
+
+
+def _probleem_mislukt(soort: str, mislukt: dict, weer_ok: list[str]) -> dict:
+    return meldproblemen.bijwerken(
+        PROBLEEM_MISLUKT, meldproblemen.SOORT_RUN_MISLUKT, erbij=mislukt, eraf=weer_ok,
+        maak_tekst=_tekst_mislukt,
+        opgelost_tekst=(meldproblemen._z("Opgelost: lichte scans slagen weer"),
+                        meldproblemen._z("Alle lichte scans zijn weer geslaagd.")),
+        click=ntfy.link(_pad(soort)), tags=["warning"])
+
+
+def onderhoud_probleem(p: dict, opnieuw: bool) -> dict | None:
+    """Voor meldproblemen.onderhoud(): items van intussen verwijderde doelen sluiten, en
+    versturen wat nog klaarstond. None = niets te doen."""
+    items = p["items"] or {}
+    namen: dict[str, set[str]] = {}
+
+    def weg(i: dict) -> bool:
+        soort = str(i.get("soort") or "")
+        if soort not in SOORTEN:
+            return False
+        if soort not in namen:
+            namen[soort] = {d["naam"] for d in doelen(soort)}
+        return i.get("doel") not in namen[soort]
+    eraf = [k for k, i in items.items() if weg(i)]
+    if not eraf and not opnieuw:
+        return None
+    if p["probleem_id"] == PROBLEEM_MISLUKT:
+        soort = next((str(i["soort"]) for i in items.values() if i.get("soort") in SOORTEN), "web")
+        return _probleem_mislukt(soort, {}, eraf)
+    soort = p["probleem_id"].removeprefix(probleem_id(""))
+    return _probleem_bevindingen(soort, {}, eraf) if soort in SOORTEN else None
 
 
 # =============================================================================

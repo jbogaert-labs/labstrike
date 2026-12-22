@@ -358,10 +358,13 @@ def hertest_resultaat(b: dict, fix: dict | None, hertest: dict | None, taal: str
     zinnen = T.HERTEST[taal]
     status = b.get("status_txt") or str(b.get("status") or "")
     afgesloten = status in T.AFGESLOTEN
+    # "Opgelost, bevestigd door hertest" hoort enkel bij die status. Een aanvaard risico of
+    # een met de hand op 'Gefixt' gezette bevinding kan ook een hertest-run hebben.
+    bevestigd = status in ("Opgelost", "opgelost")
     fixtekst = zinnen["fix"].format(fix=fix["beschrijving"]) if fix and fix.get("beschrijving") else ""
 
     # 1. Een fix-regel die door een hertest-run geverifieerd is = sterkste bewijs.
-    if fix and fix.get("verified_run_id") and afgesloten:
+    if fix and fix.get("verified_run_id") and bevestigd:
         return {"soort": "opgelost", "fix": fixtekst,
                 "tekst": zinnen["opgelost"].format(run=fix["verified_run_id"],
                                                    datum=_fmt(fix.get("verified_op"), taal, False))}
@@ -370,7 +373,7 @@ def hertest_resultaat(b: dict, fix: dict | None, hertest: dict | None, taal: str
     #     meest specifieke bewijs voor DEZE bevinding, dus het gaat vóór de algemene
     #     'laatste hertest met dezelfde module'. Enkel de twee eenduidige uitkomsten;
     #     onbeslist/geblokkeerd/mislukt zegt niets over de bevinding zelf.
-    if b.get("hertest_resultaat") == "opgelost" and b.get("hertest_run_id") and afgesloten:
+    if b.get("hertest_resultaat") == "opgelost" and b.get("hertest_run_id") and bevestigd:
         return {"soort": "opgelost", "fix": fixtekst,
                 "tekst": zinnen["opgelost"].format(run=b["hertest_run_id"],
                                                    datum=_fmt(b.get("hertest_at"), taal, False))}
@@ -384,7 +387,7 @@ def hertest_resultaat(b: dict, fix: dict | None, hertest: dict | None, taal: str
             return {"soort": "aanwezig", "fix": fixtekst,
                     "tekst": zinnen["aanwezig"].format(run=hertest["id"],
                                                        datum=_fmt(hertest.get("finished_at"), taal, False))}
-        if afgesloten:
+        if bevestigd:
             return {"soort": "opgelost", "fix": fixtekst,
                     "tekst": zinnen["opgelost"].format(run=hertest["id"],
                                                        datum=_fmt(hertest.get("finished_at"), taal, False))}
