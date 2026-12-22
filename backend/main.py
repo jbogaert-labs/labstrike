@@ -16,7 +16,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 from urllib.parse import urlencode
 
-from fastapi import FastAPI, Form, Request
+from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import (HTMLResponse, JSONResponse, RedirectResponse, Response,
                                PlainTextResponse, StreamingResponse)
 from fastapi.staticfiles import StaticFiles
@@ -72,6 +72,7 @@ from . import crashrapport
 from . import i18n
 from . import rapport
 from . import actielog
+from . import geheimkluis
 from .config import config
 from .engine import attacker_bereikbaar
 from .logging_setup import setup as _log_setup, log
@@ -112,6 +113,9 @@ app.add_middleware(actielog.ActieLogMiddleware)
 # routes die later bijkomen en FastAPI's eigen /docs en /openapi.json.
 # -----------------------------------------------------------------------------
 app.add_middleware(auth.AuthMiddleware)
+# Eerst de sleutelmap (SLEUTEL_DIR): bestaande sleutels overnemen vóór de sessiesleutel
+# hieronder gelezen wordt.
+geheimkluis.bereid_voor()
 app.add_middleware(
     SessionMiddleware,
     secret_key=auth.sessie_sleutel(),
@@ -1620,9 +1624,16 @@ def hertest_een_finding(request: Request, finding_id: str, terug: str = Form("")
 # -----------------------------------------------------------------------------
 @app.post("/runs/{run_id}/afbreken")
 def run_afbreken(request: Request, run_id: int):
-    engine.breek_af(run_id)
+    # Enkel een run die nu loopt. WAAROM: de engine onthoudt het nummer; een verzoek voor
+    # een nummer dat nog niet bestaat, zou later die run stoppen zodra hij start.
+    rij = db.query("SELECT status FROM attack_runs WHERE id = %s", (run_id,)) if run_id < 2**31 else []
+    if not rij:
+        raise HTTPException(status_code=404, detail="Onbekende run")
+    loopt = rij[0]["status"] == "bezig"
+    if loopt:
+        engine.breek_af(run_id)
     actielog.log_actie("run.afbreken", run_id=run_id, actor=auth.actor(request)[:100],
-                       resultaat="gevraagd")
+                       resultaat="gevraagd" if loopt else "geweigerd: run loopt niet")
     return RedirectResponse(f"/runs/{run_id}", status_code=303)
 
 
@@ -2217,7 +2228,7 @@ def _logboek_dag(tekst: str, *, einde: bool = False):
 @app.get("/logboek", response_class=HTMLResponse)
 def view_logboek(request: Request, target_id: str = "", run_id: str = "", actie: str = "",
                  actor: str = "", voor: str = "", limiet: int = 200, opdracht: str = "",
-                 van: str = "", tot: str = ""):
+                 van: str = "", tot: str = "", gewist: str = ""):
     # opdracht: filter op één klantopdracht (link vanaf /opdrachten).
     # O9: enkel gewone cijfers ('٣' is ook isdigit) en binnen een PostgreSQL-bigint.
     def _getal(t: str) -> int | None:
@@ -2254,13 +2265,30 @@ def view_logboek(request: Request, target_id: str = "", run_id: str = "", actie:
     except Exception as e:
         keten = {"ok": False, "reden": f"logboek niet leesbaar: {type(e).__name__}",
                  "aantal": 0, "laatste_id": 0, "laatste_hash": "", "breuk_id": None}
+    regels = actielog.met_persoonsgegevens(regels)
     return TEMPLATES.TemplateResponse(request, "logboek.html", {
         "request": request, "regels": regels, "keten": keten, "regels_fout": regels_fout,
+        "gewist": _getal(gewist), "zegel_melding": actielog.zegel_melding(keten),
         "f": {"target_id": target_id, "run_id": run_id, "actie": actie, "actor": actor,
               "opdracht": opdracht, "van": van, "tot": tot},
         "limiet": limiet,
         "ouder": regels[-1]["id"] if len(regels) >= limiet else None,
     })
+
+
+@app.post("/logboek/persoonsgegevens/wissen")
+def logboek_persoonsgegevens_wissen(request: Request, persoon_zoek: str = Form("")):
+    """Wist contactgegevens die bij logregels bewaard zijn (naam, e-mail of telefoon,
+    exacte waarde). De logregels zelf en de keten blijven ongewijzigd. De POST valt onder
+    de gewone rolregel (enkel beheer)."""
+    zoek = persoon_zoek.strip()
+    if not zoek:
+        return RedirectResponse("/logboek", status_code=303)
+    n = actielog.wis_persoonsgegevens(zoek)
+    # Bewust zonder de gezochte waarde: die zou anders zelf voorgoed in het logboek staan.
+    actielog.log_actie("persoonsgegevens.gewist", actor=auth.actor(request), doel="actielogboek",
+                       resultaat=f"{n} regel(s)")
+    return RedirectResponse(f"/logboek?gewist={n}", status_code=303)
 
 
 @app.get("/logboek/verifieer")

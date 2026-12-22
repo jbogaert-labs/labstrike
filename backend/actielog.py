@@ -17,16 +17,27 @@
 #     gebruiken we vóór elke handeling met gevolgen (aanval-commando, rollback,
 #     snapshot): geen logregel = de handeling gaat NIET door (fail-closed).
 #   - Overal elders is loggen niet-fataal: een kapotte log mag de UI niet slopen.
+#
+# ZEGEL (HMAC): de hash-keten zelf heeft geen geheim; wie met beheerrechten in de database
+#   kan schrijven, kan een regel wijzigen en de hele keten opnieuw berekenen. Daarom krijgt
+#   elke nieuwe regel een HMAC over haar hash (tabel action_log_zegel), met een sleutel die
+#   van de geheimkluis is afgeleid en dus nooit in de database staat. Oude regels zonder
+#   zegel blijven geldig.
+# PERSOONSGEGEVENS: contactgegevens uit formulieren staan niet in de vaste regel, maar in
+#   action_log_persoon. De regel houdt een verwijzing en een controlegetal over. Zo zijn ze
+#   te wissen zonder de keten te breken (wis_persoonsgegevens).
 # =============================================================================
 from __future__ import annotations
 
 import contextvars
 import hashlib
+import hmac
 import json
 import os
 import re
+import secrets
 from contextlib import contextmanager
-from datetime import timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qsl
 
@@ -308,9 +319,11 @@ def log_actie(actie: str, *, doel=None, target_id: int | None = None, run_id: in
         r = db.execute(
             """INSERT INTO action_log (actor, actie, doel, target_id, run_id, commando,
                                        resultaat, details)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id, hash""",
             rij,
         )
+        if r and r.get("hash"):
+            _verzegel(r["id"], r["hash"])
         return r["id"] if r else None
     except Exception as e:
         if streng and STRENG:
@@ -346,6 +359,126 @@ def reken_hash(r: dict) -> str:
     return hashlib.sha256(kanoniek(r).encode("utf-8")).hexdigest()
 
 
+# -----------------------------------------------------------------------------
+# ZEGEL: HMAC per regel, met een sleutel buiten de database.
+# -----------------------------------------------------------------------------
+# Regels jonger dan dit tellen nog niet als "zonder zegel": het zegel volgt vlak na de regel.
+_ZEGEL_WACHT = timedelta(seconds=30)
+_zegel_gewaarschuwd = False
+
+
+def _zegelsleutels() -> list[tuple[str, bytes]]:
+    """[(sleutel-id, sleutel)], de huidige eerst. Het id (8 hex) verraadt de sleutel niet en
+    zegt bij het nakijken met welke sleutel een regel verzegeld is."""
+    from . import geheimkluis
+    return [(hashlib.sha256(b"id:" + k).hexdigest()[:8], k)
+            for k in geheimkluis.afgeleide_sleutels("actielogboek")]
+
+
+def _zegel(sleutel: bytes, id_: int, hash_: str) -> str:
+    return hmac.new(sleutel, f"{id_}:{hash_}".encode("ascii"), hashlib.sha256).hexdigest()
+
+
+def _zegel_start_pad() -> str:
+    return os.path.join(config.RESULTS_DIR, "logboek_zegel_start.json")
+
+
+def _verzegel(id_: int, hash_: str) -> None:
+    """Zegel bij één regel. Niet-fataal: zonder (goede) sleutel of tabel blijft de regel
+    gewoon in de keten staan, en toont het logboek dat ze geen zegel heeft."""
+    global _zegel_gewaarschuwd
+    try:
+        sid, sleutel = _zegelsleutels()[0]
+        db.execute("INSERT INTO action_log_zegel (action_id, sleutel_id, hmac) VALUES (%s, %s, %s)",
+                   (id_, sid, _zegel(sleutel, id_, hash_)))
+        # Eerste verzegelde regel ook buiten de database onthouden: anders valt het niet op
+        # als iemand alle zegels wist en de keten herschrijft.
+        pad = _zegel_start_pad()
+        if not os.path.exists(pad):
+            os.makedirs(config.RESULTS_DIR, exist_ok=True)
+            with open(pad, "x", encoding="ascii") as fh:
+                json.dump({"id": id_, "hash": hash_}, fh)
+        _zegel_gewaarschuwd = False
+    except FileExistsError:
+        pass
+    except Exception as e:
+        if not _zegel_gewaarschuwd:
+            _log.warning("actielog: regel #%s zonder zegel (%s)", id_, type(e).__name__)
+            _zegel_gewaarschuwd = True
+
+
+def _zegel_start() -> dict | None:
+    try:
+        with open(_zegel_start_pad(), encoding="ascii") as fh:
+            d = json.load(fh)
+        return {"id": int(d["id"]), "hash": str(d["hash"])}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def controleer_zegels(vanaf: int = 0, batch: int = 5000) -> dict:
+    """Kijkt de zegels na van de regels met id > vanaf:
+      fout_id     eerste regel waarvan het zegel niet klopt (hash herschreven), of None;
+      verzegeld   aantal goede zegels;
+      zonder      aantal regels zonder zegel NA de eerste verzegelde regel, en eerste_zonder.
+                  Geschreven door een oudere versie, of rechtstreeks in de database;
+      onbekend    zegels van een sleutel die deze installatie niet (meer) heeft;
+      start_weg   de eerste verzegelde regel staat er niet meer zoals toen (een oudere
+                  back-up teruggezet, of het logboek herschreven)."""
+    uit = {"beschikbaar": True, "verzegeld": 0, "zonder": 0, "eerste_zonder": None,
+           "onbekend": 0, "fout_id": None, "start_weg": False}
+    try:
+        sleutels = dict(_zegelsleutels())
+        start = _zegel_start()
+        if start is None:
+            r = db.query("SELECT min(action_id) AS id FROM action_log_zegel")
+            begin = r[0]["id"] if r else None
+        else:
+            begin = start["id"]
+            r = db.query("""SELECT l.hash FROM action_log l JOIN action_log_zegel z ON z.action_id = l.id
+                            WHERE l.id = %s""", (begin,))
+            uit["start_weg"] = not r or r[0]["hash"] != start["hash"]
+        jong = datetime.now(timezone.utc) - _ZEGEL_WACHT
+        while True:
+            rijen = db.query("""SELECT l.id, l.ts, l.hash, z.sleutel_id, z.hmac FROM action_log l
+                                LEFT JOIN action_log_zegel z ON z.action_id = l.id
+                                WHERE l.id > %s ORDER BY l.id LIMIT %s""", (vanaf, batch))
+            if not rijen:
+                return uit
+            for r in rijen:
+                vanaf = r["id"]
+                if r["hmac"] is None:
+                    if begin is not None and r["id"] > begin and r["ts"] < jong:
+                        uit["zonder"] += 1
+                        uit["eerste_zonder"] = uit["eerste_zonder"] or r["id"]
+                elif r["sleutel_id"] not in sleutels:
+                    uit["onbekend"] += 1
+                elif hmac.compare_digest(_zegel(sleutels[r["sleutel_id"]], r["id"], r["hash"]), r["hmac"]):
+                    uit["verzegeld"] += 1
+                else:
+                    uit["fout_id"] = r["id"]
+                    return uit
+    except Exception as e:       # tabel of sleutel ontbreekt: de keten zelf is wel nagekeken
+        return {**uit, "beschikbaar": False, "reden": type(e).__name__}
+
+
+def zegel_melding(keten: dict) -> list[tuple[str, dict]]:
+    """(vertaalsleutel, waarden) van de waarschuwingen over zegels voor de logboekpagina."""
+    z = keten.get("zegels")
+    if not z:
+        return []
+    if not z["beschikbaar"]:
+        return [("log.zegel_niet", {})]
+    uit = []
+    if z["start_weg"]:
+        uit.append(("log.zegel_start", {"pad": os.path.basename(_zegel_start_pad())}))
+    if z["zonder"]:
+        uit.append(("log.zegel_zonder", {"n": z["zonder"], "id": z["eerste_zonder"]}))
+    if z["onbekend"]:
+        uit.append(("log.zegel_onbekend", {"n": z["onbekend"]}))
+    return uit
+
+
 def verifieer_keten(batch: int = 5000, anker: tuple[int, str] | None = None,
                     vanaf: tuple[int, str, int] | None = None) -> dict:
     """Zie _verifieer_keten. Backlog T7: vindt EENDER welke controle een breuk (ook
@@ -353,6 +486,12 @@ def verifieer_keten(batch: int = 5000, anker: tuple[int, str] | None = None,
     meteen haar onthouden stand. WAAROM: anders toonde de pagina tot 10 minuten
     lang nog "keten in orde" terwijl /logboek/verifieer al een breuk meldde."""
     r = _verifieer_keten(batch, anker, vanaf)
+    if r.get("ok"):
+        z = controleer_zegels(vanaf[0] if vanaf else 0)
+        r["zegels"] = z
+        if z["fout_id"]:
+            r.update(ok=False, breuk_id=z["fout_id"],
+                     reden="zegel van de rij klopt niet met haar hash (keten herschreven)")
     if not r.get("ok"):
         _keten_cache.clear()
     return r
@@ -442,16 +581,87 @@ def keten_voor_pagina(nu: float | None = None) -> dict:
         if kop_ok:
             r = verifieer_keten(vanaf=(c["laatste_id"], c["laatste_hash"], c["aantal"]))
             if r["ok"]:
+                # Tellingen van de zegels optellen bij die van het al gecontroleerde stuk.
+                oud, z = c.get("zegels"), r.get("zegels")
+                if oud and z and oud["beschikbaar"] and z["beschikbaar"]:
+                    r["zegels"] = {**z, **{k: oud[k] + z[k] for k in ("verzegeld", "zonder", "onbekend")},
+                                   "eerste_zonder": oud["eerste_zonder"] or z["eerste_zonder"]}
                 _keten_cache.update(laatste_id=r["laatste_id"], laatste_hash=r["laatste_hash"],
-                                    aantal=r["aantal"])
+                                    aantal=r["aantal"], zegels=r.get("zegels"))
                 return {**r, "volledig_om": c["volledig_om"]}
     # Geen (geldige) cache, te oud, kop weg/gewijzigd of breuk: alles opnieuw.
     r = verifieer_keten()
     _keten_cache.clear()
     if r["ok"]:
         _keten_cache.update(volledig_om=nu, laatste_id=r["laatste_id"],
-                            laatste_hash=r["laatste_hash"], aantal=r["aantal"])
+                            laatste_hash=r["laatste_hash"], aantal=r["aantal"], zegels=r.get("zegels"))
     return {**r, "volledig_om": nu}
+
+
+# -----------------------------------------------------------------------------
+# PERSOONSGEGEVENS: buiten de vaste regel, zodat ze gewist kunnen worden.
+# -----------------------------------------------------------------------------
+_PERSOONSVELDEN = frozenset({"contact_naam", "contact_email", "contact_telefoon"})
+_EMAIL = re.compile(r"[^@\s]{1,64}@[^@\s]{1,190}\.[A-Za-z]{2,24}")
+APART = "(apart bewaard)"
+
+
+def _splits_persoonsgegevens(velden: dict | None) -> tuple[dict | None, dict]:
+    """(velden voor de vaste regel, persoonsgegevens): de contactvelden van een opdracht en
+    elk ander veld dat precies één e-mailadres bevat."""
+    if not velden:
+        return velden, {}
+    apart = {k: v for k, v in velden.items() if isinstance(v, str) and v.strip() and v != "***"
+             and (k in _PERSOONSVELDEN or _EMAIL.fullmatch(v.strip()))}
+    return ({k: (APART if k in apart else v) for k, v in velden.items()}, apart) if apart else (velden, {})
+
+
+def _bewaar_persoonsgegevens(gegevens: dict) -> dict:
+    """Bewaart ze in action_log_persoon en geeft de verwijzing voor de vaste regel terug. Het
+    controlegetal bewijst later dat de bewaarde gegevens niet gewijzigd zijn; het willekeurige
+    zout staat enkel bij de gegevens zelf, dus na het wissen is er niets meer uit af te leiden."""
+    ref, zout = secrets.token_hex(8), secrets.token_hex(16)
+    tekst = redigeer(json.dumps(gegevens, sort_keys=True, ensure_ascii=False))
+    try:
+        db.execute("INSERT INTO action_log_persoon (ref, zout, gegevens) VALUES (%s, %s, %s)",
+                   (ref, zout, _zonder_nul(tekst)))
+    except Exception as e:
+        _log.warning("persoonsgegevens bij een logregel niet bewaard: %s", type(e).__name__)
+        return {"persoon_ref": None}
+    return {"persoon_ref": ref,
+            "persoon_controle": hashlib.sha256(f"{zout}:{tekst}".encode("utf-8")).hexdigest()}
+
+
+def met_persoonsgegevens(regels: list[dict]) -> list[dict]:
+    """Voegt per regel 'persoon' toe voor de logboekpagina: de gegevens, of {} als ze gewist
+    zijn, of None als de regel er geen had. Nooit-fataal."""
+    refs = {}
+    for r in regels:
+        m = re.search(r'"persoon_ref": "([0-9a-f]{16})"', r.get("details") or "")
+        if m:
+            refs[r["id"]] = m.group(1)
+    if not refs:
+        return regels
+    try:
+        gevonden = {p["ref"]: json.loads(p["gegevens"]) for p in db.query(
+            "SELECT ref, gegevens FROM action_log_persoon WHERE ref = ANY(%s)", (list(refs.values()),))}
+    except Exception as e:
+        _log.warning("persoonsgegevens niet leesbaar: %s", type(e).__name__)
+        return regels
+    return [{**r, "persoon": gevonden.get(refs[r["id"]], {})} if r["id"] in refs else r for r in regels]
+
+
+def wis_persoonsgegevens(zoek: str) -> int:
+    """Wist elk bewaard stel gegevens waarin een waarde gelijk is aan 'zoek' (hoofdletters
+    tellen niet). Geeft het aantal terug. De vaste logregels blijven zoals ze zijn."""
+    doel = zoek.strip().casefold()
+    if not doel:
+        return 0
+    refs = [p["ref"] for p in db.query("SELECT ref, gegevens FROM action_log_persoon")
+            if any(str(v).strip().casefold() == doel for v in json.loads(p["gegevens"]).values())]
+    if refs:
+        db.execute("DELETE FROM action_log_persoon WHERE ref = ANY(%s)", (refs,))
+    return len(refs)
 
 
 def lees_anker(kop_id, kop_hash) -> tuple[int, str] | None:
@@ -585,7 +795,7 @@ def _geheime_veldnamen() -> frozenset[str]:
 
 def _veld_geheim(naam: str) -> bool:
     """Moet de waarde van dit formulierveld verborgen worden?"""
-    return naam in _geheime_veldnamen() or _is_geheime_sleutel(naam)
+    return naam == "persoon_zoek" or naam in _geheime_veldnamen() or _is_geheime_sleutel(naam)
 
 
 def _formvelden(body: bytes, content_type: str) -> dict | None:
@@ -732,17 +942,19 @@ class ActieLogMiddleware:
                 resultaat += f" -> {status['location']}"
             if fout is not None:
                 resultaat = f"FOUT: {type(fout).__name__}: {fout}"
+            velden, persoon = _splits_persoonsgegevens(velden)
             # In een thread: de DB-call is blokkerend en mag de event-loop niet stilleggen.
             if loggen:
                 from starlette.concurrency import run_in_threadpool
                 try:
+                    verwijzing = (await run_in_threadpool(_bewaar_persoonsgegevens, persoon)) if persoon else {}
                     await run_in_threadpool(
                         log_actie, f"http.{scope.get('method')}",
                         doel=pad, target_id=target_id, run_id=run_id,
                         commando=f"{scope.get('method')} {pad}",
                         resultaat=resultaat,
                         details={"velden": velden, "client_ip": client_ip,
-                                 "user_agent": headers.get("user-agent", "")[:200],
+                                 "user_agent": headers.get("user-agent", "")[:200], **verwijzing,
                                  **({"onderdrukt_vorige_minuut": onderdrukt} if onderdrukt else {})},
                         actor=actor,
                     )

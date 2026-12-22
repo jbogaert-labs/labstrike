@@ -109,7 +109,7 @@ def test_een_standaardpoort():
 
 def test_ci_draait_gitleaks_en_lekscan():
     ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
-    stappen = " ".join(str(s.get("run", "")) for s in ci["jobs"]["gitleaks"]["steps"])
+    stappen = " ".join(str(s.get("run", "")) for s in ci["jobs"]["docs"]["steps"])
     assert "sha256sum -c" in stappen
     assert "gitleaks dir . --config .gitleaks.toml" in stappen
     assert "gitleaks git . --config .gitleaks.toml" in stappen

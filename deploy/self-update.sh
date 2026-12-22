@@ -151,7 +151,9 @@ if ! $COMPOSE exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' 
     status mislukt "back-up mislukt - niets gewijzigd"
     exit 1
 fi
-tar -czf "$BDIR/config.tgz" config 2>/dev/null || { log "FOUT: config-back-up mislukt; update NIET uitgevoerd."; status mislukt "config-back-up mislukt - niets gewijzigd"; exit 1; }
+# Zonder de sleutels: naast de databasedump zouden ze alles ontsleutelen wat erin staat.
+# Een terugzetactie raakt config/ niet aan, dus ze blijven op hun plaats.
+tar -czf "$BDIR/config.tgz" --exclude=config/geheim_sleutel --exclude=config/session_secret config 2>/dev/null || { log "FOUT: config-back-up mislukt; update NIET uitgevoerd."; status mislukt "config-back-up mislukt - niets gewijzigd"; exit 1; }
 chmod 600 "$BDIR"/*
 log "back-up klaar: $BDIR"
 
