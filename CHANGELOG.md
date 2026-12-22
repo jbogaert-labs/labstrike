@@ -53,6 +53,8 @@ as release notes; the app shows them on *About & updates*.
 
 ### Fixed
 
+- **Sign-in, locked and error pages are readable on a phone**, all in the same layout. The locked
+  page links to the first steps in the documentation.
 - **Cancel run** only accepts a run that is in progress. A request for a number that did not exist
   yet could stop a later run.
 - **ClusterForge sync** only fills in the VM type and pentest window of an existing target when they

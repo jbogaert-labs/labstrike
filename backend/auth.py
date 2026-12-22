@@ -61,7 +61,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from starlette.datastructures import URL
 
-from . import i18n, stuurtekens
+from . import foutpagina, i18n, stuurtekens
 from .config import config
 from .logging_setup import log
 
@@ -734,15 +734,8 @@ _STOP_FORM = ('<form method="post" action="/scheduler/stop" style="margin:16px 0
 # -----------------------------------------------------------------------------
 # Middleware: elke request behalve /auth/* vereist een geldige sessie
 # -----------------------------------------------------------------------------
-_FOUT_HTML = """<!doctype html><html lang="{taal}"><head><meta charset="utf-8">
-<title>{titel}</title><style>body{{font-family:system-ui,sans-serif;background:#14171c;
-color:#e6e6e6;max-width:640px;margin:60px auto;padding:0 16px}}a{{color:#9ecbff}}
-code{{background:#262b35;padding:1px 6px;border-radius:5px}}</style></head>
-<body><h1>{titel}</h1>{body}</body></html>"""
-
-
 def _pagina(titel: str, body: str, status: int, taal: str = "en") -> HTMLResponse:
-    return HTMLResponse(_FOUT_HTML.format(titel=titel, body=body, taal=taal), status_code=status)
+    return foutpagina.pagina(titel, body, status, taal)
 
 
 # Tweetaligheid (16-12): de fout-, vergrendel- en loginpagina's in de taal van de

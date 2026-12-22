@@ -28,6 +28,7 @@ from . import db
 from . import export
 from . import gezondheid
 from . import opruimen
+from . import foutpagina
 from . import sla
 from . import jsonveilig
 from . import stuurtekens
@@ -422,7 +423,8 @@ def _fout_html(request: Request, zin: str, status: int, terug: bool = False, **v
     velden = {k: i18n.reden(str(v), taal) for k, v in velden.items()}
     tekst = html.escape(i18n.sjabloon(zin, taal, **velden))
     staart = f"<p><a href='/'>{html.escape(i18n.t('auth.terug', taal))}</a></p>" if terug else ""
-    return HTMLResponse(f"<p>{tekst}</p>{staart}", status_code=status)
+    titel = html.escape(i18n.t("fout.pagina_titel", taal))
+    return foutpagina.pagina(titel, f"<p>{tekst}</p>{staart}", status, taal)
 
 
 def _dashboard_melding(request: Request) -> dict | None:
