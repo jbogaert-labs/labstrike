@@ -596,7 +596,7 @@ Read-only scans do not need Proxmox and keep running. In short: when Proxmox has
 | Run blocked: `Proxmox task … took too long` | The snapshot task was not finished within `PROXMOX_TASK_TIMEOUT` (default 120 s) | No attack. The task can still finish on Proxmox: a `preattack-` snapshot then remains, which the clean-up deletes later. |
 | Run blocked: `Proxmox task ended with an error: …` | Proxmox refused the snapshot (node disk full, lock, …) | No attack. |
 | Run blocked: `previous rollback on this target failed …` | See the red bar on the target page | No destructive run on this target until **Checked**. Read-only runs are still allowed. |
-| Target page: red bar **⚠ Rollback failed** | Rolling back after the attack failed | The target may still be half attacked. The rollback point stays; the clean-up skips it. |
+| Target page: red bar **⚠ Rollback failed** | Rolling back after the attack failed, or the run was aborted before its rollback (for example a restart in the middle of it) | The target may still be half attacked. The rollback point stays; the clean-up skips it. |
 
 **Which guest is touched.** Before the snapshot the orchestrator reads the guest's own
 address from Proxmox (the static `ip=` of a container or of cloud-init, otherwise the

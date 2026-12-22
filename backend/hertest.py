@@ -64,10 +64,15 @@ def lees_cf_patchstatus(target_id: int) -> dict | None:
         return {"ok": False, "fout": str(e)}
 
 
-def hertest_target(target_id: int, *, lees_cf: bool = True) -> dict:
+def hertest_target(target_id: int, *, lees_cf: bool = True, enkel: set[str] | None = None,
+                   max_sec=None) -> dict:
     """Draait de hertest voor één target: (optioneel) CF-status lezen, dan de
     exploits van de open bevindingen opnieuw draaien. runner.execute_run markeert
     per run de verdwenen bevindingen als 'Opgelost' en logt een fix-regel.
+
+    enkel/max_sec zijn voor de autonome cyclus (bugaudit H3): 'enkel' = de checks die
+    deze cyclus op dit doel nog mag draaien, max_sec = functie die de resterende
+    venstertijd in seconden geeft. De knop in de UI laat beide weg.
 
     Teruggave: samenvatting met per-exploit het resultaat en de opgeloste id's.
     """
@@ -92,7 +97,7 @@ def hertest_target(target_id: int, *, lees_cf: bool = True) -> dict:
         _log.info("target %s: CF claimt %s fix(es); onze herscan bevestigt dit zo meteen",
                   target_id, cf_status["aantal_gefixt"])
 
-    exploit_ids = open_findings_exploits(target_id)
+    exploit_ids = [e for e in open_findings_exploits(target_id) if enkel is None or e in enkel]
     resultaten = []
     opgelost_totaal: list[str] = []
     # Alle hertest-runs van dit doel samen -> één ntfy-melding met het verschil
@@ -132,7 +137,8 @@ def hertest_target(target_id: int, *, lees_cf: bool = True) -> dict:
                                    "reden_code": "venster",
                                    "run_id": None, "opgelost": []})
                 continue
-            res = runner.execute_run(target, exploit[0], is_hertest=True)
+            res = runner.execute_run(target, exploit[0], is_hertest=True,
+                                     **({"max_sec": max_sec()} if max_sec else {}))
             resultaten.append({"exploit_id": eid, "status": res["status"],
                                "run_id": res["run_id"], "opgelost": res["opgeloste_findings"]})
             opgelost_totaal.extend(res["opgeloste_findings"])

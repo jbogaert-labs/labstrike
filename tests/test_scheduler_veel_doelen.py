@@ -59,7 +59,7 @@ def klok(monkeypatch):
     monkeypatch.setattr(scheduler.ai, "beoordeel_onbeoordeeld", lambda: None)
     monkeypatch.setattr(scheduler.cleanup, "ruim_verlaten_snapshots", lambda: None)
 
-    def hertest_target(tid):
+    def hertest_target(tid, **_):
         k["hertests"].append((tid, k["nu"]))
         k["nu"] += timedelta(seconds=5)
         return {"opgeloste_findings": []}

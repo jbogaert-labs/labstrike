@@ -71,6 +71,12 @@ as release notes; the app shows them on *About & updates*.
 
 ### Fixed
 
+- **The rollback after a destructive run is no longer skipped** (when the target allows rollback), also
+  when something unexpected goes wrong in between (database restart, full disk) or when its permission is withdrawn
+  during the run. The rollback now comes before the AI assessment. If a run is aborted before its
+  rollback, the target shows *Rollback failed* and its rollback point is kept until you check it.
+- **The automatic retest keeps to the limits of the cycle**: read-only unless
+  `SCHEDULER_INCLUDE_DESTRUCTIVE` is on, inside the time window, and no check twice per cycle.
 - **Cancel run** only accepts a run that is in progress. A request for a number that did not exist
   yet could stop a later run.
 - **ClusterForge sync** only fills in the VM type and pentest window of an existing target when they
