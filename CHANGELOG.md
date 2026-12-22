@@ -12,9 +12,19 @@ as release notes; the app shows them on *About & updates*.
 - `WEB_PROXY_IPS`: address of the reverse proxy whose `X-Forwarded-For` is used as the visitor's
   address, for sign-in limits and the action log. `AUTH_PROXY_IPS` counts as well. Without either
   the header is ignored, also from 127.0.0.1. **Behind a reverse proxy, set this after upgrading.**
+- **One-line install**: a new installation gets a nightly, verified database backup (systemd timer,
+  03:30, 14 days). An existing installation gets it by running the command once with `BACKUP=1`.
+- **One-line install**: a new `.env` lists `WEBPENTEST_ALLOWLIST`, `WEBPENTEST_LAN_VIPS` and
+  `DBPENTEST_ALLOWLIST` with an explanation, and `compose.yaml` passes on the allowlists of the
+  seven infra modules.
 
 ### Changed
 
+- **The installers** use `compose.yaml` of the latest release instead of the development branch, and
+  say which hosts must be reachable when the images cannot be downloaded.
+- **One-line install**: CVE details are only looked up at NVD and FIRST with
+  `CVE_ENRICH_ENABLED=true` in `.env`, as PRIVACY.md describes. Before, this was on. The stack from
+  source keeps its setting.
 - **Local accounts**: the lock after `LOKAAL_SLOT_POGINGEN` failed sign-ins allows a small fixed
   number of checks until it ends; the right password and code, or the new command
   `python -m backend.lokale_accounts ontgrendelen <name>`, lifts it. A lock is written to the
