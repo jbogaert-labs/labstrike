@@ -201,7 +201,7 @@ bouw() {   # bouw <versie-label> <gewijzigde bestanden>
     export APP_VERSIE="$versie"
     export BUILD_DATUM; BUILD_DATUM="$(date -u '+%FT%TZ')"
     $COMPOSE exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < db/schema.sql >/dev/null || return 1
-    for seed in db/seed_web.sql db/seed_hardening.sql; do
+    for seed in db/seed.sql db/seed_web.sql db/seed_hardening.sql; do
         if [[ -f "$seed" ]]; then
             $COMPOSE exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$seed" >/dev/null || return 1
         fi
@@ -226,6 +226,12 @@ bouw() {   # bouw <versie-label> <gewijzigde bestanden>
        && grep -qx wireshark < <($COMPOSE config --services 2>/dev/null); then
         live $COMPOSE up -d --build --force-recreate wireshark \
             || log "WAARSCHUWING: wiresharkcontainer niet herbouwd; de module Verkeer gebruikt de oude plugin."
+    fi
+    # Idem voor de codescancontainer: nieuwe scannerversies zitten in de image.
+    if grep -qxE 'Dockerfile.codescan|deploy/codescan-requirements.txt|docker-compose.yml' <<<"$gewijzigd" \
+       && grep -qx codescan < <($COMPOSE config --services 2>/dev/null); then
+        live $COMPOSE up -d --build --force-recreate codescan \
+            || log "WAARSCHUWING: codescancontainer niet herbouwd; de codescan gebruikt de oude scanners."
     fi
     # Eerst bouwen, dan pas kijken of het nog rustig is: een build duurt minuten.
     live $COMPOSE build orchestrator || return 1

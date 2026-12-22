@@ -51,7 +51,8 @@ class Box:
         # Nep-docker: 'docker compose ...' -> argumenten loggen; faalt als BUILD_FAALT bestaat.
         (self.bin / "docker").write_text(
             '#!/bin/sh\necho "$*" >> "$CALLS"\n'
-            'case "$*" in *"psql -tAq"*) echo "${BEZIG:-0}"; exit 0;; esac\n'
+            'case "$*" in *"psql -tAq"*) echo "${BEZIG:-0}"; exit 0;; '
+            '*"config --services"*) echo db; echo wireshark; echo codescan; exit 0;; esac\n'
             '[ "$2 $3" = "up -d" ] && [ -e "$BUILD_FAALT" ] && exit 1\nexit 0\n')
         (self.bin / "curl").write_text('#!/bin/sh\necho \'{"status":"ok"}\'\n')
         for f in ("docker", "curl"):
@@ -81,6 +82,7 @@ class Box:
         # De vraag "loopt er een run?" en de aparte build horen bij elke uitrol; hier niet mee tellen.
         self.alles = self.calls.read_text().splitlines()
         return r.returncode, [c for c in self.alles if c.startswith("compose") and "psql -tAq" not in c
+                              and "config --services" not in c
                               and c != "compose build orchestrator"], r.stderr
 
     def head(self):
@@ -131,6 +133,30 @@ def test_schema_en_attacker(box):
     assert calls[0].startswith("compose exec -T db psql -v ON_ERROR_STOP=1")
     assert calls[1] == "compose up -d --build --force-recreate attacker"
     assert len(calls) == 2
+
+
+@pytest.mark.parametrize("pad, dienst", [
+    ("wireshark/pentest.lua", "wireshark"), ("Dockerfile.wireshark", "wireshark"),
+    ("Dockerfile.codescan", "codescan"), ("deploy/codescan-requirements.txt", "codescan")])
+def test_toolcontainers_volgen_hun_bouwstenen(box, pad, dienst):
+    box.commit({pad: "nieuw"})
+    code, calls, _ = box.draai()
+    assert code == 0 and calls == [f"compose up -d --build {dienst}"]
+
+
+@pytest.mark.parametrize("pad", ["VERSION", "scripts/host-inventaris.py"])
+def test_versie_en_scripts_zitten_in_de_image(box, pad):
+    box.commit({pad: "2"})
+    code, calls, _ = box.draai()
+    assert code == 0 and calls == ["compose up -d --build --force-recreate orchestrator"]
+
+
+@pytest.mark.parametrize("seed", ["seed", "seed_web", "seed_hardening"])
+def test_elke_seed_wordt_opnieuw_geladen(box, seed):
+    box.commit({f"db/{seed}.sql": "-- 2"})
+    code, calls, err = box.draai()
+    assert code == 0 and len(calls) == 1 and calls[0].startswith("compose exec -T db psql")
+    assert f"db/{seed}.sql geladen" in err
 
 
 def test_mislukte_build_wordt_opnieuw_geprobeerd(box):

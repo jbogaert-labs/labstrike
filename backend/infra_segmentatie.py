@@ -158,7 +158,7 @@ def beleid_checks(r: k.Run) -> None:
     for i, a in enumerate(zones):
         for b in zones[i + 1:]:
             if ipaddress.ip_network(a["cidr"]).overlaps(ipaddress.ip_network(b["cidr"])):
-                r.vind("zones-overlappen", "", f"{a['naam']}/{b['naam']}", f"{a['cidr']} en {b['cidr']}")
+                r.vind("zones-overlappen", "", f"{a['naam']}/{b['naam']}", f"{a['cidr']} / {b['cidr']}")
 
 
 def beoordeel(r: k.Run, bron: str, metingen: list[dict]) -> None:

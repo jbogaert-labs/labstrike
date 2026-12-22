@@ -12,10 +12,10 @@
 -- WAAROM: productiedoelen mogen ENKEL read-only; deze checks vullen daar de
 --        dekking aan met echte hardening-punten i.p.v. enkel open poorten.
 -- VEILIG: geen brute force, geen login-pogingen, geen exploit: destructiveness
---        'read-only'. Idempotent: ON CONFLICT DO NOTHING.
+--        'read-only'. Idempotent; enabled blijft zoals de gebruiker het zette.
 -- Laden: psql -U orchestrator -d orchestrator -f db/seed_hardening.sql
 -- =============================================================================
-INSERT INTO exploit_catalog (id, naam, categorie, beschrijving, tool_template, destructiveness, default_score)
+INSERT INTO exploit_catalog AS c (id, naam, categorie, beschrijving, tool_template, destructiveness, default_score)
 VALUES
   ('EXP-recon-ssh-hardening',
    'Nmap: SSH-hardening (algoritmes, aanmeldmethodes)',
@@ -30,4 +30,10 @@ VALUES
    'Read-only controle van TLS-protocollen, ciphers en certificaat op HTTPS, Proxmox (8006), mail (465/993/995), LDAPS (636) en RDP (3389). Fix: enkel TLS 1.2/1.3, moderne ciphers, geldig cert.',
    'nmap -Pn -p443,636,993,995,465,3389,8006,8443,9443 --script ssl-cert,ssl-enum-ciphers {ip}',
    'read-only', 0.0)
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (id) DO UPDATE
+   SET naam = EXCLUDED.naam, categorie = EXCLUDED.categorie, beschrijving = EXCLUDED.beschrijving,
+       tool_template = EXCLUDED.tool_template, destructiveness = EXCLUDED.destructiveness,
+       default_score = EXCLUDED.default_score
+ WHERE (c.naam, c.categorie, c.beschrijving, c.tool_template, c.destructiveness, c.default_score)
+       IS DISTINCT FROM (EXCLUDED.naam, EXCLUDED.categorie, EXCLUDED.beschrijving, EXCLUDED.tool_template,
+                         EXCLUDED.destructiveness, EXCLUDED.default_score);

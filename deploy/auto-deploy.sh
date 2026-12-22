@@ -10,12 +10,12 @@
 #        origin/main, dan mag het NIETS doen (geen rebuild, geen herstart). Pas als
 #        de commit op main echt wijzigt, reset het de checkout en herbouwt het enkel
 #        de containers waarvan de bouwstenen veranderden:
-#          - orchestrator : bij wijziging in backend/, web/, Dockerfile.orchestrator,
-#                           docker-compose.yml of backend/requirements.txt
+#          - orchestrator : bij wijziging in backend/, web/, scripts/, VERSION,
+#                           Dockerfile.orchestrator of docker-compose.yml
 #          - attacker     : alleen bij wijziging in Dockerfile.attacker
 #          - DB-schema     : bij wijziging in db/schema.sql (idempotent opnieuw laden)
-#          - web-seed      : bij wijziging in db/seed_web.sql (idempotent opnieuw laden)
-#          - hardening-seed: bij wijziging in db/seed_hardening.sql (idem, read-only checks)
+#          - seeds         : bij wijziging in db/seed.sql, seed_web.sql of seed_hardening.sql
+#          - tools         : scanner, wireshark en codescan, bij wijziging van hun bouwstenen
 #
 # VEILIG:
 #   - flock: nooit twee deploys tegelijk (een trage build blokkeert de volgende tik).
@@ -163,25 +163,20 @@ if raakt '^db/schema\.sql$'; then
     log "schema geladen."
 fi
 
-# --- 1b. Web-exploit-seed opnieuw laden (idempotent) als die wijzigde --------
-if raakt '^db/seed_web\.sql$'; then
-    set +u; source ./config/config.env 2>/dev/null || true; set -u
-    log "db/seed_web.sql gewijzigd -> web-seed (idempotent) opnieuw laden."
-    $COMPOSE exec -T db psql -v ON_ERROR_STOP=1 \
-        -U "${POSTGRES_USER:-orchestrator}" -d "${POSTGRES_DB:-orchestrator}" \
-        < db/seed_web.sql >/dev/null
-    log "web-seed geladen."
-fi
-
-# --- 1c. Hardening-seed (TLS/SSH, read-only) opnieuw laden (idempotent) als die wijzigde --------
-if raakt '^db/seed_hardening\.sql$'; then
-    set +u; source ./config/config.env 2>/dev/null || true; set -u
-    log "db/seed_hardening.sql gewijzigd -> hardening-seed (idempotent) opnieuw laden."
-    $COMPOSE exec -T db psql -v ON_ERROR_STOP=1 \
-        -U "${POSTGRES_USER:-orchestrator}" -d "${POSTGRES_DB:-orchestrator}" \
-        < db/seed_hardening.sql >/dev/null
-    log "hardening-seed geladen."
-fi
+# --- 1b. Seeds (catalogus, web, hardening) opnieuw laden als ze wijzigden -----
+# WAAROM ook seed.sql: Docker laadt hem enkel bij een lege database, dus een gewijzigde
+# check kwam op een bestaande installatie nooit aan. Idempotent; enabled blijft staan.
+for seed in seed seed_web seed_hardening; do
+    if raakt "^db/${seed}\\.sql\$"; then
+        # shellcheck disable=SC1091
+        set +u; source ./config/config.env 2>/dev/null || true; set -u
+        log "db/${seed}.sql gewijzigd -> opnieuw laden."
+        $COMPOSE exec -T db psql -v ON_ERROR_STOP=1 \
+            -U "${POSTGRES_USER:-orchestrator}" -d "${POSTGRES_DB:-orchestrator}" \
+            < "db/${seed}.sql" >/dev/null
+        log "db/${seed}.sql geladen."
+    fi
+done
 
 # --- 2. Attacker herbouwen als zijn Dockerfile wijzigde ---------------------
 # WAAROM los: de attacker-image is zwaar (Kali + tools); alleen herbouwen als het moet.
@@ -204,6 +199,21 @@ if raakt '^(Dockerfile\.scanner$|docker-compose\.yml$)'; then
     fi
 fi
 
+# --- 2c. Wireshark en codescan ----------------------------------------------
+# Niet-fataal, zoals de scanner: enkel hun eigen module mist dan de nieuwe versie.
+herbouw_tool() {   # herbouw_tool <service> <patroon>
+    if raakt "$2" && grep -qx "$1" < <($COMPOSE config --services 2>/dev/null); then
+        log "$1 gewijzigd -> $1 herbouwen."
+        if $COMPOSE up -d --build "$1" >/dev/null 2>&1; then
+            log "$1 klaar."
+        else
+            log "LET OP: $1 bouwen of starten mislukt; die module gebruikt nog de oude versie."
+        fi
+    fi
+}
+herbouw_tool wireshark '^(Dockerfile\.wireshark$|wireshark/|docker-compose\.yml$)'
+herbouw_tool codescan '^(Dockerfile\.codescan$|deploy/codescan-requirements\.txt$|docker-compose\.yml$)'
+
 # --- 3. Orchestrator herbouwen als code/UI/compose wijzigde -----------------
 # GIT_COMMIT gaat als build-arg mee (docker-compose.yml), zodat het dashboard toont
 # welke commit er draait. Enkel het korte commit-id, geen geheim.
@@ -214,7 +224,7 @@ export GIT_COMMIT
 BUILD_DATUM="$(date -u '+%FT%TZ')"
 export BUILD_DATUM
 export APP_VERSIE=""
-if raakt '^(backend/|web/|Dockerfile\.orchestrator$|docker-compose\.yml$)'; then
+if raakt '^(backend/|web/|scripts/|VERSION$|Dockerfile\.orchestrator$|docker-compose\.yml$)'; then
     log "orchestrator-bouwstenen gewijzigd -> orchestrator herbouwen."
     # Eerst bouwen, dan nog eens kijken: een build duurt minuten.
     $COMPOSE build orchestrator >/dev/null

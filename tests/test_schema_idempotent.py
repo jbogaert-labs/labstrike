@@ -67,3 +67,18 @@ def test_schema_en_seeds_twee_keer():
     na = _vingerafdruk(db)
     verschil = [k for k in voor if voor[k] != na[k]]
     assert not verschil, f"schema of seed niet idempotent: {verschil}"
+
+
+def test_seed_werkt_een_oude_check_bij_maar_laat_de_keuze_staan():
+    """Een gewijzigde check bereikt ook een bestaande installatie; een uitgezette blijft uit."""
+    from backend import db
+    _draai(db, "db/seed.sql")
+    cid = "EXP-recon-nmap-top100"
+    vers = db.query("SELECT tool_template FROM exploit_catalog WHERE id = %s", (cid,))[0]["tool_template"]
+    db.execute("UPDATE exploit_catalog SET tool_template = 'nmap oud {ip}', enabled = FALSE WHERE id = %s", (cid,))
+    try:
+        _draai(db, "db/seed.sql")
+        rij = db.query("SELECT tool_template, enabled FROM exploit_catalog WHERE id = %s", (cid,))[0]
+        assert rij == {"tool_template": vers, "enabled": False}
+    finally:
+        db.execute("UPDATE exploit_catalog SET enabled = TRUE WHERE id = %s", (cid,))

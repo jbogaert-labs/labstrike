@@ -5,10 +5,11 @@
 --        UI -> attacker-container -> nmap -> DB -> UI.
 -- WAAROM read-only als eerste: geen snapshot nodig, geen risico. Echte,
 --        destructieve exploits komen pas als de snapshot-poort er is (fase 2).
--- Idempotent: ON CONFLICT DO NOTHING, dus veilig opnieuw te laden.
+-- Idempotent en veilig opnieuw te laden: een gewijzigde check komt zo ook op een bestaande
+-- installatie aan. De keuze van de gebruiker (enabled) blijft staan.
 -- =============================================================================
 
-INSERT INTO exploit_catalog (id, naam, categorie, beschrijving, tool_template, destructiveness, default_score)
+INSERT INTO exploit_catalog AS c (id, naam, categorie, beschrijving, tool_template, destructiveness, default_score)
 VALUES
   ('EXP-recon-nmap-top100',
    'Nmap: snelle poort- en versiescan (top 100)',
@@ -17,7 +18,13 @@ VALUES
    'nmap -Pn -T3 -sV --top-ports 100 {ip}',
    'read-only',
    0.0)
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (id) DO UPDATE
+   SET naam = EXCLUDED.naam, categorie = EXCLUDED.categorie, beschrijving = EXCLUDED.beschrijving,
+       tool_template = EXCLUDED.tool_template, destructiveness = EXCLUDED.destructiveness,
+       default_score = EXCLUDED.default_score
+ WHERE (c.naam, c.categorie, c.beschrijving, c.tool_template, c.destructiveness, c.default_score)
+       IS DISTINCT FROM (EXCLUDED.naam, EXCLUDED.categorie, EXCLUDED.beschrijving, EXCLUDED.tool_template,
+                         EXCLUDED.destructiveness, EXCLUDED.default_score);
 
 -- -----------------------------------------------------------------------------
 -- FASE 3 — gerichte exploit-catalogus. WAAROM enkel nmap-NSE: de attacker-
@@ -28,7 +35,7 @@ ON CONFLICT (id) DO NOTHING;
 --                  'exploit'   = probeert in te loggen/brute (snapshot verplicht).
 -- Draai ALLEEN op een gekloond wegwerp-doel.
 -- -----------------------------------------------------------------------------
-INSERT INTO exploit_catalog (id, naam, categorie, beschrijving, tool_template, destructiveness, default_score)
+INSERT INTO exploit_catalog AS c (id, naam, categorie, beschrijving, tool_template, destructiveness, default_score)
 VALUES
   ('EXP-snmp-public',
    'SNMP: default community (public)',
@@ -71,7 +78,13 @@ VALUES
    'Beperkte login-test op SSH (22) met een kleine lijst. Fix: keys-only (PasswordAuthentication no) + fail2ban. ALLEEN op een wegwerp-doel draaien (brute is luidruchtig).',
    'nmap -Pn -p22 --script ssh-brute --script-args ssh-brute.timeout=4s {ip}',
    'exploit', 8.0)
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (id) DO UPDATE
+   SET naam = EXCLUDED.naam, categorie = EXCLUDED.categorie, beschrijving = EXCLUDED.beschrijving,
+       tool_template = EXCLUDED.tool_template, destructiveness = EXCLUDED.destructiveness,
+       default_score = EXCLUDED.default_score
+ WHERE (c.naam, c.categorie, c.beschrijving, c.tool_template, c.destructiveness, c.default_score)
+       IS DISTINCT FROM (EXCLUDED.naam, EXCLUDED.categorie, EXCLUDED.beschrijving, EXCLUDED.tool_template,
+                         EXCLUDED.destructiveness, EXCLUDED.default_score);
 
 -- -----------------------------------------------------------------------------
 -- FASE WINDOWS — Win11-wegwerp-doel (gekloond van template 9002, clean 26H2).
@@ -84,7 +97,7 @@ ON CONFLICT (id) DO NOTHING;
 -- uit, geen MS17-010). Om de patch->hertest-lus te tonen wordt het wegwerp-doel
 -- eerst bewust verzwakt (SMBv1 aan, RDP zonder NLA, WinRM-HTTP, zwakke local admin).
 -- -----------------------------------------------------------------------------
-INSERT INTO exploit_catalog (id, naam, categorie, beschrijving, tool_template, destructiveness, default_score)
+INSERT INTO exploit_catalog AS c (id, naam, categorie, beschrijving, tool_template, destructiveness, default_score)
 VALUES
   ('EXP-win-smb-audit',
    'SMB: protocol- en signing-audit',
@@ -120,7 +133,13 @@ VALUES
    'Beperkte login-test op SMB (445) met een kleine credential-lijst. Fix: sterke wachtwoorden, geen zwakke local-admin, accountvergrendeling. ALLEEN op een wegwerp-doel draaien (luidruchtig).',
    'nmap -Pn -p445 --script smb-brute --script-args smb-brute.timeout=4s {ip}',
    'exploit', 8.0)
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (id) DO UPDATE
+   SET naam = EXCLUDED.naam, categorie = EXCLUDED.categorie, beschrijving = EXCLUDED.beschrijving,
+       tool_template = EXCLUDED.tool_template, destructiveness = EXCLUDED.destructiveness,
+       default_score = EXCLUDED.default_score
+ WHERE (c.naam, c.categorie, c.beschrijving, c.tool_template, c.destructiveness, c.default_score)
+       IS DISTINCT FROM (EXCLUDED.naam, EXCLUDED.categorie, EXCLUDED.beschrijving, EXCLUDED.tool_template,
+                         EXCLUDED.destructiveness, EXCLUDED.default_score);
 
 -- -----------------------------------------------------------------------------
 -- RECON-uitbreiding  -  bredere read-only verkenning (nmap-NSE, geen rebuild).
@@ -129,7 +148,7 @@ ON CONFLICT (id) DO NOTHING;
 -- draaien. Allemaal read-only => geen snapshot nodig, veilig ook op productie.
 -- (De web/http-EXPLOITS zelf zitten in db/seed_web.sql, PR #26.)
 -- -----------------------------------------------------------------------------
-INSERT INTO exploit_catalog (id, naam, categorie, beschrijving, tool_template, destructiveness, default_score)
+INSERT INTO exploit_catalog AS c (id, naam, categorie, beschrijving, tool_template, destructiveness, default_score)
 VALUES
   ('EXP-recon-nmap-allports',
    'Nmap: volledige TCP-poortscan (alle 65535) + versies',
@@ -158,4 +177,10 @@ VALUES
    'Read-only controle van het TLS-certificaat (zelf-ondertekend/verlopen) en de aangeboden ciphers (zwak/verouderd). Fix: geldig cert, moderne ciphers, oude protocollen uit.',
    'nmap -Pn -p443,8443,8043 --script ssl-cert,ssl-enum-ciphers {ip}',
    'read-only', 0.0)
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (id) DO UPDATE
+   SET naam = EXCLUDED.naam, categorie = EXCLUDED.categorie, beschrijving = EXCLUDED.beschrijving,
+       tool_template = EXCLUDED.tool_template, destructiveness = EXCLUDED.destructiveness,
+       default_score = EXCLUDED.default_score
+ WHERE (c.naam, c.categorie, c.beschrijving, c.tool_template, c.destructiveness, c.default_score)
+       IS DISTINCT FROM (EXCLUDED.naam, EXCLUDED.categorie, EXCLUDED.beschrijving, EXCLUDED.tool_template,
+                         EXCLUDED.destructiveness, EXCLUDED.default_score);
