@@ -30,7 +30,7 @@
    welke PR live staat). Klein en grijs, niet storend. Ernaast (13-12): link naar
    Beheer > Over & updates, de vrijblijvende koffielink (enkel als ingesteld, geen
    pop-up) en de taalkiezer (eigen taal per gebruiker, bewaard in een cookie). #}
-{% if versie is defined %}<div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;font-size:11px;color:#6b7380;margin:-4px 0 6px">
+{% if versie is defined %}<div style="display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:10px;font-size:11px;color:#6b7380;margin:-4px 0 6px">
   <span>{{ _t('balk.versie') }} <code>{{ versie() }}</code></span>
   <a href="/beheer/over" style="color:#9aa4b2">{{ _t('balk.over') }}</a>
   {# AGPL-3.0 §13: broncode bereikbaar voor wie de app via het netwerk gebruikt. #}
