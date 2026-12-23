@@ -16,7 +16,8 @@ makes updates, notifications and two nodes on one database more reliable.
 **Upgrade notes.** Existing installations keep their settings. Check these:
 
 - **Back up first**, the vault key included: MFA secrets are now encrypted with it
-  (`GEHEIM_SLEUTEL` in `.env` for the one-line install, `keys/` for the stack from source).
+  (`GEHEIM_SLEUTEL` in `.env` for the one-line install; for a stack from source `results/sleutel/` or
+  `config/geheim_sleutel` before the update, `keys/` after it).
 - **One-line install**: run the install command again. It also brings the backup and restore scripts;
   add `BACKUP=1` once for the nightly backup.
 - **Behind a reverse proxy**: set `WEB_PROXY_IPS`, otherwise all visitors share one address for the
@@ -29,7 +30,7 @@ makes updates, notifications and two nodes on one database more reliable.
 - Old history is only deleted after you set `BEWAAR_LOGS_DAGEN`, `BEWAAR_VERGELIJK_DAGEN` and
   `BEWAAR_RUNS_DAGEN`.
 - A filter on the title of a notification: titles now start with *LabStrike*.
-- The database is updated at the first start. Going back to 0.11 means restoring the backup.
+- The update changes the database. Going back to 0.11 means restoring the backup.
 
 ### Added
 
