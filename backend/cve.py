@@ -389,21 +389,23 @@ def ronde(extern: _Extern | None = None) -> dict:
         # --- (1) CVE's per CPE. Enkel CPE's die nog in de inventaris staan. ---
         te_doen = db.query(
             """
+            -- Unpack the scan results once, not again for every CPE.
+            WITH gezien AS MATERIALIZED (
+                SELECT cpe FROM software_inventory WHERE cpe IS NOT NULL
+                -- Web-pentest (13-12): ook CPE's die de web-pentestmodule herkende
+                -- (webpentest_runs.software), zodat haar rapport CVE's kan tonen.
+                UNION
+                SELECT ws.v->>'cpe' FROM webpentest_runs w, jsonb_array_elements(w.software) AS ws(v)
+                -- Database-pentest (13-12): idem voor dbpentest_runs.software.
+                UNION
+                SELECT ds.v->>'cpe' FROM dbpentest_runs d, jsonb_array_elements(d.software) AS ds(v)
+            )
             SELECT c.cpe, c.fouten FROM cve_cache c
             WHERE c.volgende_poging_at <= now()
               AND (c.status IN ('nieuw','fout')
                    OR c.opgehaald_at IS NULL
                    OR c.opgehaald_at < now() - make_interval(hours => %s))
-              -- Web-pentest (13-12): ook CPE's die de web-pentestmodule herkende
-              -- (webpentest_runs.software), zodat haar rapport CVE's kan tonen.
-              AND (EXISTS (SELECT 1 FROM software_inventory s WHERE s.cpe = c.cpe)
-                   OR EXISTS (SELECT 1 FROM webpentest_runs w,
-                                   jsonb_array_elements(w.software) AS ws(v)
-                              WHERE ws.v->>'cpe' = c.cpe)
-                   -- Database-pentest (13-12): idem voor dbpentest_runs.software.
-                   OR EXISTS (SELECT 1 FROM dbpentest_runs d,
-                                   jsonb_array_elements(d.software) AS ds(v)
-                              WHERE ds.v->>'cpe' = c.cpe))
+              AND c.cpe IN (SELECT cpe FROM gezien)
             ORDER BY c.opgehaald_at NULLS FIRST
             LIMIT %s
             """,

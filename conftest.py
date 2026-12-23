@@ -73,3 +73,13 @@ def _eigen_projecten_testmanifest(monkeypatch):
     if not eigenprojecten.MANIFEST_PAD.exists():
         monkeypatch.setattr(eigenprojecten, "MANIFEST_PAD",
                             Path(__file__).resolve().parent / "tests" / "data" / "eigen-projecten.json")
+
+
+@pytest.fixture(autouse=True)
+def _fase_cache_leeg():
+    """The dashboard keeps the coverage per phase for half a minute; a test must see its own rows."""
+    import sys
+    main = sys.modules.get("backend.main")
+    if main is not None:
+        main._fase_cache.clear()
+    yield

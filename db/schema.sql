@@ -516,12 +516,10 @@ CREATE TABLE IF NOT EXISTS meld_problemen (
 -- -----------------------------------------------------------------------------
 -- Handige indexen voor de UI-overzichten.
 -- -----------------------------------------------------------------------------
-CREATE INDEX IF NOT EXISTS idx_runs_target   ON attack_runs(target_id);
 CREATE INDEX IF NOT EXISTS idx_runs_exploit  ON attack_runs(exploit_id);
 -- Laatste run per doel en aanval (matrix, dekking, hertest): zonder deze index leest elke
 -- vraag alle runs van een doel.
 CREATE INDEX IF NOT EXISTS idx_runs_target_exploit_tijd ON attack_runs(target_id, exploit_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_findings_tgt  ON findings(target_id);
 CREATE INDEX IF NOT EXISTS idx_findings_stat ON findings(status);
 -- Voor de snapshot/rollback-historiek per doel (detailpagina + dashboard).
 CREATE INDEX IF NOT EXISTS idx_snapshots_tgt ON snapshots(target_id, created_at DESC);
@@ -1419,6 +1417,28 @@ SELECT 'tijdzone', CASE WHEN EXISTS (SELECT 1 FROM action_log) OR EXISTS (SELECT
                           OR EXISTS (SELECT 1 FROM targets)
                         THEN 'Europe/Brussels' ELSE '' END
 ON CONFLICT (sleutel) DO NOTHING;
+
+-- Dubbele indexen weg (23-12): idx_runs_target_tijd en idx_findings_tgt_stat beginnen met
+-- dezelfde kolom. En een index op de verwijzingen naar een run, bevinding, doel of snapshot:
+-- het run-oordeel (ai.py) koppelt op first_run_id/last_seen_run en vergeleek anders elke
+-- open run met elke bevinding, en wissen las telkens de hele tabel. Idempotent.
+DROP INDEX IF EXISTS idx_runs_target;
+DROP INDEX IF EXISTS idx_findings_tgt;
+CREATE INDEX IF NOT EXISTS idx_findings_first_run    ON findings(first_run_id);
+CREATE INDEX IF NOT EXISTS idx_findings_last_run     ON findings(last_seen_run);
+CREATE INDEX IF NOT EXISTS idx_findings_hertest_run  ON findings(hertest_run_id) WHERE hertest_run_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_findings_exploit      ON findings(exploit_id);
+CREATE INDEX IF NOT EXISTS idx_findings_dubbel       ON findings(dubbel_van) WHERE dubbel_van IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_fixes_finding         ON fixes(finding_id);
+CREATE INDEX IF NOT EXISTS idx_fixes_run             ON fixes(verified_run_id);
+CREATE INDEX IF NOT EXISTS idx_finding_events_run    ON finding_events(run_id) WHERE run_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_runs_snapshot         ON attack_runs(snapshot_id) WHERE snapshot_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_cf_sync_run           ON cf_sync_log(run_id) WHERE run_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_cf_sync_target        ON cf_sync_log(target_id) WHERE target_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_software_first_run    ON software_inventory(first_seen_run);
+CREATE INDEX IF NOT EXISTS idx_software_last_run     ON software_inventory(last_seen_run);
+CREATE INDEX IF NOT EXISTS idx_meld_target           ON meld_problemen(target_id) WHERE target_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS infra_runs_doel           ON infra_runs(doel_id) WHERE doel_id IS NOT NULL;
 
 -- Slot van bovenaan vrijgeven. Nieuwe regels horen hierboven.
 SELECT pg_advisory_unlock(hashtextextended('orchestrator_schema', 0));

@@ -573,12 +573,16 @@ def stilval(nu: datetime | None = None) -> dict | None:
                     "sinds": over[0]["overgeslagen_sinds"]}
         opdracht = engagements.actief()
         doelen = db.query(
-            """SELECT DISTINCT ON (t.id) t.id, host(t.ip) AS ip, t.hostname, r.id AS run_id,
+            # Per target only its newest run, through idx_runs_target_tijd: this runs on every
+            # dashboard load and must not read the whole history.
+            """SELECT t.id, host(t.ip) AS ip, t.hostname, r.id AS run_id,
                       r.afbreek_reden, r.started_at
                FROM targets t
-               LEFT JOIN attack_runs r ON r.target_id = t.id
+               LEFT JOIN LATERAL (SELECT id, afbreek_reden, started_at FROM attack_runs
+                                  WHERE target_id = t.id AND started_at IS NOT NULL
+                                  ORDER BY created_at DESC LIMIT 1) r ON TRUE
                WHERE t.in_scope AND NOT COALESCE(t.gearchiveerd, FALSE) AND t.engagement_id = %s
-               ORDER BY t.id, r.started_at DESC NULLS LAST""",
+               ORDER BY t.id""",
             (opdracht["id"],)) if opdracht else []
         if doelen and all(str(d.get("afbreek_reden") or "").startswith("doel onbereikbaar") for d in doelen):
             return {"reden": "onbereikbaar", "doelen": doelen,
