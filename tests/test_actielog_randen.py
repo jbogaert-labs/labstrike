@@ -48,7 +48,7 @@ def test_db_weg_streng_afgezwakt(monkeypatch):
 
 def test_details_als_tekst_en_redactie(monkeypatch):
     gezien = []
-    monkeypatch.setattr(actielog.db, "execute", lambda sql, rij: gezien.append(rij) or {"id": 1})
+    monkeypatch.setattr(actielog.db, "execute", lambda sql, rij, **_k: gezien.append(rij) or {"id": 1})
     actielog.log_actie("x", details="token=Geheim99 vrije tekst")
     assert gezien[0][7] == "token=*** vrije tekst"
 

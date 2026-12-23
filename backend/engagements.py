@@ -121,6 +121,16 @@ def _event(eid: int | None, actie: str, details: str = "", door: str = "ui") -> 
     )
 
 
+def _met_event(sql: str, params: tuple, actie: str, details: str = "", door: str = "ui") -> dict | None:
+    """Een wijziging en haar audit-regel in één opdracht: samen of geen van beide. 'sql' is
+    een INSERT/UPDATE die RETURNING ... AS eid geeft. Niets gewijzigd = geen audit-regel en
+    None; anders {id: nummer van de opdracht}."""
+    return db.execute(
+        f"WITH w AS ({sql}) INSERT INTO engagement_events (engagement_id, actie, details, door) "   # noqa: S608 (vaste SQL)
+        "SELECT eid, %s, %s, %s FROM w RETURNING engagement_id AS id",
+        (*params, actie, details[:2000], door))
+
+
 # -----------------------------------------------------------------------------
 # Poort-logica (puur, zonder DB, zodat ze los te testen is)
 # -----------------------------------------------------------------------------
@@ -337,28 +347,26 @@ def opslaan(velden: dict, eid: int | None = None, door: str = "ui") -> int:
                     f"max={maxd} autonoom={bool(velden.get('autonoom_toegestaan'))} "
                     f"venster={vs or '-'}..{ve or '-'} dag={ds or '-'}-{de or '-'}")
     if eid is None:
-        rij = db.execute(
+        return _met_event(
             """INSERT INTO engagements (naam, klant, scope_subnets, scope_uitsluiten,
                    max_destructiveness, autonoom_toegestaan, regels, venster_start,
                    venster_eind, dag_start, dag_eind, contact_naam, contact_email,
                    contact_telefoon, eigen_omgeving, toestemming_notitie)
-               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
-            params)
-        _event(rij["id"], "aangemaakt", samenvatting, door)
-        return rij["id"]
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id AS eid""",
+            params, "aangemaakt", samenvatting, door)["id"]
     huidig = get(eid)
     if not huidig:
         raise ValueError("onbekende opdracht")
     if huidig["actief"]:
         raise ValueError("een actieve opdracht kan je niet wijzigen — zet ze eerst stop")
-    db.execute(
+    if not _met_event(
         """UPDATE engagements SET naam=%s, klant=%s, scope_subnets=%s, scope_uitsluiten=%s,
                max_destructiveness=%s, autonoom_toegestaan=%s, regels=%s, venster_start=%s,
                venster_eind=%s, dag_start=%s, dag_eind=%s, contact_naam=%s, contact_email=%s,
                contact_telefoon=%s, eigen_omgeving=%s, toestemming_notitie=%s, updated_at=now()
-           WHERE id = %s""",
-        params + (eid,))
-    _event(eid, "gewijzigd", samenvatting, door)
+           WHERE id = %s AND NOT actief RETURNING id AS eid""",
+            params + (eid,), "gewijzigd", samenvatting, door):
+        raise ValueError("een actieve opdracht kan je niet wijzigen — zet ze eerst stop")
     return eid
 
 
@@ -410,8 +418,8 @@ def stop(eid: int, door: str = "ui") -> None:
     # logde "opdracht #N gestopt" voor iets dat niet bestaat.
     if not get(eid):
         raise ValueError("onbekende opdracht")
-    db.execute("UPDATE engagements SET actief = FALSE, updated_at = now() WHERE id = %s", (eid,))
-    _event(eid, "gestopt", "", door)
+    _met_event("UPDATE engagements SET actief = FALSE, updated_at = now() WHERE id = %s RETURNING id AS eid",
+               (eid,), "gestopt", "", door)
     _log.warning("opdracht #%s gestopt door %s", eid, door)
 
 
@@ -421,10 +429,10 @@ def koppel_doel(target_id: int, eid: int | None, door: str = "ui") -> None:
         raise ValueError("onbekende opdracht")
     # N6: een onbekend doel gaf "Doel gekoppeld" en een event, terwijl er niets
     # veranderde. RETURNING toont of er echt een rij was.
-    if not db.execute("UPDATE targets SET engagement_id = %s WHERE id = %s RETURNING id",
-                      (eid, target_id)):
+    if not _met_event("UPDATE targets SET engagement_id = %s WHERE id = %s RETURNING engagement_id AS eid",
+                      (eid, target_id), "doel-gekoppeld" if eid else "doel-losgekoppeld",
+                      f"target {target_id}", door):
         raise ValueError("onbekend doel")
-    _event(eid, "doel-gekoppeld" if eid else "doel-losgekoppeld", f"target {target_id}", door)
 
 
 def _opslagmap(eid: int) -> str:

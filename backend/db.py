@@ -116,13 +116,16 @@ def query(sql: str, params: tuple = ()) -> list[dict]:
         return cur.fetchall()
 
 
-def execute(sql: str, params: tuple = ()):
-    """INSERT/UPDATE -> commit. Geeft de eventuele RETURNING-rij terug."""
+def execute(sql: str, params: tuple = (), daarna=None):
+    """INSERT/UPDATE -> commit. Geeft de eventuele RETURNING-rij terug.
+    daarna(conn, rij): werk dat in dezelfde transactie hoort, vóór de commit."""
     with connect() as conn, conn.cursor() as cur:
         cur.execute(sql, params)
         row = None
         if cur.description:          # er is een RETURNING-clausule
             row = cur.fetchone()
+        if daarna is not None:
+            daarna(conn, row)
         conn.commit()
         return row
 

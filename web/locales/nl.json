@@ -1823,6 +1823,7 @@
   "w.einde van het tijdvenster ligt vóór het begin": "einde van het tijdvenster ligt vóór het begin",
   "w.vul het dagvenster volledig in (begin én einde) of laat het leeg": "vul het dagvenster volledig in (begin én einde) of laat het leeg",
   "w.begin en einde van het dagvenster zijn gelijk; laat het leeg voor de hele dag": "begin en einde van het dagvenster zijn gelijk; laat het leeg voor de hele dag",
+  "w.er loopt al een wijziging van deze huisstijl; probeer het zo opnieuw": "er loopt al een wijziging van deze huisstijl; probeer het zo opnieuw",
   "w.een actieve opdracht kan je niet wijzigen — zet ze eerst stop": "een actieve opdracht kan je niet wijzigen — zet ze eerst stop",
   "w.kan '{v0}' niet activeren: {v1}": "kan '{v0}' niet activeren: {v1}",
   "w.zet de opdracht eerst stop om het document te vervangen": "zet de opdracht eerst stop om het document te vervangen",
