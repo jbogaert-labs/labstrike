@@ -176,7 +176,7 @@
       <div class="safety-pills">
         <span class="spill">Scheduler: {% if scheduler_aan %}<span class="warn">{{ _t('doel.aan') }}</span>{% else %}<span class="ok">{{ _t('doel.uit') }}</span>{% endif %}</span>
         <span class="spill">{{ _t('idx.destr_auto') }}: {% if scheduler_destructief %}<span class="bad">{{ _t('doel.aan') }}</span>{% else %}<span class="ok">{{ _t('doel.uit') }}</span>{% endif %}</span>
-        <span class="spill">{{ _t('idx.venster') }}: {% if venster.open %}<span class="warn">{{ _t('idx.open') }}</span>{% else %}<span class="ok">{{ _t('idx.dicht') }}</span>{% endif %} <span class="muted">({{ _t('idx.nu') }} :{{ '%02d' | format(venster.minuut) }} · {{ _t('idx.venster_kl') }} :{{ '%02d' | format(venster.start) }}–:00)</span></span>
+        <span class="spill">{{ _t('idx.venster') }}: {% if venster.open %}<span class="warn">{{ _t('idx.open') }}</span>{% else %}<span class="ok">{{ _t('idx.dicht') }}</span>{% endif %} <span class="muted">({{ _t('idx.nu') }} :{{ '%02d' | format(venster.minuut) }} · {{ _t('idx.venster_kl') }} {{ venster.tekst }})</span></span>
         <span class="spill">{{ _t('opdr.th_inscope') }}: {% if insc_count %}<span class="warn">{{ insc_count }}</span>{% else %}<span class="ok">0</span>{% endif %} <span class="muted">· {{ _t('idx.n_buiten', n=buiten_count) }}</span>{% if insc_wegwerp %} · <span class="bad">{{ _t('idx.n_wegwerp', n=insc_wegwerp|length) }}</span>{% endif %}</span>
         <span class="spill">Attacker: {% if attacker_ok %}<span class="ok">● {{ _t('idx.actief') }}</span>{% else %}<span class="bad">● {{ _t('idx.weg') }}</span>{% endif %}</span>
       </div>
@@ -319,12 +319,12 @@
         </div>
         <div style="margin-left:auto" class="row">
           {# 'Cyclus nu draaien' is bewust uitgeschakeld als er geen in-scope wegwerp-doel
-             in VLAN 250 is: dan heeft een cyclus geen destructief doel en voorkomen we een
+             in het wegwerp-VLAN is: dan heeft een cyclus geen destructief doel en voorkomen we een
              per ongeluk gestarte brede run (review-punt 3). Read-only recon kan dan nog via
              een losse aanval per doel. #}
           <form class="inline" action="/scheduler/run-now" method="post"
                 data-bevestig="{{ _t('idx.cyclus_bev', netten=destructieve_netten) }}">
-            <button type="submit" class="secondary"{% if not heeft_vlan250_doel %} disabled title="{{ _t('idx.cyclus_geen', netten=destructieve_netten) }}"{% else %} title="{{ _t('idx.cyclus_title') }}"{% endif %}>{{ _t('idx.cyclus') }}</button>
+            <button type="submit" class="secondary"{% if not heeft_vlan250_doel %} disabled title="{{ _t('idx.cyclus_geen', netten=destructieve_netten) }}"{% else %} title="{{ _t('idx.cyclus_title', netten=destructieve_netten) }}"{% endif %}>{{ _t('idx.cyclus') }}</button>
           </form>
           <form class="inline" action="/cleanup/snapshots" method="post"
                 data-bevestig="{{ _t('idx.snap_bev') }}">

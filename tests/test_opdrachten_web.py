@@ -174,3 +174,21 @@ def test_dashboard_toont_nu_open_of_dicht(c):
     _q(c.post(f"/opdrachten/{eid}/activeer"))
     pagina = c.get("/").text
     assert "● Nu dicht</span>: tijdvenster is nog niet begonnen" in pagina and "gaat open op" in pagina
+
+
+@pytest.mark.parametrize("taal, tip", [("nl", "destructief alleen op wegwerp-klonen in 10.20.30.0/24"),
+                                       ("en", "destructive only on disposable clones in 10.20.30.0/24")])
+def test_dashboard_toont_het_ingestelde_venster_en_net(c, monkeypatch, taal, tip):
+    """Geen vaste ':00' of vast VLAN: het dashboard volgt de instellingen."""
+    import re
+    from backend import main, scheduler
+    from backend.config import config
+    monkeypatch.setattr(config, "SCHEDULER_WINDOW_START_MIN", 20)
+    monkeypatch.setattr(config, "SCHEDULER_WINDOW_END_MIN", 50)
+    monkeypatch.setattr(config, "SCHEDULER_DESTRUCTIVE_SUBNETS", ["10.20.30.0/24"])
+    monkeypatch.setattr(main, "_heeft_vlan250_doel", lambda doelen: True)
+    monkeypatch.setattr(main, "editie_licht", lambda: False, raising=False)
+    assert scheduler.venster_tekst() == ":20–:50"
+    pagina = c.get("/", headers={"cookie": f"taal={taal}"}).text
+    assert ":20–:50" in pagina and tip in pagina
+    assert not re.search(r":20–:00|VLAN-250|af op :00|at :00", pagina)

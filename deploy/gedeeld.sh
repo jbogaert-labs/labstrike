@@ -26,25 +26,35 @@ health_url() {
     printf 'http://127.0.0.1:%s/health\n' "$poort"
 }
 
-# In het autonome venster, of minder dan 5 minuten ervoor? Enkel als de scheduler aan staat.
+# In het autonome venster, of minder dan 5 minuten ervoor? Zo ja: toont het venster
+# (':45-:00') en geeft 0. Enkel als de scheduler aan staat.
+# WAAROM telt een breed venster niet mee: samen met de 5 minuten ervoor blijft er dan per
+# uur (bijna) geen moment over en kwam geen enkele update er nog door. Een kort venster
+# mijden we helemaal; bij een breed wachten we enkel op echte runs en cycli (zie bezet).
 _in_venster() {
-    local aan start eind nu
+    local aan start eind nu marge=5 minst_vrij=15
     aan="$(lees_waarde "$STACK_DIR/config/config.env" SCHEDULER_ENABLED | tr 'A-Z' 'a-z')"
     [[ "$aan" =~ ^(1|true|ja|yes|y)$ ]] || return 1
     start="$(lees_waarde "$STACK_DIR/config/config.env" SCHEDULER_WINDOW_START_MIN)"
     eind="$(lees_waarde "$STACK_DIR/config/config.env" SCHEDULER_WINDOW_END_MIN)"
     [[ "$start" =~ ^[0-9]{1,2}$ ]] || start=45
     [[ "$eind" =~ ^[0-9]{1,2}$ ]] || eind=60
-    nu="${NU_MINUUT:-$(date -u +%M)}"
-    (( 10#$nu >= 10#$start - 5 && 10#$nu < 10#$eind ))
+    start=$((10#$start)); eind=$((10#$eind))
+    # Een ongeldig venster is voor de scheduler dicht: dan start er geen cyclus.
+    (( start < eind && eind <= 60 )) || return 1
+    (( 60 - (eind - start + marge) >= minst_vrij )) || return 1
+    nu="${NU_MINUUT:-$(date -u +%M)}"; nu=$((10#$nu))
+    # Een venster dat net na het hele uur begint: de marge valt in het vorige uur.
+    (( (nu >= start - marge && nu < eind) || nu >= 60 + start - marge )) || return 1
+    printf ':%02d-:%02d\n' "$start" "$((eind % 60))"
 }
 
 # bezet: zegt (op stdout) waarom hermaken nu niet kan en geeft 0; vrij = 1.
 # Antwoordt de database niet, dan telt dat als vrij: een update moet een kapotte
 # installatie kunnen herstellen, en zonder database start er geen run.
 bezet() {
-    local n
-    if _in_venster; then echo "het autonome venster is open of begint bijna"; return 0; fi
+    local n venster
+    if venster="$(_in_venster)"; then echo "het autonome venster ($venster) is open of begint bijna"; return 0; fi
     n="$($COMPOSE exec -T db sh -c 'psql -tAq -U "$POSTGRES_USER" -d "$POSTGRES_DB"' 2>/dev/null <<'SQL' || true
 SELECT (SELECT count(*) FROM attack_runs WHERE status = 'bezig')
      + (SELECT count(*) FROM scheduler_log WHERE finished_at IS NULL AND started_at > now() - interval '2 hours');
@@ -55,11 +65,12 @@ SQL
     return 1
 }
 
-# wacht_tot_vrij <seconden>: 0 = vrij, 1 = na die tijd nog bezet.
+# wacht_tot_vrij <seconden>: 0 = vrij, 1 = na die tijd nog bezet (reden in BEZET_REDEN).
+BEZET_REDEN=""
 wacht_tot_vrij() {
-    local einde=$((SECONDS + $1)) reden gemeld=""
-    while reden="$(bezet)"; do
-        [[ -n "$gemeld" ]] || { log "wachten: $reden (hoogstens $(( $1 / 60 )) min)."; gemeld=1; }
+    local einde=$((SECONDS + $1)) gemeld=""
+    while BEZET_REDEN="$(bezet)"; do
+        [[ -n "$gemeld" ]] || { log "wachten: $BEZET_REDEN (hoogstens $(( $1 / 60 )) min)."; gemeld=1; }
         (( SECONDS < einde )) || return 1
         sleep "${WACHT_PAUZE:-15}"
     done

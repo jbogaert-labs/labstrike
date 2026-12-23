@@ -83,7 +83,7 @@ class Box:
         self.alles = self.calls.read_text().splitlines()
         return r.returncode, [c for c in self.alles if c.startswith("compose") and "psql -tAq" not in c
                               and "config --services" not in c
-                              and c != "compose build orchestrator"], r.stderr
+                              and c not in ("compose build orchestrator", "compose build attacker")], r.stderr
 
     def head(self):
         return _git(self.stack, "rev-parse", "HEAD")
@@ -229,3 +229,13 @@ def test_run_begint_tijdens_het_bouwen(box):
     code, calls, err = box.draai()
     assert code == 0 and calls == [] and "uitgesteld" in err
     assert (box.stack / "deploy" / ".deploy-onvoltooid").exists()
+
+
+def test_run_tijdens_het_bouwen_houdt_ook_schema_en_attacker_tegen(box):
+    box.commit({"backend/a.py": "2", "db/schema.sql": "-- 2", "Dockerfile.attacker": "FROM y"})
+    docker = box.bin / "docker"
+    docker.write_text(docker.read_text().replace('echo "${BEZIG:-0}"', 'grep -q "compose build" "$CALLS" && echo 1 || echo 0'))
+    code, calls, err = box.draai()
+    assert code == 0 and calls == [] and "uitgesteld" in err
+    code, calls, _ = box.draai(FORCE="0")
+    assert code == 0 and calls == []           # nog steeds bezet na de build: weer uitgesteld

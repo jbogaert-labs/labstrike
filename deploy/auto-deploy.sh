@@ -149,6 +149,28 @@ fi
 # printf klaar is (SIGPIPE) en dan faalt de hele pipe, ook bij een treffer.
 raakt() { grep -Eq "$1" <<< "$GEWIJZIGD"; }
 
+# --- 0. Zware images eerst bouwen, dan pas iets aanraken -----------------------
+# GIT_COMMIT gaat als build-arg mee (docker-compose.yml), zodat het dashboard toont
+# welke commit er draait. Enkel het korte commit-id, geen geheim.
+# Eerst toekennen, dan exporteren (shellcheck SC2155): zo maskeert export geen fout.
+GIT_COMMIT="$(git rev-parse --short HEAD)"
+export GIT_COMMIT
+# Over & updates: builddatum mee (UTC); geen release-label, want we volgen een branch.
+BUILD_DATUM="$(date -u '+%FT%TZ')"
+export BUILD_DATUM
+export APP_VERSIE=""
+APP_PATROON='^(backend/|web/|scripts/|VERSION$|Dockerfile\.orchestrator$|docker-compose\.yml$)'
+# WAAROM vooraf: een build duurt minuten en intussen kan er een run gestart zijn. De attacker
+# of de orchestrator hermaken breekt die run af. Dus: bouwen, wachten tot het rustig is, en
+# dan pas het schema laden en de containers hermaken.
+GEBOUWD=""
+if raakt '^Dockerfile\.attacker$'; then $COMPOSE build attacker >/dev/null; GEBOUWD=1; fi
+if raakt "$APP_PATROON"; then $COMPOSE build orchestrator >/dev/null; GEBOUWD=1; fi
+if [[ -n "$GEBOUWD" ]] && ! wacht_tot_vrij "${RUN_WACHT:-1320}"; then
+    log "$BEZET_REDEN: herstart uitgesteld tot de volgende keer."
+    exit 0      # STATE_FILE blijft staan, dus de volgende keer gaat hij hier verder
+fi
+
 # --- 1. DB-schema opnieuw laden (idempotent) als db/schema.sql wijzigde ------
 # WAAROM alleen bij wijziging: het schema is idempotent (CREATE ... IF NOT EXISTS),
 # maar een psql-exec vereist een draaiende db-container; we doen het enkel als het
@@ -207,23 +229,8 @@ herbouw_tool wireshark '^(Dockerfile\.wireshark$|wireshark/|docker-compose\.yml$
 herbouw_tool codescan '^(Dockerfile\.codescan$|deploy/codescan-requirements\.txt$|docker-compose\.yml$)'
 
 # --- 3. Orchestrator herbouwen als code/UI/compose wijzigde -----------------
-# GIT_COMMIT gaat als build-arg mee (docker-compose.yml), zodat het dashboard toont
-# welke commit er draait. Enkel het korte commit-id, geen geheim.
-# Eerst toekennen, dan exporteren (shellcheck SC2155): zo maskeert export geen fout.
-GIT_COMMIT="$(git rev-parse --short HEAD)"
-export GIT_COMMIT
-# Over & updates: builddatum mee (UTC); geen release-label, want we volgen een branch.
-BUILD_DATUM="$(date -u '+%FT%TZ')"
-export BUILD_DATUM
-export APP_VERSIE=""
-if raakt '^(backend/|web/|scripts/|VERSION$|Dockerfile\.orchestrator$|docker-compose\.yml$)'; then
+if raakt "$APP_PATROON"; then
     log "orchestrator-bouwstenen gewijzigd -> orchestrator herbouwen."
-    # Eerst bouwen, dan nog eens kijken: een build duurt minuten.
-    $COMPOSE build orchestrator >/dev/null
-    if ! wacht_tot_vrij "${RUN_WACHT:-1320}"; then
-        log "er loopt nog een run: herstart uitgesteld tot de volgende keer."
-        exit 0      # STATE_FILE blijft staan, dus de volgende keer gaat hij hier verder
-    fi
     $COMPOSE up -d --build --force-recreate orchestrator >/dev/null
     log "orchestrator herbouwd."
 else

@@ -103,13 +103,16 @@ status() {
 # Bij elk einde: staat de status nog op 'bezig' (time-out van systemd, afsluiten van de
 # host, onverwachte fout), schrijf dan een eindstatus. Anders toont de pagina eeuwig
 # "bezig" en weigert ze elke nieuwe update. Was de app al gestopt, start hem dan weer.
-APP_GESTOPT=""
+# TOEGEPAST: leeg zolang enkel de checkout en nieuwe images klaarstaan; gezet zodra de
+# app, een container of de database verandert. Pas dan is een rollback nodig.
+APP_GESTOPT=""; TOEGEPAST=""
 # shellcheck disable=SC2317  # wordt door de trap aangeroepen
 einde() {
     local rc=$?
     trap - EXIT ERR
     [[ "$LAATSTE_FASE" == bezig ]] || exit "$rc"
     log "FOUT: de update stopte voortijdig (exit $rc)."
+    [[ -n "$TOEGEPAST" || -z "${NIEUW:-}" ]] || git reset --hard "$OUD" >/dev/null 2>&1 || true
     [[ -z "$APP_GESTOPT" ]] || timeout 60 $COMPOSE up -d orchestrator >/dev/null 2>&1 || true
     status mislukt "voortijdig gestopt - controleer de installatie"
     exit "$((rc == 0 ? 1 : rc))"
@@ -166,8 +169,8 @@ fi
 # een aangevallen doel zijn rollback.
 status bezig "wachten tot er geen run meer loopt"
 if ! wacht_tot_vrij "$RUN_WACHT"; then
-    log "FOUT: er loopt na $((RUN_WACHT / 60)) min nog een run; niets gewijzigd."
-    status mislukt "er loopt nog een run - niets gewijzigd"
+    log "FOUT: na $((RUN_WACHT / 60)) min nog bezet ($BEZET_REDEN); niets gewijzigd."
+    status mislukt "$BEZET_REDEN - niets gewijzigd"
     exit 1
 fi
 
@@ -193,54 +196,72 @@ chmod 600 "$BDIR"/*
 log "back-up klaar: $BDIR"
 
 # --- Hulpfuncties: bouwen en gezond? ----------------------------------------------
-bouw() {   # bouw <versie-label> <gewijzigde bestanden>
+# tools <gewijzigde bestanden>: de toolcontainers waarvan de bouwstenen wijzigden.
+# WAAROM here-string i.p.v. 'printf | grep -q' (v0.10.0, shellcheck SC2337): met
+# pipefail kan grep -q vroeg stoppen en printf een SIGPIPE geven -> vals 'niet gevonden'.
+tools() {
+    local dienst patroon aanwezig
+    aanwezig="$($COMPOSE config --services 2>/dev/null || true)"
+    if grep -qx 'Dockerfile.attacker' <<<"$1"; then echo attacker; fi
+    while read -r dienst patroon; do
+        if grep -qxE "$patroon" <<<"$1" && grep -qx "$dienst" <<<"$aanwezig"; then echo "$dienst"; fi
+    done <<'LIJST'
+scanner Dockerfile.scanner|docker-compose.yml
+wireshark Dockerfile.wireshark|wireshark/pentest.lua|docker-compose.yml
+codescan Dockerfile.codescan|deploy/codescan-requirements.txt|docker-compose.yml
+LIJST
+}
+
+# bouw_images <versie-label> <tools>: enkel bouwen; alles wat draait, blijft draaien.
+# De attacker en de orchestrator moeten lukken. De andere tools zijn niet-fataal: zonder
+# nieuwe image draait de app gewoon door en meldt enkel hun eigen module wat ontbreekt.
+bouw_images() {
+    local dienst
+    export GIT_COMMIT; GIT_COMMIT="$(git rev-parse --short HEAD)"
+    export APP_VERSIE="$1"
+    export BUILD_DATUM; BUILD_DATUM="$(date -u '+%FT%TZ')"
+    for dienst in $2; do
+        if ! live $COMPOSE build "$dienst"; then
+            [[ "$dienst" != attacker ]] || return 1
+            log "WAARSCHUWING: image van $dienst niet gebouwd; die module mist mogelijk tools."
+        fi
+    done
+    live $COMPOSE build orchestrator
+}
+
+# bouw <versie-label> <gewijzigde bestanden>. Exitcodes: 1 = mislukt, 3 = na het bouwen
+# bleef het bezet. Aan TOEGEPAST ziet de aanroeper of er al iets veranderde.
+bouw() {
     # WAAROM '|| return 1' overal: binnen 'if ! bouw' staat set -e uit; zonder deze
     # checks zou een mislukte stap ongemerkt doorlopen.
-    local versie="$1" gewijzigd="$2" seed
-    export GIT_COMMIT; GIT_COMMIT="$(git rev-parse --short HEAD)"
-    export APP_VERSIE="$versie"
-    export BUILD_DATUM; BUILD_DATUM="$(date -u '+%FT%TZ')"
+    local versie="$1" lijst dienst seed
+    lijst="$(tools "$2")"
+    # Eerst bouwen, dan pas kijken of het nog rustig is: een build duurt minuten.
+    bouw_images "$versie" "$lijst" || return 1
+    if [[ -z "$APP_GESTOPT" ]]; then
+        status bezig "wachten tot er geen run meer loopt"
+        wacht_tot_vrij "$RUN_WACHT" || return 3
+        status bezig "bijwerken naar $NAAR"
+        # Meteen stoppen: anders kan er nog een run starten terwijl het schema laadt, en
+        # die zou de herstart hieronder niet overleven.
+        TOEGEPAST=1; APP_GESTOPT=1
+        log "orchestrator stoppen (de pagina is even onbereikbaar)."
+        live $COMPOSE stop orchestrator || return 1
+    fi
     laad_sql db/schema.sql || return 1
     for seed in db/seed.sql db/seed_web.sql db/seed_hardening.sql; do
         if [[ -f "$seed" ]]; then
             laad_sql "$seed" || return 1
         fi
     done
-    # WAAROM here-string i.p.v. 'printf | grep -q' (v0.10.0, shellcheck SC2337): met
-    # pipefail kan grep -q vroeg stoppen en printf een SIGPIPE geven -> vals 'niet gevonden'.
-    if grep -qx 'Dockerfile.attacker' <<<"$gewijzigd"; then
-        live $COMPOSE up -d --build --force-recreate attacker || return 1
-    fi
-    # v0.10.0: ook de scannercontainer (diepe profiel) herbouwen als zijn Dockerfile
-    # wijzigt, anders mist hij nieuwe tools (dig/whatweb) tot een handmatige build.
-    # Niet-fataal, zoals in docs/webpentest.md: mislukt dit, dan draait de orchestrator
-    # gewoon door en meldt het diepe profiel de ontbrekende tool als notitie.
-    if grep -qxE 'Dockerfile.scanner|docker-compose.yml' <<<"$gewijzigd" \
-       && grep -qx scanner < <($COMPOSE config --services 2>/dev/null); then
-        live $COMPOSE up -d --build --force-recreate scanner \
-            || log "WAARSCHUWING: scannercontainer niet herbouwd; het diepe profiel mist mogelijk tools."
-    fi
-    # 19-12: idem voor de wiresharkcontainer (infra-module Verkeer): nieuwe plugin-regels
-    # zitten in de image. Niet-fataal: zonder container meldt de module 'mislukt'.
-    if grep -qxE 'Dockerfile.wireshark|wireshark/pentest.lua|docker-compose.yml' <<<"$gewijzigd" \
-       && grep -qx wireshark < <($COMPOSE config --services 2>/dev/null); then
-        live $COMPOSE up -d --build --force-recreate wireshark \
-            || log "WAARSCHUWING: wiresharkcontainer niet herbouwd; de module Verkeer gebruikt de oude plugin."
-    fi
-    # Idem voor de codescancontainer: nieuwe scannerversies zitten in de image.
-    if grep -qxE 'Dockerfile.codescan|deploy/codescan-requirements.txt|docker-compose.yml' <<<"$gewijzigd" \
-       && grep -qx codescan < <($COMPOSE config --services 2>/dev/null); then
-        live $COMPOSE up -d --build --force-recreate codescan \
-            || log "WAARSCHUWING: codescancontainer niet herbouwd; de codescan gebruikt de oude scanners."
-    fi
-    # Eerst bouwen, dan pas kijken of het nog rustig is: een build duurt minuten.
-    live $COMPOSE build orchestrator || return 1
-    if [[ -z "$APP_GESTOPT" ]] && ! wacht_tot_vrij "$RUN_WACHT"; then
-        log "er loopt nog een run; de nieuwe versie wordt niet gestart."
-        return 1
-    fi
-    log "orchestrator herstarten (de pagina is even onbereikbaar)."
+    for dienst in $lijst; do
+        if ! live $COMPOSE up -d --build --force-recreate "$dienst"; then
+            [[ "$dienst" != attacker ]] || return 1
+            log "WAARSCHUWING: container $dienst niet herbouwd; die module gebruikt de oude versie."
+        fi
+    done
     live $COMPOSE up -d --build --force-recreate orchestrator || return 1
+    APP_GESTOPT=""
 }
 
 gezond() {   # gezond <verwachte korte commit>
@@ -279,8 +300,26 @@ db_terugzetten() {
     ' < "$BDIR/db.dump" >/dev/null
 }
 
+# niet_doorgevoerd <reden>: er draait nog niets nieuws. Enkel de checkout gaat terug; de app
+# en de database blijven zoals ze zijn. WAAROM: een volledige rollback stopt de app en zet
+# de database terug naar de back-up, en een lopende run verloor zo zijn eigen rollback.
+niet_doorgevoerd() {
+    log "MISLUKT ($1): er draait nog niets nieuws; enkel de checkout gaat terug naar $VAN."
+    if ! git reset --hard "$OUD" >/dev/null; then
+        log "FOUT: checkout niet teruggezet. Handmatig herstel: zie docs/updaten.md."
+        status mislukt "checkout niet teruggezet - controleer de installatie"
+        exit 1
+    fi
+    # De images dragen al de nieuwe versie; zonder dit startte een latere 'up' die alsnog.
+    bouw_images "$VAN_TAG" "$(tools "$GEWIJZIGD")" \
+        || log "WAARSCHUWING: oude images niet teruggebouwd; start de app niet opnieuw vóór een geslaagde update."
+    status mislukt "$1 - niets gewijzigd"
+    exit 1
+}
+
 terugzetten() {   # rollback naar $OUD + DB uit de dump
     local reden="$1"
+    [[ -n "$TOEGEPAST" ]] || niet_doorgevoerd "$reden"
     log "MISLUKT ($reden) -> rollback naar $VAN."
     status bezig "terugzetten naar $VAN ($reden)"
     # Eerst de app stoppen: open verbindingen houden anders sloten op de tabellen.
@@ -349,8 +388,13 @@ trap 'terugzetten "onverwachte fout (regel $LINENO)"' ERR
 status bezig "bijwerken naar $TAG"
 git reset --hard "$NIEUW" >/dev/null
 log "checkout nu op $TAG ($(git rev-parse --short HEAD))."
-if ! bouw "$TAG" "$GEWIJZIGD"; then
+RC=0
+bouw "$TAG" "$GEWIJZIGD" || RC=$?
+if (( RC != 0 )); then
     trap - ERR
+    if (( RC == 3 )); then
+        niet_doorgevoerd "$BEZET_REDEN"
+    fi
     terugzetten "bouwen mislukt"
 fi
 

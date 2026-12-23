@@ -40,9 +40,14 @@ def test_aantal_queries_groeit_niet_mee(monkeypatch):
         teller["n"] += 1
         return echt(*a, **k)
 
+    from backend import main, uiterlijk
     c = TestClient(app)
 
     def meet():
+        # Korte caches vóór elke meting leeg: anders telt hun query enkel mee als de
+        # bewaartijd net tussen twee metingen afloopt (trage CI).
+        uiterlijk.wis_cache()
+        main._fase_cache.clear()
         teller["n"] = 0
         with monkeypatch.context() as m:
             m.setattr(db, "connect", tel)
