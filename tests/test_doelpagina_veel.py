@@ -43,7 +43,7 @@ def _opruimen(db, tid):
 
 
 def test_vast_aantal_queries(monkeypatch):
-    from backend import db, main
+    from backend import db, main, uiterlijk
     from backend.config import config
     monkeypatch.setattr(config, "AUTH_ENABLED", False)
     tid = db.execute("INSERT INTO targets (ip, hostname, in_scope, doeltype) VALUES (%s, 'u9', TRUE, 'wegwerp') "
@@ -57,6 +57,9 @@ def test_vast_aantal_queries(monkeypatch):
     c = TestClient(main.app)
 
     def meet():
+        # Het uiterlijk staat kort in het geheugen: zonder wissen telt die ene query enkel mee
+        # als de bewaartijd net tussen de twee metingen afloopt.
+        uiterlijk.wis_cache()
         teller["n"] = 0
         with monkeypatch.context() as m:
             m.setattr(db, "connect", tel)

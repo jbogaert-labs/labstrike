@@ -102,6 +102,13 @@ as release notes; the app shows them on *About & updates*.
 
 ### Fixed
 
+- **Linux installer**: works for a user in the `docker` group. It used to stop with a message about the
+  firewall, because Docker Compose could not read `.env`. Secrets added to an old `.env` always get their
+  own line, and there is a clear message when Docker cannot be installed automatically.
+  On Fedora and other systems without the `hostname` command it no longer stops before showing the address.
+- **Windows installer**: works in Windows PowerShell 5.1 when Docker prints a warning or is not running,
+  says so when Docker is set to Windows containers, fills in the time zone and adds missing secrets to an
+  old `.env`.
 - **Sign-in, locked and error pages are readable on a phone**, all in the same layout. The locked
   page links to the first steps in the documentation.
 - **The rollback after a destructive run is no longer skipped** (when the target allows rollback), also
