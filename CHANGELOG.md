@@ -44,6 +44,9 @@ as release notes; the app shows them on *About & updates*.
   with the one-line install, how to uninstall, and a note on every page for that edition.
 - Images also get a tag with `v`, for example `v0.12.0`.
 
+- **Faster with a long history**: the run verdict (about 100 times faster with a year of runs), the
+  dashboard and the CVE look-up no longer read all runs, findings and scan results again and again.
+  Every reference between tables now has an index and two double indexes are gone.
 - **Restore script** `db-restore.sh` (one-line install) or `deploy/db-restore.sh`: saves the current
   database, reads a backup into a new database and swaps it in only when that worked completely, then
   loads the schema. It replaces the manual `pg_restore --clean`, which could leave a mix of old and

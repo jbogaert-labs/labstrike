@@ -10,6 +10,7 @@
 import html
 import ipaddress
 import os
+import time
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -789,6 +790,19 @@ def live_blok(request: Request, doel: int | None = None):
                                       headers={"X-Live-Stempel": live["stempel"]})
 
 
+# This view counts every run of every target, so it gets slower as the history grows. The
+# dashboard only needs it to be half a minute accurate; a target page reads it fresh.
+_FASE_CACHE_SEC = 30
+_fase_cache: dict = {}
+
+
+def _fase_dekking() -> list[dict]:
+    if not _fase_cache or time.monotonic() - _fase_cache["ts"] > _FASE_CACHE_SEC:
+        rijen = db.query("SELECT * FROM v_fase_dekking")
+        _fase_cache.update(ts=time.monotonic(), rijen=rijen)
+    return _fase_cache["rijen"]
+
+
 @app.get("/", response_class=HTMLResponse)
 def dashboard(request: Request):
     # Gearchiveerde doelen ('uit de lijst gehaald') apart: niet in de doelenlijst,
@@ -862,7 +876,7 @@ def dashboard(request: Request):
 
     # Fasen-dekking (aanvalsplan §5): pivot v_fase_dekking naar {target_id: {fase: rij}}
     # zodat de UI per doel de fasen A-recon / B-bevestigen / C-uitbuiten kan tonen.
-    fase_rows = db.query("SELECT * FROM v_fase_dekking")
+    fase_rows = _fase_dekking()
     fase_matrix: dict = {}
     for fr in fase_rows:
         fase_matrix.setdefault(fr["target_id"], {})[fr["fase"]] = fr
