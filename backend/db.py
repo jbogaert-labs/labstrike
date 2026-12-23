@@ -66,7 +66,7 @@ def _losse():
     """Een verbinding buiten de voorraad, begrensd op LOS_MAX tegelijk."""
     slot = _los
     if not slot.acquire(timeout=POOL_WACHT_S):
-        raise TeDruk("the database is too busy, try again in a moment")
+        raise TeDruk("de database heeft het te druk; probeer het zo opnieuw")
     try:
         try:
             los = psycopg.connect(config.dsn(), row_factory=dict_row)

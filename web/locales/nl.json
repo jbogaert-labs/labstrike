@@ -1844,6 +1844,7 @@
   "w.onbekende bevinding": "onbekende bevinding",
   "w.reden verplicht voor '{v0}'": "reden verplicht voor '{v0}'",
   "w.geen bevindingen geselecteerd": "geen bevindingen geselecteerd",
+  "w.de database heeft het te druk; probeer het zo opnieuw": "de database heeft het te druk; probeer het zo opnieuw",
   "w.te veel bevindingen tegelijk (max {v0})": "te veel bevindingen tegelijk (max {v0})",
   "w.onbekende bevinding(en): {v0}": "onbekende bevinding(en): {v0}",
   "w.deadline moet JJJJ-MM-DD zijn": "deadline moet JJJJ-MM-DD zijn",
