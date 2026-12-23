@@ -139,3 +139,26 @@ def test_mislukt_versturen_herstelt_en_opgelost_blijft_staan(opslag, monkeypatch
     assert _bij(None, eraf=["a"])["actie"] == "stil" and opslag()["op_gsm"]   # tried again later
     monkeypatch.setattr(ntfy, "verstuur", lambda *a, **k: None)
     assert _bij(None)["actie"] == "opgelost" and not opslag()["op_gsm"]
+
+
+def test_opgelost_haalt_een_trage_melding_in(opslag, monkeypatch):
+    """The problem is resolved while its message is still on the way: 'resolved' comes last."""
+    gsm, bezig, verder = [], threading.Event(), threading.Event()
+
+    def verstuur(titel, *_a, **_kw):
+        if titel == "titel":
+            bezig.set()
+            verder.wait(10)
+        gsm.append(titel)
+    monkeypatch.setattr(ntfy, "verstuur", verstuur)
+    t = threading.Thread(target=lambda: _bij("a"))
+    t.start()
+    assert bezig.wait(10)
+    assert _bij(None, eraf=["a"])["actie"] == "opgelost"
+    verder.set()
+    t.join(10)
+    assert gsm == ["Opgelost", "titel"] and not opslag()["open"]
+    meldproblemen.onderhoud()
+    assert len(gsm) == 3 and "pgelost" in gsm[-1] and not opslag()["op_gsm"]
+    meldproblemen.onderhoud()
+    assert len(gsm) == 3                                 # and only once

@@ -317,6 +317,10 @@ def _na_versturen(t: dict, plan: dict, fout: str) -> dict:
             _wacht_weg(t["items"], [k for k in plan["nieuw"] if k not in plan["wachtte"]])
         return _klaar(t, "stil", fout)
     _wacht_weg(t["items"], plan["nieuw"])
+    if not t["open"]:
+        # Intussen opgelost: de "Opgelost" kan vóór deze trage melding aangekomen zijn, en dan
+        # staat het probleem voorgoed op de gsm. onderhoud() stuurt "Opgelost" nog eens.
+        t["op_gsm"] = True
     return _klaar(t, "gemeld", "verstuurd")
 
 
