@@ -27,7 +27,7 @@ Each backup is two files in `backup/` (`600`), kept for 14 days (`BACKUP_BEWAAR_
 | File | Contents |
 |---|---|
 | `orchestrator-<date>.dump` | The database, checked after writing. |
-| `bestanden-<date>.tgz` | `config/` and `results/`: settings, permission documents, logos and stored audit accounts. Without the keys below, raw output of runs and generated reports. |
+| `bestanden-<date>.tgz` | `config/` and `results/`: settings, permission documents, logos and stored audit accounts. Without the keys below, raw output of runs and generated reports. For the full stack, `config/` also holds `config.env` and the token files: treat this file as confidential. |
 
 Once a week (`BACKUP_PROEF_DAGEN`, 0 = never) the script reads the new backup into a temporary
 database and removes it again, so you know that it can be restored. *About & updates* shows the
