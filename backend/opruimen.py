@@ -108,21 +108,19 @@ _stop = threading.Event()
 
 
 def _lus() -> None:
-    laatste = None
+    # Elk zijn eigen dag: een onleesbare map houdt het opruimen van de database niet tegen,
+    # en omgekeerd. Wat mislukt, probeert het een uur later opnieuw.
+    klaar: dict = {}
     while not _stop.is_set():
         vandaag = datetime.now().date()
-        if laatste != vandaag:
+        for naam, ronde in (("ruwe output", ruim_ruwe_output), ("historiek", bewaren.ruim_historiek)):
+            if klaar.get(naam) == vandaag:
+                continue
             try:
-                ruim_ruwe_output()
-                laatste = vandaag
+                ronde()
+                klaar[naam] = vandaag
             except Exception as e:  # nooit de thread laten sterven
-                _log.warning("opruimen mislukt: %s", e)
-            # Los van de bestanden: een onleesbare map houdt de database niet tegen.
-            if laatste == vandaag:
-                try:
-                    bewaren.ruim_historiek()
-                except Exception as e:
-                    _log.warning("historiek opruimen mislukt: %s", e)
+                _log.warning("opruimen (%s) mislukt: %s", naam, e)
         _stop.wait(3600)
 
 

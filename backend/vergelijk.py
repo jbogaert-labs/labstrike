@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
 
-from . import db, tijdzone
+from . import bewaren, db, tijdzone
 from .logging_setup import log
 from .rundiff import _rang
 
@@ -60,10 +60,13 @@ def _run(run_id: int) -> dict | None:
 
 def _gezien_in(run: dict) -> tuple[dict[str, str], bool]:
     """{finding_id: severity} voor één run + of dat volledig is. Zonder waarnemingen
-    (oude run) = enkel de bevindingen die in die run eerst of laatst gezien zijn."""
+    (oude run, of intussen opgeruimd door bewaren.py) = enkel de bevindingen die in die run
+    eerst of laatst gezien zijn."""
     rijen = db.query("SELECT finding_id, severity::text AS sev FROM run_waarnemingen WHERE run_id = %s",
                      (run["id"],))
-    if rijen or run.get("doel_bereikbaar") is not None:
+    grens = None if rijen else bewaren.gewist_tot("vergelijk")
+    opgeruimd = grens is not None and run["created_at"] < grens
+    if rijen or (run.get("doel_bereikbaar") is not None and not opgeruimd):
         return {r["finding_id"]: r["sev"] for r in rijen}, True
     rijen = db.query("""SELECT id, severity::text AS sev FROM findings
                         WHERE first_run_id = %s OR last_seen_run = %s""", (run["id"], run["id"]))
@@ -134,7 +137,7 @@ def vergelijk_runs(a_id: int, b_id: int) -> dict:
         waarschuwingen.append("De runs gebruiken een andere aanvalsmodule: wat de ene niet "
                               "test, lijkt bij de andere 'nieuw' of 'opgelost'.")
     if not (a_vol and b_vol):
-        waarschuwingen.append("Minstens één run is van vóór de vergelijkingsfunctie: enkel de "
+        waarschuwingen.append("Van minstens één run is niet (meer) bewaard wat hij zag: enkel de "
                               "bevindingen die in die run eerst of laatst gezien zijn, tellen mee.")
     return {"a": a, "b": b, "verschil": _verrijk(v), "waarschuwingen": waarschuwingen}
 
@@ -186,8 +189,12 @@ def vergelijk_doel(target_id: int, van: date, tot: date) -> dict:
 
     waarschuwingen = []
     if not (a_vol and b_vol):
-        waarschuwingen.append("Een deel van de runs is van vóór de vergelijkingsfunctie: de "
+        waarschuwingen.append("Van een deel van de runs is niet (meer) bewaard wat ze zagen: de "
                               "toestand is benaderd uit eerst/laatst gezien.")
+    grens = bewaren.gewist_tot("runs")
+    if grens is not None and _einde_dag(van) < grens:
+        waarschuwingen.append("Oude runs zijn opgeruimd: de toestand op de eerste datum is mogelijk "
+                              "onvolledig, en 'nieuw' kan ook ouder zijn.")
     if not runs_tot:
         waarschuwingen.append("Geen geslaagde runs tot de einddatum.")
     return {"van": van, "tot": tot, "verschil": _verrijk(verschil(oud, nieuw, zeker)),

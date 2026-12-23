@@ -63,7 +63,8 @@ as release notes; the app shows them on *About & updates*.
 - `BEWAAR_LOGS_DAGEN`, `BEWAAR_VERGELIJK_DAGEN` and `BEWAAR_RUNS_DAGEN`: delete old history from the
   database once a day, in small steps. New installations start with 90, 180 and 365 days.
   **Existing installations keep everything** until you set them. Findings, engagements and the action
-  log always stay, and so does every run a finding refers to.
+  log always stay, and so does every run a finding refers to. Comparing runs says so when what an old
+  run saw has been deleted.
 - **Update from the app**: after a successful update the last three update backups stay; older ones
   are deleted.
 
