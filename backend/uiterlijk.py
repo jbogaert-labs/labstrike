@@ -142,14 +142,20 @@ def wis_cache() -> None:
         _cache = None
 
 
-def _zet(door: str, **velden) -> None:
-    # Kolomnamen komen enkel uit deze module, nooit uit een verzoek.
-    kolommen = list(velden)
+# Vaste kolomnamen en opdrachten per beeld: een naam uit een verzoek dient enkel om hier op
+# te zoeken en komt zelf nooit in de SQL.
+_KOLOMMEN = {"logo": ("logo", "logo_type", "logo_hash"),
+             "achtergrond": ("achtergrond", "achtergrond_type", "achtergrond_hash")}
+_LEES = {"logo": "SELECT logo AS inhoud FROM app_uiterlijk WHERE id = 1",
+         "achtergrond": "SELECT achtergrond AS inhoud FROM app_uiterlijk WHERE id = 1"}
+
+
+def _zet(door: str, kolommen: tuple[str, ...], waarden: tuple) -> None:
     db.execute(f"INSERT INTO app_uiterlijk (id, gewijzigd_door, {', '.join(kolommen)}) "
                f"VALUES (1, %s, {', '.join(['%s'] * len(kolommen))}) "
                f"ON CONFLICT (id) DO UPDATE SET gewijzigd_op = now(), gewijzigd_door = EXCLUDED.gewijzigd_door, "
                + ", ".join(f"{k} = EXCLUDED.{k}" for k in kolommen),
-               (door, *velden.values()))
+               (door, *waarden))
     wis_cache()
 
 
@@ -157,7 +163,7 @@ def zet_accent(waarde: str, door: str) -> None:
     kleur = geldige_kleur(waarde)
     if not kleur:
         raise UiterlijkFout("stijl.fout.kleur")
-    _zet(door, accent=kleur)
+    _zet(door, ("accent",), (kleur,))
 
 
 def zet_beeld(deel: str, inhoud: bytes, door: str) -> None:
@@ -170,30 +176,31 @@ def zet_beeld(deel: str, inhoud: bytes, door: str) -> None:
     mime = beeldtype(inhoud)
     if not mime:
         raise UiterlijkFout("stijl.fout.type")
-    velden = {deel: inhoud, f"{deel}_type": mime, f"{deel}_hash": hashlib.sha256(inhoud).hexdigest()[:16]}
-    if deel == "achtergrond":
-        velden["achtergrond_aan"] = True      # wie een foto kiest, wil ze zien
-    _zet(door, **velden)
+    kolommen, waarden = _KOLOMMEN[deel], (inhoud, mime, hashlib.sha256(inhoud).hexdigest()[:16])
+    if deel == "achtergrond":                 # wie een foto kiest, wil ze zien
+        kolommen, waarden = (*kolommen, "achtergrond_aan"), (*waarden, True)
+    _zet(door, kolommen, waarden)
 
 
 def zet_achtergrond_aan(aan: bool, door: str) -> None:
-    _zet(door, achtergrond_aan=bool(aan))
+    _zet(door, ("achtergrond_aan",), (bool(aan),))
 
 
 def herstel(deel: str, door: str) -> None:
     """Zet één onderdeel terug op de standaard."""
     if deel == "accent":
-        _zet(door, accent=None)
+        _zet(door, ("accent",), (None,))
     elif deel in MAX_BYTES:
-        _zet(door, **{deel: None, f"{deel}_type": None, f"{deel}_hash": None})
+        _zet(door, _KOLOMMEN[deel], (None, None, None))
     else:
         raise UiterlijkFout("stijl.fout.onbekend")
 
 
 def beeld(deel: str) -> tuple[bytes, str] | None:
-    if deel not in MAX_BYTES:
+    opdracht = _LEES.get(deel)
+    if not opdracht:
         return None
-    rij = db.query(f"SELECT {deel} AS inhoud, {deel}_type AS mime FROM app_uiterlijk WHERE id = 1")
+    rij = db.query(opdracht)
     if not rij or not rij[0]["inhoud"]:
         return None
     inhoud = bytes(rij[0]["inhoud"])

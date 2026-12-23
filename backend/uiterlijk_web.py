@@ -15,7 +15,7 @@
 # =============================================================================
 from __future__ import annotations
 
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -101,17 +101,17 @@ def eigen_pad(terug: str) -> str:
     pad = "".join(c for c in terug.replace("\\", "/") if c.isprintable())
     if not pad.startswith("/") or pad.startswith("//"):
         return "/"
-    delen = urlsplit(pad)
-    if not delen.netloc and not delen.scheme:
-        return pad
-    return "/"
+    # Altijd met één eigen '/' vooraan opgebouwd: zo wijst het nooit naar een andere site.
+    return "/" + pad[1:]
 
 
 @router.post("/thema")
 def kies_thema(thema: str = Form(""), terug: str = Form("/")):
     """Eigen thema, bewaard in een cookie zoals de taal. 'terug' moet een eigen pad zijn."""
     r = RedirectResponse(eigen_pad(terug), status_code=303)
-    if thema in uiterlijk.THEMAS:
-        r.set_cookie(uiterlijk.COOKIE, thema, max_age=365 * 24 * 3600, httponly=True, samesite="lax",
+    # De waarde komt uit onze eigen lijst, niet uit het formulier.
+    keuze = next((t for t in uiterlijk.THEMAS if t == thema), None)
+    if keuze:
+        r.set_cookie(uiterlijk.COOKIE, keuze, max_age=365 * 24 * 3600, httponly=True, samesite="lax",
                      secure=config.AUTH_COOKIE_SECURE)
     return r
