@@ -60,8 +60,8 @@
         {% else %}<span class="muted">{{ _t('wp.niet_getest') }}</span>{% endif %}</td>
       <td>{% if d.laatste %}{% set t = d.laatste.telling %}<span class="bad">{{ _t('wp.n_kritiek', n=t.kritiek) }} · {{ _t('wp.n_hoog', n=t.hoog) }}</span> · <span class="warn">{{ _t('wp.n_middel', n=t.middel) }}</span> · {{ _t('wp.n_laag', n=t.laag) }}{% endif %}</td>
       <td><a href="/infra/{{ m.slug }}?bewerk={{ d.id }}#doel">{{ _t('inf.bewerken') }}</a>
-        {% if d.hint %}<form method="post" action="/infra/doelen/{{ d.id }}/geheim-wissen"><button class="klein">{{ _t('inf.geheim_wissen') }}</button></form>{% endif %}
-        <form method="post" action="/infra/doelen/{{ d.id }}/verwijder"><button class="klein stop">{{ _t('inf.verwijderen') }}</button></form></td>
+        {% if d.hint %}<form method="post" action="/infra/doelen/{{ d.id }}/geheim-wissen" data-bevestig="{{ _t('inf.geheim_wissen_bevestig', naam=d.naam) }}"><button class="klein">{{ _t('inf.geheim_wissen') }}</button></form>{% endif %}
+        <form method="post" action="/infra/doelen/{{ d.id }}/verwijder" data-bevestig="{{ _t('inf.verwijder_bevestig', naam=d.naam) }}"><button class="klein stop">{{ _t('inf.verwijderen') }}</button></form></td>
     </tr>
     {% endfor %}
   </table>

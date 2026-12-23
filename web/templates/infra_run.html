@@ -10,6 +10,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ (m.naam if m else run.module)|_w }} #{{ run.id }} · LabStrike</title>
+  {% if run.status in ('wachtrij', 'bezig') %}<noscript><meta http-equiv="refresh" content="10"></noscript>{% endif %}
   {{ thema_kop() }}
   <style>
     body { font-family: system-ui, sans-serif; margin: 0; background: var(--pagina); color: var(--tekst); }
@@ -38,7 +39,7 @@
     · {{ _t('wpr.gestart_door', wie=run.gestart_door) }} · {{ run.aangemaakt_op|bt }}{% if run.klaar_op %} → {{ run.klaar_op|bt }}{% endif %} · {{ _t('inf.n_verbindingen', n=run.verbindingen) }}</p>
 
   {% if run.status in ('wachtrij', 'bezig') %}
-    <p class="warn" id="bezig">{{ _t('inf.loopt', status=run.status|_w) }}</p>
+    <p class="warn" id="bezig" role="status" data-ververs="8">{{ _t('inf.loopt', status=run.status|_w) }}</p>
     <form method="post" action="/infra/stop"><button>{{ _t('wpr.stoppen') }}</button></form>
   {% elif run.status != 'klaar' %}
     <p class="bad" id="status">{{ _t('alg.status') }}: {{ run.status|_w }}{% if run.fout %} · {{ run.fout|_w }}{% endif %}</p>
