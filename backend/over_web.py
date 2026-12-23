@@ -76,6 +76,7 @@ def over_pagina(request: Request, m: str = "", ok: str = "1"):
         "sponsor": over.sponsor_url(),
         "updatelog": over.update_log(),
         "docs": over.docs_url(),
+        "backup": over.laatste_backup(),
         "mag_wijzigen": _mag_wijzigen(request),
         "melding": m if m in MELDINGEN else "",
         "melding_ok": ok == "1",

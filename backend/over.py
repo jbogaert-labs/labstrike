@@ -33,7 +33,7 @@ import re
 import tempfile
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -216,6 +216,22 @@ def sponsor_url() -> str:
 
 def docs_url() -> str:
     return instelling("docs_url")
+
+
+# Ouder dan dit = waarschuwen op de pagina: de nachtelijke back-up sloeg dan een keer over.
+BACKUP_OUD = timedelta(hours=50)
+
+
+def laatste_backup() -> dict:
+    """{op, oud} van de laatste geslaagde deploy/db-backup.sh; {} = nog geen gezien."""
+    try:
+        r = db.query("SELECT gewijzigd_op AS op FROM app_instellingen WHERE sleutel = 'laatste_backup'")
+    except Exception as e:
+        _log.debug("app_instellingen niet leesbaar: %s", type(e).__name__)
+        return {}
+    if not r:
+        return {}
+    return {"op": r[0]["op"], "oud": datetime.now(timezone.utc) - r[0]["op"] > BACKUP_OUD}
 
 
 class InstellingFout(ValueError):

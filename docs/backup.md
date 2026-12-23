@@ -13,7 +13,7 @@ systemctl start pentest-backup.service       # make one now
 ```
 
 On Windows there is no timer: run `docker compose exec -T db pg_dump -U orchestrator -Fc orchestrator`
-in the install folder and keep the output.
+in the install folder and keep the output, together with a copy of the `results` volume.
 
 **Full stack:**
 
@@ -22,8 +22,17 @@ cp deploy/orchestrator-backup.service deploy/orchestrator-backup.timer /etc/syst
 systemctl daemon-reload && systemctl enable --now orchestrator-backup.timer
 ```
 
-`deploy/db-backup.sh` writes a verified `pg_dump` to `backup/` (`600`), keeps 14 days
-(`BACKUP_BEWAAR_DAGEN`). Also back up `config/` (it holds your settings and secret files).
+Each backup is two files in `backup/` (`600`), kept for 14 days (`BACKUP_BEWAAR_DAGEN`):
+
+| File | Contents |
+|---|---|
+| `orchestrator-<date>.dump` | The database, checked after writing. |
+| `bestanden-<date>.tgz` | `config/` and `results/`: settings, permission documents, logos and stored audit accounts. Without the keys below, raw output of runs and generated reports. |
+
+Once a week (`BACKUP_PROEF_DAGEN`, 0 = never) the script reads the new backup into a temporary
+database and removes it again, so you know that it can be restored. *About & updates* shows the
+date of the last backup. A backup on the same disk does not survive a broken disk: copy `backup/`
+to another place regularly, encrypted.
 
 Every one-click update additionally makes `backup/update-<time>/` (database, config without the
 keys below, commit).
@@ -50,10 +59,27 @@ Contact details you erased from the action log stay in database backups until th
 
 ## Restore
 
-In the install folder (`/opt/pentest`, or the checkout of the full stack):
+On the host, in the install folder (`/opt/pentest`):
 
 ```bash
-docker compose stop orchestrator
-docker compose exec -T db sh -c 'pg_restore --clean --if-exists --no-owner -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < backup/orchestrator-<date>.dump
-docker compose up -d orchestrator
+./db-restore.sh backup/orchestrator-<date>.dump
 ```
+
+For the full stack: `deploy/db-restore.sh backup/orchestrator-<date>.dump`. An installation without
+the script gets it by running the install command again.
+
+The script saves the current database first (`backup/before-restore-<time>.dump`; delete it yourself
+later). It then reads the backup into a new database and swaps that in only when everything
+succeeded, loads the current schema and starts the app again. Do not run `pg_restore --clean` over
+the live database: after an update that can leave a mix of old and new data.
+
+Files, only when `results/` or `config/` is lost:
+
+```bash
+mkdir -m 700 /tmp/files && tar -xzf backup/bestanden-<date>.tgz -C /tmp/files
+docker compose cp /tmp/files/results/. orchestrator:/app/results/     # one-line install
+docker compose run --rm migrate          # gives the files to the user of the app
+```
+
+For the full stack, copy `results/` and `config/` from that folder over the ones in the checkout. Put
+the keys back as well (see above): without the vault key the stored accounts cannot be read.

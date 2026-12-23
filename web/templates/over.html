@@ -76,6 +76,7 @@
       <div class="muted">{{ _t('over.huidige_versie') }}</div>
       <div class="groot"><code>{{ info.versie }}</code></div>
       <div class="muted">{{ _t('over.commit') }} <code>{{ info.commit }}</code> · {{ _t('over.builddatum') }} {{ info.builddatum or _t('over.onbekend') }}</div>
+      <div class="{{ 'warn' if backup.oud else 'muted' }}" id="backup">{% if backup %}{{ _t('over.backup_op', op=backup.op|bt('%d-%m-%Y %H:%M')) }}{% if backup.oud %} {{ _t('over.backup_oud') }}{% endif %}{% else %}{{ _t('over.backup_geen') }}{% endif %}</div>
     </div>
     <div class="kader" id="nieuwe-versie">
       <div class="muted">{{ _t('over.nieuwe_versie') }}</div>

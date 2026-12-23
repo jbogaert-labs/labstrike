@@ -44,6 +44,15 @@ as release notes; the app shows them on *About & updates*.
   with the one-line install, how to uninstall, and a note on every page for that edition.
 - Images also get a tag with `v`, for example `v0.12.0`.
 
+- **Restore script** `db-restore.sh` (one-line install) or `deploy/db-restore.sh`: saves the current
+  database, reads a backup into a new database and swaps it in only when that worked completely, then
+  loads the schema. It replaces the manual `pg_restore --clean`, which could leave a mix of old and
+  new data after an update.
+- **Nightly backup** also saves `config/` and `results/` (permission documents, logos, stored audit
+  accounts), without the keys, and once a week reads the backup back into a temporary database to
+  check it. *About & updates* shows the date of the last backup. **One-line install: run the install
+  command again to get the new scripts.**
+
 ### Changed
 
 - **The app is now called LabStrike.** Only the visible name changes: the repository, images, paths,

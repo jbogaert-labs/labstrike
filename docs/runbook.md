@@ -255,8 +255,8 @@ chmod 600 backup/orchestrator-*.dump
 
 **Automatically every night** (03:30, kept for 14 days): `deploy/db-backup.sh` through
 `deploy/orchestrator-backup.timer`. The script makes the dump, checks it with
-`pg_restore --list`, sets it to 600 and only deletes its own dumps older than
-`BACKUP_BEWAAR_DAGEN`. Enable it on the host like the deploy timer: copy both files to
+`pg_restore --list` (and once a week by reading it into a temporary database), saves `config/`
+and `results/` next to it, and only deletes its own files older than `BACKUP_BEWAAR_DAGEN`. Enable it on the host like the deploy timer: copy both files to
 `/etc/systemd/system/` and enable `orchestrator-backup.timer`. Follow it in
 `/var/log/orchestrator-backup.log`. A backup on the same disk does not protect against a
 broken disk: copy `backup/` to another place regularly (encrypted).
@@ -264,13 +264,14 @@ broken disk: copy `backup/` to another place regularly (encrypted).
 The backup contains findings and the action log, so treat it as confidential: not in git
 (`backup/` belongs in `.gitignore`), not on a shared disk without encryption.
 
-**Restore** (overwrites the current database, so back up the current state first):
+**Restore** (replaces the current database):
 
-1. STOP on and `docker compose stop orchestrator`.
-2. `docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists' < backup/<file>.dump`
-3. Load `db/schema.sql` again (idempotent), so columns added after the backup come back.
-4. `docker compose start orchestrator` and open `/logboek/verifieer`: the chain must be
-   intact.
+1. STOP on.
+2. `deploy/db-restore.sh backup/<file>.dump`. It saves the current database, reads the backup into
+   a new database, swaps it in only when that worked, loads the schema and starts the app again.
+3. Open `/logboek/verifieer`: the chain must be intact.
+
+Files (`results/`, `config/`) are in `backup/bestanden-<date>.tgz`; see `docs/backup.md`.
 
 ## 8. AI sweep paused
 
