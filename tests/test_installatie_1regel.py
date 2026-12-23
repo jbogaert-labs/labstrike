@@ -288,6 +288,18 @@ def test_install_sh_vult_ontbrekende_geheimen_aan(tmp_path):
 
 
 @pytest.mark.skipif(os.uname().sysname != "Linux", reason="enkel Linux")
+def test_install_sh_zonder_hostname_commando(tmp_path):
+    """Een minimale Fedora of Arch heeft geen 'hostname': toch het adres en de volgende stap tonen."""
+    b = _bin(tmp_path, met_docker=True)
+    (b / "hostname").unlink(missing_ok=True)
+    (b / "hostname").write_text("#!/bin/sh\nexit 127\n")
+    (b / "hostname").chmod(0o755)
+    r = _draai(tmp_path, b)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert re.search(r"Web UI: +http://\S+:8090$", r.stdout, re.M) and "First account:" in r.stdout
+
+
+@pytest.mark.skipif(os.uname().sysname != "Linux", reason="enkel Linux")
 def test_install_sh_docker_installatie_mislukt(tmp_path):
     """get.docker.com kent niet elke distributie: dan zeggen wat de gebruiker zelf moet doen."""
     b = _bin(tmp_path, met_docker=False)

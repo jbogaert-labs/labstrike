@@ -376,8 +376,9 @@ show_result() {
     local port ip
     port="$($SUDO sed -n 's/^PORT=//p' "$INSTALL_DIR/.env" | tail -n1)"
     port="${port:-8090}"
-    # First IP address of this host.
-    ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+    # First IP address of this host. Not every distribution has 'hostname -I'.
+    ip="$({ hostname -I 2>/dev/null || true; } | awk '{print $1}')"
+    [ -n "$ip" ] || ip="$(host_addresses | cut -d, -f1)"
     ip="${ip:-localhost}"
     printf '\n%sReady.%s\n' "$G" "$N"
     printf '  Web UI:         http://%s:%s\n' "$ip" "$port"
