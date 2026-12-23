@@ -28,7 +28,7 @@ Elke back-up bestaat uit twee bestanden in `backup/` (600), die 14 dagen blijven
 | Bestand | Inhoud |
 |---|---|
 | `orchestrator-<datum>.dump` | De database, gecontroleerd na het schrijven. |
-| `bestanden-<datum>.tgz` | `config/` en `results/`: instellingen, toestemmingsdocumenten, logo's en bewaarde auditaccounts. Zonder de sleutels hieronder, ruwe output van runs en gemaakte rapporten. |
+| `bestanden-<datum>.tgz` | `config/` en `results/`: instellingen, toestemmingsdocumenten, logo's en bewaarde auditaccounts. Zonder de sleutels hieronder, ruwe output van runs en gemaakte rapporten. Bij de volledige stack staan in `config/` ook `config.env` en de tokenbestanden: behandel dit bestand als vertrouwelijk. |
 
 Eén keer per week (`BACKUP_PROEF_DAGEN`, 0 = nooit) leest het script de nieuwe back-up in een
 tijdelijke database in en wist die weer, zodat je weet dat ze terug te zetten is. *Over & updates*
