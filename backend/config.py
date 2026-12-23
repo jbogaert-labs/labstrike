@@ -223,6 +223,15 @@ class Config:
     # Ruwe run-output (*.log/*.xml in RESULTS_DIR) ouder dan zoveel dagen opruimen
     #. 0 = nooit. Runs met een open bevinding blijven altijd bewaard.
     RESULTS_BEWAAR_DAGEN = max(0, _int("RESULTS_BEWAAR_DAGEN", "180"))
+    # Oude historiek in de database na zoveel dagen wissen (backend/bewaren.py). 0 = nooit,
+    # zo blijft een bestaande installatie alles houden; minder dan 30 telt als 30.
+    # Cycluslog, sync-log en lichte scans; de laatste per doel blijft.
+    BEWAAR_LOGS_DAGEN = max(0, _int("BEWAAR_LOGS_DAGEN", "0"))
+    # Waarnemingen per run en verschillen tussen runs, na zoveel dagen (0 = nooit).
+    BEWAAR_VERGELIJK_DAGEN = max(0, _int("BEWAAR_VERGELIJK_DAGEN", "0"))
+    # Runs zelf, na zoveel dagen (0 = nooit). De laatste geslaagde per doel en check blijft, en
+    # elke run waar een bevinding, fix of lopende opdracht naar verwijst.
+    BEWAAR_RUNS_DAGEN = max(0, _int("BEWAAR_RUNS_DAGEN", "0"))
     # Onder dit percentage vrije ruimte op de schijf van RESULTS_DIR meldt
     # /health "schijf": {"laag": true} en /metrics orch_schijf_laag 1. 0 = geen drempel.
     # WAAROM: /health is een SELECT 1 en bleef groen bij een volle schijf, terwijl

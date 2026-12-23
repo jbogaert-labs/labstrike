@@ -59,6 +59,12 @@ as release notes; the app shows them on *About & updates*.
 - `DB_HOST` accepts several hosts, separated by commas: the app looks for the node that accepts writes,
   and reconnects within about a minute when a node disappears. `DB_STATEMENT_TIMEOUT` (default 120
   seconds) ends a database query that hangs.
+- `BEWAAR_LOGS_DAGEN`, `BEWAAR_VERGELIJK_DAGEN` and `BEWAAR_RUNS_DAGEN`: delete old history from the
+  database once a day, in small steps. New installations start with 90, 180 and 365 days.
+  **Existing installations keep everything** until you set them. Findings, engagements and the action
+  log always stay, and so does every run a finding refers to.
+- **Update from the app**: after a successful update the last three update backups stay; older ones
+  are deleted.
 
 ### Changed
 

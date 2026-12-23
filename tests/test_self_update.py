@@ -167,6 +167,31 @@ def test_geslaagde_update(box):
     assert (box.stack / "deploy" / ".release-modus").read_text().strip() == "v1.1.0"
 
 
+def test_oude_updateback_ups_weg(box):
+    """Na een geslaagde update blijven de drie nieuwste; al de rest van de map blijft staan."""
+    b = box.stack / "backup"
+    for n in ("update-2025-01-01_010101", "update-2025-02-01_010101", "update-2025-03-01_010101",
+              "update-2025-04-01_010101", "update-eigen", "ander"):
+        (b / n).mkdir(parents=True)
+    (b / "orchestrator-2025-01-01.dump").write_text("x")
+    box.verzoek("v1.1.0")
+    code, _, err = box.draai()
+    assert code == 0, err
+    assert {p.name for p in b.iterdir()} == {
+        box.status()["backup"], "update-2025-04-01_010101", "update-2025-03-01_010101",
+        "update-eigen", "ander", "orchestrator-2025-01-01.dump"}
+
+
+def test_mislukte_update_wist_geen_back_ups(box):
+    b = box.stack / "backup"
+    for m in range(1, 6):
+        (b / f"update-2025-0{m}-01_010101").mkdir(parents=True)
+    (box.tmp / "dumpfaalt").touch()
+    box.verzoek("v1.1.0")
+    assert box.draai()[0] == 1
+    assert len(list(b.glob("update-2025-*"))) == 5
+
+
 def test_healthcheck_faalt_rollback(box):
     (box.tmp / "slecht").write_text(_git(box.werk, "rev-parse", "--short", box.v2) + "\n")
     box.verzoek("v1.1.0")

@@ -141,6 +141,10 @@ services:
       WEBPENTEST_ALLOWLIST: ${WEBPENTEST_ALLOWLIST:-}
       WEBPENTEST_LAN_VIPS: ${WEBPENTEST_LAN_VIPS:-}
       DBPENTEST_ALLOWLIST: ${DBPENTEST_ALLOWLIST:-}
+      # --- Oude historiek wissen na zoveel dagen (0 = nooit) ---
+      BEWAAR_LOGS_DAGEN: ${BEWAAR_LOGS_DAGEN:-0}
+      BEWAAR_VERGELIJK_DAGEN: ${BEWAAR_VERGELIJK_DAGEN:-0}
+      BEWAAR_RUNS_DAGEN: ${BEWAAR_RUNS_DAGEN:-0}
       # --- Infra modules: own hosts per module (IP or CIDR, comma-separated). Empty = nothing. ---
       SEGMENT_ALLOWLIST: ${SEGMENT_ALLOWLIST:-}
       DOCKER_ALLOWLIST: ${DOCKER_ALLOWLIST:-}

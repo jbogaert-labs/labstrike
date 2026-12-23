@@ -24,7 +24,7 @@ import threading
 import time
 from datetime import datetime
 
-from . import db
+from . import bewaren, db
 from .config import config
 from .logging_setup import log
 
@@ -117,13 +117,17 @@ def _lus() -> None:
                 laatste = vandaag
             except Exception as e:  # nooit de thread laten sterven
                 _log.warning("opruimen mislukt: %s", e)
+            # Los van de bestanden: een onleesbare map houdt de database niet tegen.
+            if laatste == vandaag:
+                bewaren.ruim_historiek()
         _stop.wait(3600)
 
 
 def start() -> None:
-    """Dagelijkse opruimronde. Doet niets met RESULTS_BEWAAR_DAGEN=0."""
+    """Dagelijkse opruimronde: ruwe output en oude historiek (bewaren.py). Doet niets als
+    alle termijnen 0 zijn."""
     global _thread
-    if config.RESULTS_BEWAAR_DAGEN <= 0 or (_thread and _thread.is_alive()):
+    if (config.RESULTS_BEWAAR_DAGEN <= 0 and not bewaren.aan()) or (_thread and _thread.is_alive()):
         return
     _stop.clear()
     _thread = threading.Thread(target=_lus, name="opruimen", daemon=True)
