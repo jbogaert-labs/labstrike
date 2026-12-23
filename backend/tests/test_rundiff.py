@@ -67,7 +67,7 @@ class TestMelding(unittest.TestCase):
         maak = meldproblemen.tekst_bevindingen("kloon-12")
         items = {"a": {**f("a", "HOOG", "Zwakke SSH")}, "b": {**f("b", "MIDDEL")}}
         titel, tekst = maak(items, ["a"], {"herhalingen": 0})
-        self.assertEqual(titel, "Pentest: 2 open bevindingen op kloon-12")
+        self.assertEqual(titel, "LabStrike: 2 open bevindingen op kloon-12")
         self.assertIn("+ nieuw [HOOG] Zwakke SSH :22/tcp", tekst)
         self.assertIn("• open [MIDDEL] t :22/tcp", tekst)
         self.assertEqual(meldproblemen.prio_voor_severity("HOOG"), ntfy.PRIO_DEGRADED)
@@ -124,8 +124,8 @@ class TestVerwerkEnBundel(unittest.TestCase):
             self.verstuur.assert_not_called()
         self.assertEqual(self.verstuur.call_count, 2)
         per_id = {c[1]["probleem_id"]: c[0][0] for c in self.verstuur.call_args_list}
-        self.assertEqual(per_id["pentest-doel-1"], "Pentest: 2 open bevindingen op doel #1")
-        self.assertEqual(per_id["pentest-doel-2"], "Pentest: 1 open bevinding op doel #2")
+        self.assertEqual(per_id["pentest-doel-1"], "LabStrike: 2 open bevindingen op doel #1")
+        self.assertEqual(per_id["pentest-doel-2"], "LabStrike: 1 open bevinding op doel #2")
 
     def test_onder_drempel_geen_melding(self):
         with mock.patch.object(config, "NTFY_MIN_SEVERITY", "HOOG"):

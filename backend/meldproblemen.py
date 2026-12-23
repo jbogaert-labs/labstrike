@@ -390,8 +390,8 @@ def tekst_bevindingen(doel: str):
     nieuwe/ergere van deze keer gemarkeerd, zwaarste eerst."""
     def maak(items: dict, nieuw: list[str], t: dict):
         n = len(items)
-        titel = (_z("Pentest: {n} open bevinding op {doel}", n=n, doel=doel) if n == 1 else
-                 _z("Pentest: {n} open bevindingen op {doel}", n=n, doel=doel))
+        titel = (_z("LabStrike: {n} open bevinding op {doel}", n=n, doel=doel) if n == 1 else
+                 _z("LabStrike: {n} open bevindingen op {doel}", n=n, doel=doel))
         regels = []
         for k, i in sorted(items.items(), key=lambda kv: -_rang(kv[1])):
             merk = (_z("↑ erger") if i.get("was") else _z("+ nieuw")) if k in nieuw else _z("• open")
@@ -408,7 +408,7 @@ def tekst_bevindingen(doel: str):
 def tekst_run_mislukt(items: dict, nieuw: list[str], t: dict):
     """Opmaak voor probleem pentest-run-mislukt: welke scans mislukten (doel + aanval)."""
     n = len(items)
-    titel = (_z("Pentest: {n} scan mislukt", n=n) if n == 1 else _z("Pentest: {n} scans mislukt", n=n))
+    titel = (_z("LabStrike: {n} scan mislukt", n=n) if n == 1 else _z("LabStrike: {n} scans mislukt", n=n))
     regels = []
     for k, i in sorted(items.items(), key=lambda kv: (str(kv[1].get("doel")), kv[0])):
         merk = "+" if k in nieuw else "•"

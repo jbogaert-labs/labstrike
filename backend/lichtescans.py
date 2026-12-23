@@ -404,8 +404,8 @@ def _tekst_soort(soort: str):
         n = len(items)
         # Webcheck 14-12: zinnen in de taal van de box (meldproblemen._z / _w).
         z, w = meldproblemen._z, meldproblemen._w
-        titel = (z("Pentest licht ({soort}): {n} open bevinding", soort=soort, n=n) if n == 1 else
-                 z("Pentest licht ({soort}): {n} open bevindingen", soort=soort, n=n))
+        titel = (z("LabStrike lichte scan ({soort}): {n} open bevinding", soort=soort, n=n) if n == 1 else
+                 z("LabStrike lichte scan ({soort}): {n} open bevindingen", soort=soort, n=n))
         regels = []
         for sl, i in sorted(items.items(), key=lambda kv: -int(kv[1].get("prio") or 0)):
             merk = z("+ nieuw") if sl in nieuw else z("• open")
@@ -421,8 +421,8 @@ def _tekst_mislukt(items: dict, nieuw: list[str], t: dict):
     regels = [f"{'+' if sl in nieuw else '•'} {i.get('soort')}: {i.get('doel')} ({w(i.get('status'))})"
               for sl, i in sorted(items.items())]
     regels.append(z("Opgelost volgt vanzelf zodra deze lichte scans weer slagen."))
-    titel = (z("Pentest licht: {n} scan mislukt", n=n) if n == 1 else
-             z("Pentest licht: {n} scans mislukt", n=n))
+    titel = (z("LabStrike lichte scans: {n} scan mislukt", n=n) if n == 1 else
+             z("LabStrike lichte scans: {n} scans mislukt", n=n))
     return titel, "\n".join(meldproblemen._knip(regels))
 
 

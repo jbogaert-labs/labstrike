@@ -241,7 +241,7 @@ write_env() {
     tmp="$(mktemp)"
     chmod 600 "$tmp"
     cat >"$tmp" <<EOF
-# Pentest orchestrator settings. Created by install.sh on $(date -u '+%Y-%m-%d').
+# LabStrike settings. Created by install.sh on $(date -u '+%Y-%m-%d').
 # Never overwritten by install.sh: edit freely, then run: docker compose up -d
 # All keys: ${DOCS_URL}configuration/
 

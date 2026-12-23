@@ -79,7 +79,7 @@ def test_herhaling_geteld_niet_gestuurd_erger_wel(server):
     assert _bev([_b("F-3", "KRITIEK")])["actie"] == "gemeld"
     m = server[-1]
     assert m["priority"] == 4 and m["sequence_id"] == "pentest-doel-5"
-    assert m["title"] == "Pentest: 3 open bevindingen op kloon"
+    assert m["title"] == "LabStrike: 3 open bevindingen op kloon"
     assert "+ nieuw [KRITIEK] titel F-3" in m["message"] and "• open [MIDDEL] titel F-1" in m["message"]
     assert "1x opnieuw gezien" in m["message"]
 
@@ -163,7 +163,7 @@ def test_scan_mislukt_een_melding_per_cyclus_en_opgelost(server):
     assert len(server) == 1
     m = server[0]
     assert m["sequence_id"] == "pentest-run-mislukt" and m["priority"] == 4
-    assert m["title"] == "Pentest: 2 scans mislukt" and m["tags"] == ["warning"]
+    assert m["title"] == "LabStrike: 2 scans mislukt" and m["tags"] == ["warning"]
     assert "kloon-a: EXP-x (exit-code 1)" in m["message"] and "doel #2: EXP-y (engine-fout)" in m["message"]
     assert "10.0.250" not in m["title"] + m["message"]
     # Zelfde scan mislukt opnieuw: herhaling, geen nieuw bericht.
