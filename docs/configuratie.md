@@ -8,18 +8,19 @@ Elke sleutel die de orchestrator uit de omgeving leest (op de box: `config/confi
 Secrets staan **nooit** in `config.env`: daar staat enkel het pad naar een 600-bestand
 (sleutels die eindigen op `_FILE`).
 
-Aantal sleutels: **207**.
+Aantal sleutels: **208**.
 
 ## Database
 
 | Sleutel | Standaard | Uitleg |
 |---|---|---|
-| `DB_HOST` | `"db"` | Host van PostgreSQL (in docker compose de service 'db'). |
+| `DB_HOST` | `"db"` | Host van PostgreSQL (in docker compose de service 'db'). Meerdere, met komma's = de app zoekt zelf de node die mag schrijven. |
 | `DB_PORT` | `"5432"` | Poort van PostgreSQL. |
 | `POSTGRES_DB` | `"orchestrator"` | Naam van de database. |
 | `POSTGRES_USER` | `"orchestrator"` | Databasegebruiker. |
 | `POSTGRES_PASSWORD` | `""` | Databasewachtwoord (in config/config.env; dat bestand hoort 600 te zijn en staat nooit in git). |
 | `DB_CONNECT_TIMEOUT` | `"5"` | Seconden wachten op een verbinding met PostgreSQL (min. 2). Zonder grens hangt elke request minutenlang als de DB-host wegvalt. |
+| `DB_STATEMENT_TIMEOUT` | `"120"` | Seconden die één vraag aan de database mag duren (0 = geen grens). Vangt een vraag die blijft hangen en zo een verbinding bezet houdt. |
 
 ## Scope (vangnet; de harde check zit in scope.py)
 

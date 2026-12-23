@@ -215,17 +215,30 @@ def bijwerken(pid: str, soort: str, *, erbij: dict[str, dict], eraf=(), target_i
     opgelost_tekst : (titel, tekst) voor de "Opgelost"-melding.
     open_statussen : enkel bij bevindingen: items die niet meer in deze statussen
                      staan (handmatig afgehandeld) vallen uit het probleem.
-    Nooit-fataal: een fout wordt gelogd en geeft actie 'fout'."""
+    Nooit-fataal: een fout wordt gelogd en geeft actie 'fout'.
+
+    In twee korte stappen, met het versturen ertussen. WAAROM: vroeger bleef de rij (en een
+    transactie) vast tijdens de aanvraag aan ntfy; alle mislukte runs delen één rij en
+    wachtten dus op elkaar. Wat nog verstuurd moet worden, staat al vóór het versturen in de
+    rij: valt de app dan uit, dan stuurt onderhoud() het later."""
     try:
         with _opslag.vergrendel(pid, soort, target_id) as t:
-            return _beslis(pid, t, erbij, eraf, maak_tekst, opgelost_tekst, click,
-                           tags or [], open_statussen)
+            uit = _beslis(pid, t, erbij, eraf, maak_tekst, opgelost_tekst, open_statussen)
+        plan = uit.pop("plan", None)
+        if plan is None:
+            return uit
+        fout = _stuur(plan["titel"], plan["tekst"], plan["prio"], pid, click,
+                      ["white_check_mark"] if plan["opgelost"] else (tags or []),
+                      negeer_minimum=plan["opgelost"])
+        with _opslag.vergrendel(pid, soort, target_id) as t:
+            return _na_versturen(t, plan, fout)
     except Exception as e:
         _log.warning("probleem %s bijwerken mislukt: %s", pid, type(e).__name__)
         return {"actie": "fout", "info": f"meldproblemen-fout ({type(e).__name__})"}
 
 
-def _beslis(pid, t, erbij, eraf, maak_tekst, opgelost_tekst, click, tags, open_statussen):
+def _beslis(pid, t, erbij, eraf, maak_tekst, opgelost_tekst, open_statussen):
+    """Werkt de toestand bij. Moet er iets verstuurd worden, dan staat dat in 'plan'."""
     nu = _nu()
     items: dict = dict(t["items"]) if t["open"] else {}
     if open_statussen is not None and items:
@@ -265,15 +278,13 @@ def _beslis(pid, t, erbij, eraf, maak_tekst, opgelost_tekst, click, tags, open_s
             _markeer_wachtend(items, nieuw)
             return _klaar(t, "stil", f"gebundeld (al gemeld < {config.NTFY_DEDUP_MIN} min)")
         titel, tekst = maak_tekst(items, nieuw, t)
-        fout = _stuur(titel, tekst, prio, pid, click, tags)
-        if fout:
-            if fout != NTFY_UIT:         # server even weg: onderhoud() probeert het opnieuw
-                _markeer_wachtend(items, nieuw)
-            return _klaar(t, "stil", fout)
-        for k in nieuw:
-            items[k].pop("wacht", None)
+        plan = {"opgelost": False, "titel": titel, "tekst": tekst, "prio": prio, "nieuw": nieuw,
+                "wachtte": wachtend, "nu": nu, "voor": {k: t.get(k) for k in ("op_gsm", "laatst_luid", "prioriteit")}}
+        # Alvast 'gemeld' invullen: wie intussen hetzelfde probleem bijwerkt, bundelt dan.
+        # 'wacht' blijft staan tot het echt verstuurd is.
+        _markeer_wachtend(items, nieuw)
         t.update(op_gsm=True, laatst_luid=nu, prioriteit=prio)
-        return _klaar(t, "gemeld", "verstuurd")
+        return {**_klaar(t, "stil", "wordt verstuurd"), "plan": plan}
 
     if not t["open"]:
         if was_open:
@@ -283,14 +294,36 @@ def _beslis(pid, t, erbij, eraf, maak_tekst, opgelost_tekst, click, tags, open_s
             # (gelukt), los van de minimale prioriteit: anders blijft het probleem
             # daar eeuwig open staan. Mislukt het, dan blijft op_gsm staan en
             # proberen we het bij de volgende bijwerking opnieuw.
-            fout = _stuur(opgelost_tekst[0], opgelost_tekst[1], ntfy.PRIO_RUIS, pid, click,
-                          ["white_check_mark"], negeer_minimum=True)
-            if fout:
-                return _klaar(t, "stil", f"Opgelost niet verstuurd: {fout}")
-            t["op_gsm"] = False
-            return _klaar(t, "opgelost", "Opgelost verstuurd")
+            return {**_klaar(t, "stil", "Opgelost wordt verstuurd"),
+                    "plan": {"opgelost": True, "titel": opgelost_tekst[0], "tekst": opgelost_tekst[1],
+                             "prio": ntfy.PRIO_RUIS}}
         return _klaar(t, "stil", "gesloten (stond niet op de gsm)" if was_open else "niets open")
     return _klaar(t, "stil", "bijgewerkt (herhaling of deels opgelost)")
+
+
+def _na_versturen(t: dict, plan: dict, fout: str) -> dict:
+    """Het resultaat van het versturen bewaren. De toestand kan intussen veranderd zijn: raak
+    enkel aan wat nog van dit plan is."""
+    if plan["opgelost"]:
+        if fout:
+            return _klaar(t, "stil", f"Opgelost niet verstuurd: {fout}")
+        if not t["open"]:                # intussen niet opnieuw open gegaan
+            t["op_gsm"] = False
+        return _klaar(t, "opgelost", "Opgelost verstuurd")
+    if fout:
+        if t.get("laatst_luid") == plan["nu"]:
+            t.update(plan["voor"])
+        if fout == NTFY_UIT:             # uitgezet: niets bewaren om later te versturen
+            _wacht_weg(t["items"], [k for k in plan["nieuw"] if k not in plan["wachtte"]])
+        return _klaar(t, "stil", fout)
+    _wacht_weg(t["items"], plan["nieuw"])
+    return _klaar(t, "gemeld", "verstuurd")
+
+
+def _wacht_weg(items: dict, sleutels: list[str]) -> None:
+    for k in sleutels:
+        if k in items:
+            items[k] = {n: v for n, v in items[k].items() if n != "wacht"}
 
 
 def _markeer_wachtend(items: dict, sleutels: list[str]) -> None:

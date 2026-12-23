@@ -88,7 +88,7 @@ def _tls_verify(naam: str):
 
 class Config:
     # --- Database ---
-    # Host van PostgreSQL (in docker compose de service 'db').
+    # Host van PostgreSQL (in docker compose de service 'db'). Meerdere, met komma's = de app zoekt zelf de node die mag schrijven.
     DB_HOST = os.environ.get("DB_HOST", "db")
     # Poort van PostgreSQL.
     DB_PORT = _int("DB_PORT", "5432")
@@ -100,6 +100,8 @@ class Config:
     DB_PASSWORD = os.environ.get("POSTGRES_PASSWORD", "")
     # Seconden wachten op een verbinding met PostgreSQL (min. 2). Zonder grens hangt elke request minutenlang als de DB-host wegvalt.
     DB_CONNECT_TIMEOUT = max(2, _int("DB_CONNECT_TIMEOUT", "5"))
+    # Seconden die één vraag aan de database mag duren (0 = geen grens). Vangt een vraag die blijft hangen en zo een verbinding bezet houdt.
+    DB_STATEMENT_TIMEOUT = max(0, _int("DB_STATEMENT_TIMEOUT", "120"))
 
     # --- Scope (vangnet; de harde check zit in scope.py) ---
     # Subnetten (CIDR, spatie- of komma-gescheiden) waarbinnen een doel mag liggen. Buiten = geweigerd.
@@ -821,11 +823,19 @@ class Config:
         brak een wachtwoord met een spatie, ' of \\ de verbindingsstring (de rest
         werd als losse, ongeldige parameter gelezen). connect_timeout: zonder grens
         hing elke request (ook /health) minutenlang als de DB-host wegviel, i.p.v.
-        snel een 503 te geven."""
+        snel een 503 te geven.
+        target_session_attrs: na een overname door een andere node nooit blijven hangen aan
+        een node die enkel mag lezen. keepalives: een node die wegvalt zonder af te sluiten,
+        merkt de app na ongeveer een minuut in plaats van na uren."""
         from psycopg.conninfo import make_conninfo
         return make_conninfo(host=self.DB_HOST, port=self.DB_PORT, dbname=self.DB_NAME,
                              user=self.DB_USER, password=self.DB_PASSWORD,
-                             connect_timeout=self.DB_CONNECT_TIMEOUT)
+                             connect_timeout=self.DB_CONNECT_TIMEOUT,
+                             target_session_attrs="read-write", application_name="orchestrator",
+                             keepalives_idle=30, keepalives_interval=10, keepalives_count=3,
+                             tcp_user_timeout=60000,
+                             options=f"-c statement_timeout={self.DB_STATEMENT_TIMEOUT}s "
+                                     "-c idle_in_transaction_session_timeout=300s")
 
 
 config = Config()
