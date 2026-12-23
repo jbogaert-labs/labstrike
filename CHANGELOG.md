@@ -57,7 +57,8 @@ as release notes; the app shows them on *About & updates*.
   command again to get the new scripts.**
 
 - `DB_HOST` accepts several hosts, separated by commas: the app looks for the node that accepts writes,
-  and reconnects within about a minute when a node disappears. `DB_STATEMENT_TIMEOUT` (default 120
+  and reconnects within about a minute when a node disappears. The locks of that node are free after
+  the same minute, so that another node can take over. `DB_STATEMENT_TIMEOUT` (default 120
   seconds) ends a database query that hangs.
 - `BEWAAR_LOGS_DAGEN`, `BEWAAR_VERGELIJK_DAGEN` and `BEWAAR_RUNS_DAGEN`: delete old history from the
   database once a day, in small steps. New installations start with 90, 180 and 365 days.

@@ -218,7 +218,9 @@ def test_dashboard_meldt_overgeslagen(monkeypatch):
     rij = db.execute("INSERT INTO scheduler_log (trigger, finished_at) VALUES ('auto', now()) RETURNING id")
     try:
         scheduler._noteer_overgeslagen()
+        scheduler._noteer_overgeslagen()         # the other node, same hour: counts once
         assert (scheduler.stilval() or {}).get("reden") != "overgeslagen"
+        db.execute("UPDATE scheduler_control SET overgeslagen_op = now() - interval '1 hour' WHERE id = 1")
         scheduler._noteer_overgeslagen()
         st = scheduler.stilval()
         assert st["reden"] == "overgeslagen" and st["aantal"] == 2 and st["sinds"]
@@ -227,5 +229,6 @@ def test_dashboard_meldt_overgeslagen(monkeypatch):
         c.cookies.set("taal", "en")
         assert "skipped 2 times in a row" in c.get("/").text
     finally:
-        db.execute("UPDATE scheduler_control SET overgeslagen = 0, overgeslagen_sinds = NULL WHERE id = 1")
+        db.execute("UPDATE scheduler_control SET overgeslagen = 0, overgeslagen_sinds = NULL, overgeslagen_op = NULL "
+                   "WHERE id = 1")
         db.execute("DELETE FROM scheduler_log WHERE id = %s", (rij["id"],))

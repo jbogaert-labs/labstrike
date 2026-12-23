@@ -64,6 +64,10 @@ def test_grenzen_en_tweede_host(monkeypatch):
         # The first host does not answer: the next one is used.
         monkeypatch.setattr(config, "DB_HOST", f"127.0.0.9,{config.DB_HOST}")
         assert db.query("SHOW idle_in_transaction_session_timeout")[0]["idle_in_transaction_session_timeout"] == "5min"
+        # The server also notices a node that left the network; its locks are free after a minute.
+        if not config.DB_HOST.rsplit(",", 1)[-1].startswith("/"):      # a socket has no keepalives
+            assert db.query("SHOW tcp_keepalives_idle")[0]["tcp_keepalives_idle"] == "30"
+            assert db.query("SHOW tcp_keepalives_count")[0]["tcp_keepalives_count"] == "3"
     finally:
         db.sluit_pools()
 
