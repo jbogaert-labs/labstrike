@@ -11,7 +11,7 @@
 # VEILIG: geen geheimen, geen eigen IP's; seed_demo.sql (demo-netwerk) zit er NIET in.
 #        Alle bestanden zijn read-only voor de postgres-gebruiker.
 # =============================================================================
-FROM postgres:16
+FROM postgres:18
 
 # Schema + generieke seeds. Allemaal idempotent (IF NOT EXISTS / ON CONFLICT),
 # daarom mag migreer.sh bij elke start opnieuw draaien.
