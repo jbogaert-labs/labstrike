@@ -18,10 +18,13 @@ from pathlib import Path
 from urllib.parse import quote, urlencode
 
 from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import (HTMLResponse, JSONResponse, RedirectResponse, Response,
                                PlainTextResponse, StreamingResponse)
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -165,6 +168,36 @@ app.include_router(uiterlijk_router)
 # bewaren, exporteren en als bug melden. Zie backend/crashrapport.py. Een request die
 # crasht, komt binnen via de logregel van webbeveiliging.py (die maakt de nette 500).
 app.include_router(crashrapport_router)
+
+def _wil_pagina(request: Request) -> bool:
+    """Vraagt een browser om een pagina? Scripts, app.js en de API krijgen JSON."""
+    return ("text/html" in request.headers.get("accept", "")
+            and not request.url.path.startswith("/api/"))
+
+
+# Een adres dat niet bestaat, een verkeerde methode of een ongeldig veld gaf in de browser
+# kale Engelse JSON. Een browser krijgt nu een pagina in de eigen taal; wie JSON vraagt,
+# krijgt hetzelfde antwoord als voorheen. Gewone functies: Starlette draait ze in een
+# thread, want de pagina leest de huisstijl uit de database.
+_FOUT_SLEUTEL = {404: "niet_gevonden", 405: "niet_zo"}
+
+
+@app.exception_handler(StarletteHTTPException)
+def _http_fout(request: Request, fout: StarletteHTTPException):
+    sleutel = _FOUT_SLEUTEL.get(fout.status_code, "ongeldig" if fout.status_code in (400, 422) else None)
+    if sleutel and _wil_pagina(request):
+        r = webbeveiliging._foutpagina(request.scope, sleutel, fout.status_code)
+        r.headers.update(fout.headers or {})      # bv. Allow bij een 405
+        return r
+    return JSONResponse({"detail": fout.detail}, status_code=fout.status_code, headers=fout.headers)
+
+
+@app.exception_handler(RequestValidationError)
+def _veld_fout(request: Request, fout: RequestValidationError):
+    if _wil_pagina(request):
+        return webbeveiliging._foutpagina(request.scope, "ongeldig", 422)
+    return JSONResponse({"detail": jsonable_encoder(fout.errors())}, status_code=422)
+
 
 TEMPLATES = Jinja2Templates(directory=str(Path(__file__).resolve().parent.parent / "web" / "templates"))
 # Al het JavaScript staat in web/static/app.js (geen inline scripts), zodat

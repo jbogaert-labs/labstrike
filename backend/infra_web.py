@@ -23,7 +23,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 
-from . import auth, i18n, infrakern as k, webbeveiliging
+from . import auth, foutpagina, i18n, infrakern as k, webbeveiliging
 from . import infra_segmentatie  # noqa: F401  (registreert de module)
 from . import infra_docker  # noqa: F401  (registreert de module)
 from . import infra_ssh  # noqa: F401  (registreert de module)
@@ -83,7 +83,7 @@ def rapport_md(run_id: int, request: Request):
 def rapport(request: Request, run_id: int):
     run = k.get_run(run_id)
     if not run:
-        return HTMLResponse(i18n.waarde("onbekende run", i18n.taal_van(request)), status_code=404)
+        return foutpagina.niet_gevonden(request, "onbekende run")
     return TEMPLATES.TemplateResponse(request, "infra_run.html", {
         "request": request, "run": run, "m": k.MODULES.get(run["module"]), "ernsten": k.ERNSTEN})
 
@@ -103,7 +103,7 @@ async def _ruim_formulier(request: Request):
 def modulepagina(request: Request, slug: str, ok: str = "", fout: str = "", bewerk: int = 0):
     m = k.MODULES.get(slug)
     if m is None:
-        return HTMLResponse(i18n.waarde("onbekende module", i18n.taal_van(request)), status_code=404)
+        return foutpagina.niet_gevonden(request, "onbekende module")
     k.ruim_wezen_op()
     b = k.get_doel(bewerk) if bewerk else None
     return TEMPLATES.TemplateResponse(request, "infra_module.html", {
