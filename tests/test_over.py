@@ -391,6 +391,18 @@ def test_status_fasen_op_pagina(client, tmp_path):
         assert tekst in client.get("/beheer/over").text, fase
 
 
+def test_stap_van_de_updater_in_de_gekozen_taal(client, tmp_path):
+    d = tmp_path / "update"
+    d.mkdir()
+    (d / "status.json").write_text(json.dumps({
+        "fase": "mislukt", "stap": "het autonome venster (:45-:00) is open of begint bijna - niets gewijzigd"}))
+    en, nl = {"cookie": "taal=en"}, {"cookie": "taal=nl"}
+    zin = "the autonomous window (:45-:00) is open or about to start - nothing changed"
+    assert "Update failed: " + zin in client.get("/beheer/over", headers=en).text
+    assert client.get("/api/over/updatelog", headers=en).json()["stap"] == zin
+    assert client.get("/api/over/updatelog", headers=nl).json()["stap"].startswith("het autonome venster")
+
+
 def test_versie_en_taalkiezer_in_balk(client):
     r = client.get("/beheer/over")
     assert 'action="/taal"' in r.text and 'value="nl"' in r.text and 'href="/beheer/over"' in r.text

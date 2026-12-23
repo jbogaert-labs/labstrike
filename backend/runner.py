@@ -2,8 +2,8 @@
 # backend/runner.py  -  Eén aanval-run volledig uitvoeren (herbruikbaar)
 # =============================================================================
 # WAT:   De complete uitvoer-pijplijn voor één (target, exploit): scope-poort ->
-#        snapshot-poort -> aanval in de attacker-container -> resultaat + findings
-#        in de DB -> doorsturen naar ClusterForge -> rollback -> hertest-vergelijking.
+#        snapshot-poort -> aanval in de attacker-container -> rollback -> resultaat +
+#        findings in de DB -> hertest-vergelijking -> doorsturen naar ClusterForge.
 # WAAROM apart van main.py: deze logica zat eerst volledig in de web-handler
 #        (start_run). De autonome scheduler (fase 5) en de patch->hertest-lus
 #        moeten dezelfde pijplijn kunnen starten ZONDER een HTTP-request. Door
@@ -201,6 +201,8 @@ class _Herstel:
             _log.info("rollback overgeslagen voor vm %s: ROLLBACK_POLICY=%s; de snapshot blijft staan",
                       t.get("vm_id"), config.ROLLBACK_POLICY)
             return
+        if self.run_id is not None:   # hartslag: terugrollen kan minuten duren
+            _voortgang(self.run_id, "doel terugrollen na de aanval")
         try:
             _rollback(t, self.snapshot_id, snapname)
         except Exception as e:
@@ -388,6 +390,7 @@ def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
                          target_id=target_id, run_id=run_id, max_sec=max_sec)
     except engine.EngineError as e:
         _log.error("run %s mislukt (engine): %s", run_id, e)
+        herstel.voer_uit()           # vóór de eindstatus, zie stap 3a hieronder
         db.execute(
             """UPDATE attack_runs SET status = 'mislukt', finished_at = now(),
                    command = %s WHERE id = %s AND status = 'bezig'""",
@@ -400,12 +403,19 @@ def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
                 "opgeloste_findings": [], "fout": str(e), "is_hertest": is_hertest}
     geslaagd = res["exit_code"] == 0
 
+    # 3a. ROLLBACK, vóór de eindstatus. Het resultaat staat op schijf, de verwerking
+    #     hieronder heeft het doel niet meer nodig. WAAROM in deze volgorde: valt de app
+    #     tijdens het terugrollen weg, dan staat de run nog op 'bezig'. De watchdog zet het
+    #     doel dan op slot en de cleanup laat het terugrolpunt staan. Met een eindstatus
+    #     ervoor zag niemand dat het doel nog aangevallen was.
+    herstel.voer_uit()
+
     # Intussen afgebroken door de watchdog? Dan de status + reden laten staan, enkel
     # het commando en logpad aanvullen (voor het rapport), en GEEN findings/AI/CF
-    # verwerken: de run telt als afgebroken. De rollback hieronder (stap 4) draait
-    # wél, want die herstelt het wegwerp-doel en hoort bij de aanval zelf.
+    # verwerken: de run telt als afgebroken. De rollback (stap 3a) is
+    # dan wél gebeurd, want die herstelt het wegwerp-doel en hoort bij de aanval zelf.
     # PT-04: gestopt via STOP of "Run afbreken": de run telt als afgebroken (met reden),
-    # het halve resultaat wordt niet verwerkt; de rollback hieronder draait wel.
+    # het halve resultaat wordt niet verwerkt; de rollback is hierboven al gebeurd.
     if res.get("gestopt"):
         db.execute("""UPDATE attack_runs SET status = 'afgebroken', finished_at = now(),
                              afbreek_reden = %s WHERE id = %s AND status = 'bezig'""",
@@ -438,7 +448,7 @@ def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
     xml_text = ""
     # Fouten bij het verwerken van het resultaat. Een fout in parsen,
     # opslaan of de hertest-vergelijking mocht vroeger tot buiten execute_run
-    # doorvallen; dan liep de rollback van het wegwerp-doel (stap 4) niet meer.
+    # doorvallen; dan stopte de run zonder eindstatus.
     # Nu: loggen, verder met wat wél lukte, rollback draait altijd.
     verwerkfout: str | None = None
     try:
@@ -571,11 +581,6 @@ def _execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
         vergelijk.waarnemingen_opslaan(
             run_id, [{"id": hoofd_id.get(f.finding_id(), f.finding_id()), "severity": f.severity}
                      for f in gevonden], doel_bereikbaar)
-
-    # 4. ROLLBACK. Het resultaat is binnen, dus het doel meteen herstellen: de AI en
-    #    ClusterForge hieronder kunnen minuten duren en hebben het doel niet nodig.
-    #    Gaat er hierboven iets mis, dan doet _met_herstel dit alsnog.
-    herstel.voer_uit()
 
     # 3c-bis. AI-OORDEEL (fase 4): de lokale Ollama beoordeelt de nieuwe bevindingen
     #     (kwetsbaar/onzeker/niet-kwetsbaar + score) en vat dat samen op de run.

@@ -151,15 +151,22 @@ as release notes; the app shows them on *About & updates*.
   page links to the first steps in the documentation.
 - **The rollback after a destructive run is no longer skipped** (when the target allows rollback), also
   when something unexpected goes wrong in between (database restart, full disk) or when its permission is withdrawn
-  during the run. The rollback now comes before the AI assessment. If a run is aborted before its
+  during the run. The rollback now comes right after the attack, before the run gets its final status:
+  if the app stops during the rollback, the run still counts as in progress and the target is locked. If a run is aborted before its
   rollback, the target shows *Rollback failed* and its rollback point is kept until you check it.
 - **The automatic retest keeps to the limits of the cycle**: read-only unless
-  `SCHEDULER_INCLUDE_DESTRUCTIVE` is on, inside the time window, and no check twice per cycle.
+  `SCHEDULER_INCLUDE_DESTRUCTIVE` is on, inside the time window, and no check twice per cycle. An unreachable target is not retested.
 - **Self-update and auto-deploy** wait until no run is in progress. An interrupted update no longer
   stays "busy" forever and a request can be cancelled on *About & updates*. A failed update restores
   the database into an empty schema and always starts the app again; a custom `WEB_PORT` is used for
   the health check. Changed catalogue checks now reach existing installations (whether a check is
   enabled stays as you set it), and the tool containers are rebuilt when their parts change.
+- **An update no longer interrupts a run that starts while the new version is being built.** The app,
+  the containers and the database are only touched once it is quiet; until then a stopped update puts
+  back the checkout and nothing else. With a very wide autonomous window (less than 15 minutes free per
+  hour) updates no longer wait forever: they then only wait for real runs and cycles. The message names
+  the window, and the steps on *About & updates* are translated.
+- **Dashboard**: the text about the autonomous window and the *Run cycle now* tip follow your settings.
 - **Start, Retest and Run cycle now** answer at once and do the work in the background.
 - **A target can be moved in or out of scope on its own page.** Adding an existing address again keeps
   the fields you leave empty.

@@ -537,6 +537,7 @@ def _doe_cyclus(trigger: str, log_id: int) -> dict:
             voor_hertest[target["id"]].discard(exploit["id"])
             if res.get("onbereikbaar"):
                 onbereikbaar = True
+                voor_hertest[target["id"]].clear()   # ook de hertest kan niets zien
                 _log.warning("doel %s onbereikbaar -> overige aanvallen deze cyclus overgeslagen", target["id"])
             n_findings += len(res.get("finding_ids") or [])
             n_opgelost += len(res.get("opgeloste_findings") or [])

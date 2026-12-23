@@ -74,6 +74,7 @@ def test_vast_aantal_queries(monkeypatch):
         tid = db.execute("INSERT INTO targets (ip, hostname, in_scope, doeltype) "
                          "VALUES (%s, 'u9', TRUE, 'wegwerp') RETURNING id", (IP,))["id"]
         _vul(db, tid, 5, 5)
+        meet()                 # één keer vooraf: wat de app eenmalig inleest, telt niet mee
         weinig, _, _ = meet()
         _vul(db, tid, 995, 500)
         veel, duur, html = meet()

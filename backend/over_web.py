@@ -55,10 +55,20 @@ def _door(request: Request) -> str:
     return (auth.huidige_gebruiker(request) or {}).get("naam") or "ui"
 
 
+def _status_vertaald(request: Request) -> dict:
+    """De updatestand met de stap in de taal van de bezoeker. WAAROM hier: de updater op
+    de host schrijft vaste Nederlandse stappen (deploy/self-update.sh); hun vertaling staat
+    als 'w.<zin>' in web/locales. Een onbekende stap blijft zoals hij is."""
+    status = over.update_status()
+    if status.get("stap"):
+        status["stap"] = i18n.reden(status["stap"], i18n.taal_van(request))
+    return status
+
+
 @router.get("/beheer/over", response_class=HTMLResponse)
 def over_pagina(request: Request, m: str = "", ok: str = "1"):
     from .main import TEMPLATES  # laat: main importeert deze router
-    status = over.update_status()
+    status = _status_vertaald(request)
     kan, reden = over.kan_zelf_updaten()
     return TEMPLATES.TemplateResponse(request, "over.html", {
         "info": over.versie_info(),
@@ -94,12 +104,12 @@ def api_over():
 
 
 @router.get("/api/over/updatelog")
-def api_updatelog(vanaf: int = 0):
+def api_updatelog(request: Request, vanaf: int = 0):
     """Live updatelog voor de pagina (app.js vraagt dit elke 2 s zolang een update
     loopt): enkel de regels na byte 'vanaf', plus de fase uit status.json. Leest enkel
     wat de host-updater in UPDATE_DIR schreef; elke ingelogde gebruiker mag kijken,
     net zoals naar de status op de pagina."""
-    status = over.update_status()
+    status = _status_vertaald(request)
     return JSONResponse({**over.update_log(vanaf), "fase": status.get("fase", ""),
                          "stap": status.get("stap", ""), "bezig": over.bezig(status),
                          "versie": over.huidige_versie()},
