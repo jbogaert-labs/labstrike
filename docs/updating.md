@@ -30,5 +30,28 @@ Open **About & updates** (top right of every page).
     and two updates at once can leave the database half migrated. Change the version only in
     the cluster specification in ClusterForge.
 
-Manual update: `git fetch --tags && git checkout vX.Y.Z && docker compose up -d --build`.
-Details (Dutch): [`docs/updaten.md`](https://github.com/jbogaert-labs/pentest/blob/main/docs/updaten.md).
+## Manual update (full stack)
+
+Only when you do not use the button. Run this in the folder of the checkout, while no run is in
+progress. **Do not skip the database step**: the new version needs the new tables and columns.
+
+```bash
+# 1. back up the database
+STACK_DIR="$PWD" deploy/db-backup.sh
+# 2. new version, database, start
+(
+set -e   # stops at the first error
+git fetch --tags
+git checkout vX.Y.Z
+GIT_COMMIT="$(git rev-parse --short HEAD)" docker compose build
+docker compose stop orchestrator
+for f in schema seed seed_web seed_hardening; do
+  docker compose exec -T db sh -c 'psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "db/$f.sql"
+done
+docker compose up -d
+)
+```
+
+`NOTICE` lines are normal. After an `ERROR` line the app stays stopped: solve it first, or go back to the
+previous version and [restore the backup](backup.md#restore).
+Details: [`docs/updaten.md`](https://github.com/jbogaert-labs/pentest/blob/main/docs/updaten.md).

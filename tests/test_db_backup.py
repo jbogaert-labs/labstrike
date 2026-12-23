@@ -123,3 +123,20 @@ def test_slot(box):
         fcntl.flock(slot, fcntl.LOCK_EX)
         code, err = _draai(box)
     assert code == 0 and "draait nog" in err and _bestanden(box) == []
+
+
+@pytest.mark.parametrize("map_", ["", "deploy"])
+def test_zonder_stack_dir_vindt_het_script_zijn_map(box, map_):
+    """One-line install: the script is next to compose.yaml. Source stack: in deploy/."""
+    stack = box / "stack"
+    if map_:
+        (stack / "docker-compose.yml").write_text("services: {}\n")
+    (stack / map_).mkdir(exist_ok=True)
+    script = shutil.copy(SCRIPT, stack / map_ / "db-backup.sh")
+    omgeving = {**os.environ, "BACKUP_LOG_FILE": str(box / "backup.log"), "TMPD": str(box),
+                "BACKUP_LOCK_FILE": str(box / "lock"), "PATH": f"{box / 'bin'}:{os.environ['PATH']}"}
+    omgeving.pop("STACK_DIR", None)
+    omgeving.pop("BACKUP_DIR", None)
+    r = subprocess.run(["bash", str(script)], env=omgeving, cwd="/", capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    assert list((stack / "backup").glob("orchestrator-*.dump"))

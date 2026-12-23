@@ -99,7 +99,7 @@ def ruim_ruwe_output(dagen: int | None = None, nu: float | None = None) -> dict:
                                details=uit)
         except Exception as fout:
             _log.warning("opruimen niet gelogd: %s", fout)
-    _log.info("ruwe output opgeruimd: %s", uit)
+    _log.info("raw output cleaned up: %s", uit)
     return uit
 
 

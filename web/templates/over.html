@@ -136,7 +136,7 @@
   </div>
   {% else %}
   <div class="kader" id="zelfupdate">
-    <p>{{ _t('over.zelf_uitleg') }}</p>
+    <p>{{ _th('over.licht_uitleg') if editie_licht() else _t('over.zelf_uitleg') }}</p>
     {% if status.fase or status.wachtend %}
     <p><b>{{ _t('over.status') }}:</b>
       {% if status.wachtend %}{{ _t('over.wachtend', tag=status.wachtend) }}
@@ -151,7 +151,8 @@
       </form>
     {% endif %}
     {% endif %}
-    {% if not kan_updaten %}
+    {% if not kan_updaten and editie_licht() %}
+    {% elif not kan_updaten %}
       <p class="muted">{{ _t(reden) }}</p>
     {% elif not mag_wijzigen %}
       <p class="muted">{{ _t('over.geen_rechten_knop') }}</p>

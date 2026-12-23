@@ -642,4 +642,4 @@ def migreer_homelab() -> None:
             "INSERT INTO engagement_events (engagement_id, actie, details, door) VALUES (%s,'migratie',%s,'systeem')",
             (hid, details))
         conn.commit()
-    _log.warning("opdrachten-migratie: '%s' (#%s) aangemaakt, %s doelen gekoppeld", naam, hid, n_t)
+    _log.warning("engagement '%s' (#%s) created, %s targets linked", naam, hid, n_t)

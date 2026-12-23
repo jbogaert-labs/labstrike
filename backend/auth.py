@@ -79,6 +79,7 @@ _log = log("auth")
 OPEN_PADEN = {"/auth/login", "/auth/callback", "/auth/logout", "/auth/lokaal", "/auth/aanmelden",
               # Huisstijl: de loginpagina toont de kleur, het logo en de achtergrond.
               "/static/thema.css", "/huisstijl.css", "/huisstijl/logo", "/huisstijl/achtergrond",
+              "/favicon.ico", "/static/icoon.svg",
               "/health", "/metrics", "/.well-known/security.txt", "/security.txt"}
 # Noodrem: enkel AANzetten van de kill-switch. Mag in elke stand zonder login.
 STOP_PAD = "/scheduler/stop"
@@ -116,7 +117,7 @@ def ontbrekende_config() -> list[str]:
     if not config.AUTH_OIDC_CLIENT_ID:
         mist.append("AUTH_OIDC_CLIENT_ID")
     if not _lees_secret(config.AUTH_OIDC_CLIENT_SECRET_FILE):
-        mist.append(f"client-secret-bestand ({config.AUTH_OIDC_CLIENT_SECRET_FILE})")
+        mist.append(f"client secret file ({config.AUTH_OIDC_CLIENT_SECRET_FILE})")
     if not config.AUTH_REDIRECT_URL:
         mist.append("AUTH_REDIRECT_URL")
     return mist

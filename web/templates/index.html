@@ -540,7 +540,7 @@
           <button type="submit" class="secondary" title="{{ _t('idx.backoff_title') }}">{{ _t('idx.backoff_wissen') }}</button>
         </form>
       </div>
-      {% elif sweep.interval_min %}
+      {% elif sweep.interval_min and ai_aan %}
       <p class="muted" style="margin-top:0">{{ _t('idx.sweep_interval', n=sweep.interval_min) }}</p>
       {% endif %}
       {# SLA-beleid + wat over termijn is, langst over eerst. Ingeklapt:

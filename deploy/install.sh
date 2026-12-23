@@ -76,4 +76,5 @@ BUILD_DATUM="$(date -u '+%Y-%m-%dT%H:%M:%SZ')" \
     docker compose up -d --build
 POORT="$(sed -n 's/^WEB_PORT=//p' .env 2>/dev/null | tail -n1 || true)"
 say "Klaar / done: http://$(hostname -I 2>/dev/null | awk '{print $1}'):${POORT:-8090}"
-say "Pas config/config.env aan (scope!) en lees docs/site/en/install.md."
+say "Eerste account / first account: cd $(pwd) && docker compose exec orchestrator python -m backend.lokale_accounts create <name>"
+say "Scope: config/config.env. Documentatie / documentation: https://docs.jbogaert.be/pentest/"

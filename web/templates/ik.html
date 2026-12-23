@@ -62,9 +62,10 @@
   <p class="muted">{{ _t('ik.niet_ingelogd') }}{% if ik.stand == 'aan' %} <a href="/auth/aanmelden?next=/ik">{{ _t('ik.inloggen') }}</a>{% endif %} {{ _th('ik.acties_als', actor=ik.actor) }}</p>
   {% endif %}
 
+  {% set rol_naam = _t('ik.beheer') if ik.rol_lokaal == 'beheer' else _t('balk.alleen_lezen') %}
   <h2>{{ _t('ik.groepen') }}</h2>
   {% if ik.gebruiker and ik.via == 'lokaal' %}
-    <p class="muted">{{ _th('ik.rol_lokaal', rol=ik.rol_lokaal) }}</p>
+    <p class="muted">{{ _th('ik.rol_lokaal', rol=rol_naam) }}</p>
   {% elif ik.gebruiker %}
     <p>{% for gr in ik.groepen %}<span class="pill{% if gr.beheer %} beheer{% endif %}" title="{% if gr.beheer %}{{ _t('ik.geeft_beheer') }}{% endif %}">{{ gr.naam }}{% if gr.beheer %} · {{ _t('ik.beheer') }}{% endif %}</span>{% else %}<span class="muted">{{ _th('ik.geen_groepen') }}</span>{% endfor %}</p>
   {% endif %}
@@ -72,6 +73,7 @@
   <p class="muted">
     {% if ik.stand == 'uit' %}{{ _t('ik.geen_rolcontrole') }}
     {% elif ik.stand == 'vergrendeld' %}{{ _t('ik.vergrendeld_lezen') }}
+    {% elif ik.via == 'lokaal' %}
     {% elif ik.beheer_groepen %}{{ _t('ik.beheer_via') }}: {% for b in ik.beheer_groepen %}<code>{{ b }}</code>{% if not loop.last %}, {% endif %}{% endfor %} (<code>AUTH_BEHEER_GROUPS</code>).
     {% else %}{{ _th('ik.beheer_leeg') }}{% endif %}
     {% if ik.toegang_groepen %}{{ _t('ik.toegang_via') }}: {% for b in ik.toegang_groepen %}<code>{{ b }}</code>{% if not loop.last %}, {% endif %}{% endfor %} (<code>AUTH_ALLOWED_GROUPS</code>).{% endif %}
@@ -105,7 +107,7 @@
   {% set tm = request.query_params.get('token') %}
   <h2>{{ _t('ik.tokens') }}</h2>
   {% if tm %}<p class="melding">{% if tm in ('ingetrokken','fout','te-veel','storing') %}{{ _t('ik.tm.' ~ tm) }}{% else %}{{ _t('ik.niet_vanuit_sessie') }}{% endif %}</p>{% endif %}
-  <p class="muted">{{ _th('ik.tokens_uitleg', rol=ik.rol_lokaal) }}</p>
+  <p class="muted">{{ _th('ik.tokens_uitleg', rol=rol_naam) }}</p>
   {% if ik.tokens %}
   <table>
     <tr><th>Token</th><td><b>{{ _t('ik.token_kop') }}</b></td></tr>

@@ -7,6 +7,31 @@ as release notes; the app shows them on *About & updates*.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-23
+
+The app is now called LabStrike. This release makes the one-line install calmer and more complete
+(light mode, first steps, nightly backup, restore script), keeps the app fast with a long history, and
+makes updates, notifications and two nodes on one database more reliable.
+
+**Upgrade notes.** Existing installations keep their settings. Check these:
+
+- **Back up first**, the vault key included: MFA secrets are now encrypted with it
+  (`GEHEIM_SLEUTEL` in `.env` for the one-line install; for a stack from source `results/sleutel/` or
+  `config/geheim_sleutel` before the update, `keys/` after it).
+- **One-line install**: run the install command again. It also brings the backup and restore scripts;
+  add `BACKUP=1` once for the nightly backup.
+- **Behind a reverse proxy**: set `WEB_PROXY_IPS`, otherwise all visitors share one address for the
+  sign-in limits.
+- Set `SCOPE_HOST_ADDRESSES` to the addresses of the machine the app runs on; they are never a target.
+- **Stack from source, updated by hand** (without the update button): the database step is now part of
+  the instructions in `docs/updating.md`. Do not skip it, otherwise the dashboard shows an error.
+- **Stack from source**: after the first start, sign in once and then delete the old key copies in
+  `results/sleutel`, see `docs/backup.md`.
+- Old history is only deleted after you set `BEWAAR_LOGS_DAGEN`, `BEWAAR_VERGELIJK_DAGEN` and
+  `BEWAAR_RUNS_DAGEN`.
+- A filter on the title of a notification: titles now start with *LabStrike*.
+- The update changes the database. Going back to 0.11 means restoring the backup.
+
 ### Added
 
 - `WEB_PROXY_IPS`: address of the reverse proxy whose `X-Forwarded-For` is used as the visitor's
@@ -21,9 +46,6 @@ as release notes; the app shows them on *About & updates*.
   like the AI server and the app's own addresses. New installations fill it in automatically; the
   dashboard asks for it when no such address lies within `SCOPE_ALLOWED_SUBNETS`. **Set this
   after upgrading an existing installation.**
-- **Action log**: every new line gets a seal (HMAC) with a key outside the database. Existing lines
-  stay valid. *Erase contact details* on the action log page removes contact details from
-  engagement forms without changing a line or the chain.
 - `SLEUTEL_DIR` (and `KEY_DIR` for the host folder in `.env`): where the app keeps the keys it makes
   itself, apart from the results. Existing keys are taken over at the first start. **After
   upgrading, delete the old copies**, see `docs/backup.md`.
@@ -43,7 +65,6 @@ as release notes; the app shows them on *About & updates*.
 - The documentation site has pages for every module and guides, a list of the settings that work
   with the one-line install, how to uninstall, and a note on every page for that edition.
 - Images also get a tag with `v`, for example `v0.12.0`.
-
 - **Faster with a long history**: the run verdict (about 100 times faster with a year of runs), the
   dashboard and the CVE look-up no longer read all runs, findings and scan results again and again.
   Every reference between tables now has an index and two double indexes are gone.
@@ -55,7 +76,6 @@ as release notes; the app shows them on *About & updates*.
   accounts), without the keys, and once a week reads the backup back into a temporary database to
   check it. *About & updates* shows the date of the last backup. **One-line install: run the install
   command again to get the new scripts.**
-
 - `DB_HOST` accepts several hosts, separated by commas: the app looks for the node that accepts writes,
   and reconnects within about a minute when a node disappears. The locks of that node are free after
   the same minute, so that another node can take over. `DB_STATEMENT_TIMEOUT` (default 120
@@ -84,10 +104,9 @@ as release notes; the app shows them on *About & updates*.
 - **One-line install**: a new installation no longer looks up CVE details at NVD and FIRST unless
   `CVE_ENRICH_ENABLED=true` is in `.env`. **Existing installations keep the lookup on**: the install
   command adds that line when it is missing. If you replace `compose.yaml` by hand, add it yourself.
-  The stack from source keeps its setting.
-- **Source stack: the orchestrator no longer mounts the Docker socket.** A new container,
-  `docker-proxy`, lets it run commands in the tool containers and refuses everything else. The
-  orchestrator also drops nearly all capabilities.
+  Existing stacks from source keep their setting.
+- **New stack from source**: CVE look-up, automatic light scans and AI assessment start switched off,
+  like in the one-line install. Turn them on in `config/config.env`. Existing settings do not change.
 - **Commands are in English**: `python -m backend.lokale_accounts` uses `create`, `password`, `unlock`,
   `disable`, `list` and so on, with `--role admin` or `read`. The previous Dutch names keep working.
   The start-up log is in English too, and only says *LOCKED* when there is no local account yet.
@@ -99,29 +118,8 @@ as release notes; the app shows them on *About & updates*.
   still check all of it.
 - **Faster pages**: database connections are reused, pages are compressed, and an index speeds up
   the look-up of earlier runs per target and check.
-- **Self-update** refuses a release tag that moved since this installation first saw it, or that is
-  not on the default branch. With `deploy/release-signers` present, the tag must also be signed by
-  one of those SSH keys. See *Verifying releases* in `docs/updaten.md`.
-- **Audit logins** (Proxmox, Authentik, MySQL/MariaDB) remember the server's certificate at the
-  first login and stop when it changes, before anything is sent. A renewed certificate from a
-  public CA for the configured host name is accepted. After an expected change, run
-  `python -m backend.certpin forget <ip>:<port>`. MySQL/MariaDB audit logins require TLS.
-- **Local accounts**: the lock after `LOKAAL_SLOT_POGINGEN` failed sign-ins allows a small fixed
-  number of checks until it ends; the right password and code, or the new command
-  `python -m backend.lokale_accounts unlock <name>`, lifts it. A lock is written to the
-  action log.
-- **MFA secrets** are stored encrypted with the key in `GEHEIM_SLEUTEL_FILE`, like the audit
-  secrets. Existing accounts are converted at start-up and keep working. **Back up that key
-  together with the database**: a restored database without the key needs `mfa-reset` per account.
-- **Deep profile**: ZAP uses the address from the scope check instead of resolving the host name
-  itself, and finds no other host.
-- **Action log**: refused requests from one address are recorded at most once a minute, with the
-  number left out, and there is a limit on such rows for all addresses together.
-- **Sign-in** counts attempts per client address before the password check and runs a limited
-  number of checks at the same time (`LOKAAL_MAX_HASHES`, default 2).
 - **Compose files**: every container has a limit on memory, processes and open files, including the
   tool containers. Defaults and names are in `.env.example`; change them in `.env`.
-- **Backups made by an update** no longer contain the vault and session keys.
 - **Deep profile**: ZAP gets a fixed amount of memory (`DIEP_ZAP_GEHEUGEN_MB`, default 1024) instead
   of a quarter of the host's.
 - Pages of a running scan update themselves and say so when the connection or the session is lost.
@@ -218,7 +216,46 @@ as release notes; the app shows them on *About & updates*.
 - Choosing a language or theme keeps the filters of the page.
 - Phone: *Runs*, *Engagements*, *Code scan*, infrastructure reports and the client report no longer
   scroll sideways as a whole.
+- **Updating the stack from source by hand**: the instructions left out loading the new database schema,
+  after which the dashboard showed an error. They now include it, with a backup first.
+- **A new stack from source has the whole catalogue.** 7 of the 23 checks were missing until the first
+  update.
+- `db-backup.sh` finds its own folder, so it also works from cron on a machine without systemd.
+- *About & updates* in the one-line install says how to update, instead of naming a missing folder.
+- *My account* shows the role in the language of the page and no longer says that everyone who signs in
+  may change things; that has not been the case since 0.11.
+- The dashboard no longer mentions an automatic AI assessment when AI is off.
 - Every list and field on the dashboard has a name for screen readers, and links in text are underlined.
+
+### Security
+
+- **Source stack: the orchestrator no longer mounts the Docker socket.** A new container,
+  `docker-proxy`, lets it run commands in the tool containers and refuses everything else. The
+  orchestrator also drops nearly all capabilities.
+- **Self-update** refuses a release tag that moved since this installation first saw it, or that is
+  not on the default branch. With `deploy/release-signers` present, the tag must also be signed by
+  one of those SSH keys. See *Verifying releases* in `docs/updaten.md`.
+- **Audit logins** (Proxmox, Authentik, MySQL/MariaDB) remember the server's certificate at the
+  first login and stop when it changes, before anything is sent. A renewed certificate from a
+  public CA for the configured host name is accepted. After an expected change, run
+  `python -m backend.certpin forget <ip>:<port>`. MySQL/MariaDB audit logins require TLS.
+- **Local accounts**: the lock after `LOKAAL_SLOT_POGINGEN` failed sign-ins allows a small fixed
+  number of checks until it ends; the right password and code, or the new command
+  `python -m backend.lokale_accounts unlock <name>`, lifts it. A lock is written to the
+  action log.
+- **MFA secrets** are stored encrypted with the key in `GEHEIM_SLEUTEL_FILE`, like the audit
+  secrets. Existing accounts are converted at start-up and keep working. **Back up that key
+  together with the database**: a restored database without the key needs `mfa-reset` per account.
+- **Deep profile**: ZAP uses the address from the scope check instead of resolving the host name
+  itself, and finds no other host.
+- **Action log**: refused requests from one address are recorded at most once a minute, with the
+  number left out, and there is a limit on such rows for all addresses together.
+- **Sign-in** counts attempts per client address before the password check and runs a limited
+  number of checks at the same time (`LOKAAL_MAX_HASHES`, default 2).
+- **Backups made by an update** no longer contain the vault and session keys.
+- **Action log**: every new line gets a seal (HMAC) with a key outside the database. Existing lines
+  stay valid. *Erase contact details* on the action log page removes contact details from
+  engagement forms without changing a line or the chain.
 
 ## [0.11.0] - 2026-12-21
 

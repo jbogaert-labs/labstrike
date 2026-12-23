@@ -441,3 +441,32 @@ def test_wachtend_verzoek_annuleren(tmp_path, monkeypatch):
     (tmp_path / "verzoek.json").write_text('{"tag": "v9.9.9"}')
     assert over.bezig() and over.annuleer_verzoek("t")
     assert not over.bezig() and not over.annuleer_verzoek("t")
+
+
+def test_installatie_met_een_regel_zegt_hoe_je_bijwerkt(client, monkeypatch):
+    """The one-line install has no update folder; the page names the install command instead."""
+    from backend import main
+    monkeypatch.setitem(main.TEMPLATES.env.globals, "editie_licht", lambda: True)
+    t = client.get("/beheer/over").text
+    assert "Run the install command again" in t
+    assert "One click:" not in t and "update folder is not available" not in t
+
+
+@pytest.mark.parametrize("taal,rol,verwacht", [("en", "lezen", "read-only"), ("nl", "beheer", "beheer")])
+def test_ik_toont_de_rol_van_een_lokaal_account_in_de_taal(client, monkeypatch, taal, rol, verwacht):
+    from backend import auth
+    echt = auth.wie_ben_ik
+    monkeypatch.setattr(auth, "wie_ben_ik", lambda r: {
+        **echt(r), "stand": "aan", "via": "lokaal", "rol_lokaal": rol, "mag_beheren": rol == "beheer",
+        "gebruiker": {"naam": "x", "gebruikersnaam": "x", "via": "lokaal", "rol": rol}})
+    monkeypatch.setattr(config, "APP_TAAL", taal)
+    t = client.get("/ik").text
+    assert f"<code>{verwacht}</code>" in t
+    assert "AUTH_BEHEER_GROUPS" not in t
+
+
+def test_favicon_zonder_login(client):
+    from backend import auth
+    r = client.get("/favicon.ico", follow_redirects=False)
+    assert r.status_code == 302 and r.headers["location"] == "/static/icoon.svg"
+    assert "/favicon.ico" in auth.OPEN_PADEN
