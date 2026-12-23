@@ -39,7 +39,7 @@ STANDAARD_THEMA = "donker"
 STANDAARD_ACCENT = "#1f6feb"        # gelijk aan --accent in web/static/thema.css
 MAX_BYTES = {"logo": 1024 * 1024, "achtergrond": 5 * 1024 * 1024}
 _KLEUR_RE = re.compile(r"#[0-9a-fA-F]{6}")
-_THEMA_CSS = Path(__file__).resolve().parent.parent / "web" / "static" / "thema.css"
+_STATIC = Path(__file__).resolve().parent.parent / "web" / "static"
 
 MIN_CONTRAST = 4.5
 # Het lastigste vlak per modus waar een link op kan staan (thema.css): in donker het
@@ -255,17 +255,42 @@ def _versie(tekst: str) -> str:
     return hashlib.sha256(tekst.encode()).hexdigest()[:12]
 
 
-_thema_versie = _versie(_THEMA_CSS.read_text(encoding="utf-8")) if _THEMA_CSS.exists() else "0"
+# Adres -> versie (hash van de inhoud) van onze eigen bestanden, één keer bij het opstarten.
+_VERSIES = {f"/static/{naam}": hashlib.sha256((_STATIC / naam).read_bytes()).hexdigest()[:12]
+            for naam in ("thema.css", "app.js") if (_STATIC / naam).exists()}
 
 
-def thema_kop() -> Markup:
+def _adres(pad: str) -> str:
+    return f"{pad}?v={_VERSIES.get(pad, '0')}"
+
+
+def static_cache(pad: str, zoekdeel: str) -> str:
+    """Cache-Control voor een bestand onder /static. Met de versie van NU in het adres mag
+    de browser het altijd houden: een nieuwe versie heeft een ander adres. In elk ander
+    geval vraagt hij telkens of het nog klopt (meestal een 304). WAAROM vergelijken met de
+    eigen versie: tijdens een update op twee nodes kan de oude node een adres van de nieuwe
+    krijgen, en dan zou de browser een jaar lang het oude bestand houden."""
+    versie = _VERSIES.get(pad)
+    if versie and zoekdeel == f"v={versie}":
+        return "public, max-age=31536000, immutable"
+    return "no-cache"
+
+
+def stijl_kop() -> Markup:
     """De stylesheets voor in <head>, vóór de stijl van de pagina zelf. De versie in de
     link zorgt dat een browser na een wijziging nooit een oude kleur toont."""
-    uit = f'<link rel="stylesheet" href="/static/thema.css?v={_thema_versie}">'
+    uit = f'<link rel="stylesheet" href="{_adres("/static/thema.css")}">'
     eigen = css()
     if eigen:
         uit += f'\n  <link rel="stylesheet" href="/huisstijl.css?v={_versie(eigen)}">'
     return Markup(uit)
+
+
+def thema_kop() -> Markup:
+    """Alles wat elke pagina met een sjabloon in <head> nodig heeft: de stylesheets en
+    app.js. WAAROM hier en niet per sjabloon: op een pagina zonder app.js doet
+    data-bevestig niets, en dan stopt of wist een knop zonder iets te vragen."""
+    return stijl_kop() + Markup(f'\n  <script src="{_adres("/static/app.js")}" defer></script>')
 
 
 def logo_url() -> str:
@@ -282,7 +307,7 @@ def losse_pagina() -> tuple[str, str, str]:
     """(thema, extra voor in <head>, logo) voor een pagina zonder sjabloon. Zonder eigen
     keuze is de head leeg: die pagina's moeten ook werken als er iets stuk is."""
     thema = huidig_thema.get()
-    kop = str(thema_kop()) if thema != STANDAARD_THEMA or css() else ""
+    kop = str(stijl_kop()) if thema != STANDAARD_THEMA or css() else ""
     return thema, kop, logo_url()
 
 

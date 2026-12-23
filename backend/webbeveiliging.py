@@ -315,9 +315,15 @@ class WebBeveiligingMiddleware:
                 headers = list(bericht.get("headers", []))
                 aanwezig = {k.lower() for k, _ in headers}
                 headers += [(k, v) for k, v in _headers_nu() if k not in aanwezig]
-                # (4) no-store, unless the route chose its own caching (static files).
-                if b"cache-control" not in aanwezig and not scope.get("path", "").startswith("/static/"):
-                    headers.append(_NO_STORE)
+                # (4) no-store, unless the route chose its own caching. Our own static files
+                # hold no data: see uiterlijk.static_cache for how long they may be kept.
+                pad = scope.get("path", "")
+                if b"cache-control" not in aanwezig:
+                    if pad.startswith("/static/") and bericht.get("status") in (200, 206, 304):
+                        beleid = uiterlijk.static_cache(pad, scope.get("query_string", b"").decode("latin-1"))
+                        headers.append((b"cache-control", beleid.encode()))
+                    else:
+                        headers.append(_NO_STORE)
                 bericht["headers"] = headers
             await send(bericht)
 
