@@ -192,7 +192,7 @@ function Install-Pentesting {
                 Select-Object -ExpandProperty IPAddress) -join ','
         } catch { $hostAddresses = '' }
         $content = @(
-            "# Pentest orchestrator settings. Created by install.ps1 on $(Get-Date -Format 'yyyy-MM-dd').",
+            "# LabStrike settings. Created by install.ps1 on $(Get-Date -Format 'yyyy-MM-dd').",
             '# Never overwritten by install.ps1: edit freely, then run: docker compose up -d',
             "# All keys: $($DocsUrl)configuration/",
             '',

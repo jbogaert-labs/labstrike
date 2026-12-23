@@ -72,7 +72,8 @@ as release notes; the app shows them on *About & updates*.
 
 - **The app is now called LabStrike.** Only the visible name changes: the repository, images, paths,
   settings, API and documentation address stay the same. New MFA codes appear as *LabStrike* in the
-  authenticator app; existing ones keep working.
+  authenticator app; existing ones keep working. Notifications start with *LabStrike* instead of
+  *Pentest*: **adjust a filter on the title in ntfy or another app** if you made one.
 - **Calmer dashboard for the one-line install.** Parts that are not in that edition (scheduler,
   attacker container, snapshots) are no longer shown as errors. Start and Retest are greyed out with
   the reason.

@@ -77,7 +77,7 @@ def test_weekoverzicht_nederlands():
 
 def test_ntfy_bevindingentekst_engels(engels):
     from backend import meldproblemen
-    assert meldproblemen._z("Pentest: {n} scans mislukt", n=2) == "Pentest: 2 scans failed"
+    assert meldproblemen._z("LabStrike: {n} scans mislukt", n=2) == "LabStrike: 2 scans failed"
     assert meldproblemen._z("Opgelost: bevindingen op {doel}", doel="x") == "Resolved: findings on x"
 
 
@@ -92,3 +92,16 @@ def test_markdown_webpentest_engels():
     assert "## Findings (by priority)" in md and "- Fix advice: a" in md
     # Zonder taal: de standaardtaal (in de tests nl) -> ongewijzigde NL-tekst.
     assert "klaar om online te zetten: **ja**" in wp.rapport_markdown(run)
+
+
+def test_oude_naam_staat_niet_meer_in_meldingen_en_installers():
+    """The app is called LabStrike: no notification title or settings file starts with the old name."""
+    root = Path(__file__).resolve().parent.parent
+    oud = re.compile(r"^Pentest(:| licht| light| orchestrator)")
+    for taal in ("nl", "en"):
+        teksten = json.loads((root / "web" / "locales" / f"{taal}.json").read_text(encoding="utf-8"))
+        assert not [k for k, v in teksten.items() if oud.match(v) or oud.match(k.removeprefix("w."))]
+    for bestand in ("install.sh", "install.ps1"):
+        tekst = (root / "docs" / bestand).read_text(encoding="utf-8-sig")
+        assert "# LabStrike settings. Created by " + bestand in tekst
+        assert "Pentest orchestrator" not in tekst
