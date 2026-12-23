@@ -22,3 +22,28 @@ de nieuwe versie draait.
     en werkt node per node bij; een handmatige wijziging laat de nodes verschillende versies
     draaien (drift) en twee updates tegelijk kunnen de database half gemigreerd achterlaten.
     Wijzig de versie enkel in de clusterspecificatie in ClusterForge.
+
+## Met de hand bijwerken (volledige stack)
+
+Enkel als je de knop niet gebruikt. Voer dit uit in de map van de checkout, terwijl er geen run
+loopt. **Sla de databasestap niet over**: de nieuwe versie heeft de nieuwe tabellen en kolommen nodig.
+
+```bash
+# 1. back-up van de database
+STACK_DIR="$PWD" deploy/db-backup.sh
+# 2. nieuwe versie, database, starten
+(
+set -e   # stopt bij de eerste fout
+git fetch --tags
+git checkout vX.Y.Z
+GIT_COMMIT="$(git rev-parse --short HEAD)" docker compose build
+docker compose stop orchestrator
+for f in schema seed seed_web seed_hardening; do
+  docker compose exec -T db sh -c 'psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "db/$f.sql"
+done
+docker compose up -d
+)
+```
+
+Regels met `NOTICE` zijn normaal. Na een regel met `ERROR` blijft de app gestopt: los die eerst op,
+of ga terug naar de vorige versie en [zet de back-up terug](backup.md#terugzetten). Meer uitleg: [`docs/updaten.md`](https://github.com/jbogaert-labs/pentest/blob/main/docs/updaten.md).

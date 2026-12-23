@@ -20,7 +20,13 @@
 # =============================================================================
 set -euo pipefail
 
-STACK_DIR="${STACK_DIR:-/root/orchestrator-stack}"
+# Zonder STACK_DIR: de map boven dit script (volledige stack) of de eigen map (installatie
+# met één regel), net als db-restore.sh.
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -z "${STACK_DIR:-}" ]]; then
+    STACK_DIR="$HERE"
+    [[ -f "$HERE/../docker-compose.yml" ]] && STACK_DIR="$(cd "$HERE/.." && pwd)"
+fi
 BACKUP_DIR="${BACKUP_DIR:-$STACK_DIR/backup}"
 BEWAAR="${BACKUP_BEWAAR_DAGEN:-14}"
 # Een niet-numerieke termijn (tikfout in de timer) liet 'find' falen ná een

@@ -1100,6 +1100,7 @@ def dashboard(request: Request):
             "cf_findings_aan": clusterforge.findings_enabled(),
             # Nieuw: live voortgang van de AI-sweep + #onbeoordeelde open bevindingen.
             "sweep": ai.sweep_status(),
+            "ai_aan": config.AI_ENABLED,
             "onbeoordeeld": onbeoordeeld,
             # Nieuw: de door-een-mens-toe-te-kennen statussen voor de triage-knoppen.
             "triage_statussen": findings_mod.TOEGESTANE_TRIAGE_STATUSSEN,
@@ -1172,6 +1173,12 @@ def _security_txt() -> str:
         regels.append("Policy: " + config.BRONCODE_URL.rstrip("/") + "/blob/main/SECURITY.md")
     # Stuurtekens/regeleinden uit de config mogen geen extra velden injecteren.
     return "\n".join("".join(c for c in r if c.isprintable()) for r in regels) + "\n"
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    """Browsers ask for this address on pages without an icon of their own."""
+    return RedirectResponse("/static/icoon.svg", status_code=302)
 
 
 @app.get("/.well-known/security.txt", response_class=PlainTextResponse)

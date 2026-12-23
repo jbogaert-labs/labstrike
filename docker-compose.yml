@@ -50,9 +50,12 @@ services:
     env_file: ./config/config.env
     volumes:
       - pgdata:/var/lib/postgresql/data
-      # Alfabetische volgorde: 01_schema vóór 02_seed.
+      # Alfabetische volgorde: eerst het schema, dan de seeds. Enkel bij een lege database;
+      # een update laadt ze opnieuw (deploy/self-update.sh, docs/updating.md).
       - ./db/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
       - ./db/seed.sql:/docker-entrypoint-initdb.d/02_seed.sql:ro
+      - ./db/seed_web.sql:/docker-entrypoint-initdb.d/03_seed_web.sql:ro
+      - ./db/seed_hardening.sql:/docker-entrypoint-initdb.d/04_seed_hardening.sql:ro
     healthcheck:
       # WAAROM: de orchestrator mag pas starten als de DB echt klaar is.
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]

@@ -21,7 +21,7 @@ target that has fallen out of scope in the meantime gets the status `geweigerd` 
 
 ## When
 
-- A loop in the orchestrator, switched on with `LICHTE_SCANS_ENABLED=true` (default),
+- A loop in the orchestrator, switched on with `LICHTE_SCANS_ENABLED=true` (off in a new installation),
   independent of `SCHEDULER_ENABLED` (that is the attack cycle).
 - Only inside `LICHTE_SCANS_VENSTERS` (default `45-60` = minutes :45 to :00 of every hour).
   When the window closes, the running scan stops cleanly (`gestopt`, stopped) and that

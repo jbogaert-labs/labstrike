@@ -22,6 +22,8 @@ makes updates, notifications and two nodes on one database more reliable.
 - **Behind a reverse proxy**: set `WEB_PROXY_IPS`, otherwise all visitors share one address for the
   sign-in limits.
 - Set `SCOPE_HOST_ADDRESSES` to the addresses of the machine the app runs on; they are never a target.
+- **Stack from source, updated by hand** (without the update button): the database step is now part of
+  the instructions in `docs/updating.md`. Do not skip it, otherwise the dashboard shows an error.
 - **Stack from source**: after the first start, sign in once and then delete the old key copies in
   `results/sleutel`, see `docs/backup.md`.
 - Old history is only deleted after you set `BEWAAR_LOGS_DAGEN`, `BEWAAR_VERGELIJK_DAGEN` and
@@ -101,7 +103,9 @@ makes updates, notifications and two nodes on one database more reliable.
 - **One-line install**: a new installation no longer looks up CVE details at NVD and FIRST unless
   `CVE_ENRICH_ENABLED=true` is in `.env`. **Existing installations keep the lookup on**: the install
   command adds that line when it is missing. If you replace `compose.yaml` by hand, add it yourself.
-  The stack from source keeps its setting.
+  Existing stacks from source keep their setting.
+- **New stack from source**: CVE look-up, automatic light scans and AI assessment start switched off,
+  like in the one-line install. Turn them on in `config/config.env`. Existing settings do not change.
 - **Commands are in English**: `python -m backend.lokale_accounts` uses `create`, `password`, `unlock`,
   `disable`, `list` and so on, with `--role admin` or `read`. The previous Dutch names keep working.
   The start-up log is in English too, and only says *LOCKED* when there is no local account yet.
@@ -211,6 +215,15 @@ makes updates, notifications and two nodes on one database more reliable.
 - Choosing a language or theme keeps the filters of the page.
 - Phone: *Runs*, *Engagements*, *Code scan*, infrastructure reports and the client report no longer
   scroll sideways as a whole.
+- **Updating the stack from source by hand**: the instructions left out loading the new database schema,
+  after which the dashboard showed an error. They now include it, with a backup first.
+- **A new stack from source has the whole catalogue.** 7 of the 23 checks were missing until the first
+  update.
+- `db-backup.sh` finds its own folder, so it also works from cron on a machine without systemd.
+- *About & updates* in the one-line install says how to update, instead of naming a missing folder.
+- *My account* shows the role in the language of the page and no longer says that everyone who signs in
+  may change things; that has not been the case since 0.11.
+- The dashboard no longer mentions an automatic AI assessment when AI is off.
 - Every list and field on the dashboard has a name for screen readers, and links in text are underlined.
 
 ### Security

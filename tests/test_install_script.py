@@ -61,3 +61,26 @@ def test_zonder_docker_duidelijke_fout(tmp_path):
     r = _draai(d, tmp_path, met_docker=False)
     assert r.returncode != 0 and "Docker" in r.stderr
     assert not (d / "config" / "config.env").exists()
+
+
+def test_nieuwe_installatie_laadt_de_hele_catalogus():
+    """Docker loads these files into an empty database: the schema first, then every seed."""
+    tekst = (ROOT / "docker-compose.yml").read_text()
+    regels = [r.split(":")[0].split("/")[-1] for r in tekst.splitlines() if "/docker-entrypoint-initdb.d/0" in r]
+    assert regels == ["schema.sql", "seed.sql", "seed_web.sql", "seed_hardening.sql"]
+
+
+def test_handmatig_bijwerken_laadt_schema_en_seeds():
+    """Without the schema the dashboard of the new version shows an error."""
+    for naam in ("updating.md", "updating.nl.md"):
+        tekst = (ROOT / "docs" / naam).read_text()
+        stop, laden, start = (tekst.index(x) for x in (
+            "docker compose stop orchestrator", "for f in schema seed seed_web seed_hardening",
+            "docker compose up -d\n"))
+        assert tekst.index("deploy/db-backup.sh\n#") < stop < laden < start
+
+
+def test_nieuwe_installatie_zoekt_en_scant_niets_vanzelf():
+    regels = (ROOT / "config" / "config.env.example").read_text().splitlines()
+    for sleutel in ("AI_ENABLED", "CVE_ENRICH_ENABLED", "LICHTE_SCANS_ENABLED", "SCHEDULER_ENABLED"):
+        assert f"{sleutel}=false" in regels, sleutel
