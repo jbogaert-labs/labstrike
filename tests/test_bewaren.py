@@ -26,7 +26,7 @@ def doel(monkeypatch):
     db.execute("DELETE FROM attack_runs WHERE target_id = %s", (tid,))
     db.execute("DELETE FROM snapshots WHERE target_id = %s", (tid,))
     db.execute("DELETE FROM targets WHERE id = %s", (tid,))
-    db.execute("DELETE FROM engagements WHERE naam = 'bewaren-test'")
+    db.execute("DELETE FROM engagements WHERE naam LIKE 'bewaren-test%%'")
     db.execute("DELETE FROM lichte_scans WHERE doel_sleutel = 'bewaren-test'")
     db.execute("DELETE FROM webpentest_runs WHERE app = 'bewaren-test'")
     db.execute("DELETE FROM cve_cache WHERE cpe LIKE 'cpe:bewaren%%'")
@@ -80,7 +80,7 @@ def test_runs_die_nodig_zijn_blijven(doel, monkeypatch):
     eerste, gezien, hist = _run(doel, 900), _run(doel, 900), _run(doel, 900)
     opdracht, open_snap = _run(doel, 900, engagement_id=eid), _run(doel, 900, snapshot_id=snap)
     weg = _run(doel, 900, snapshot_id=klaar)
-    altijd = db.execute("INSERT INTO engagements (naam) VALUES ('bewaren-test') RETURNING id")["id"]
+    altijd = db.execute("INSERT INTO engagements (naam) VALUES ('bewaren-test zonder einde') RETURNING id")["id"]
     _run(doel, 900, engagement_id=altijd)      # geen einddatum: houdt niets tegen
     ex = db.query("SELECT exploit_id FROM attack_runs WHERE id = %s", (weg,))[0]["exploit_id"]
     db.execute("INSERT INTO findings (id, target_id, host, title, exploit_id, status, first_run_id, last_seen_run) "
