@@ -5,6 +5,7 @@
 # WAT:   (1) health_url: het adres van /health met de poort uit .env;
 #        (2) bezet / wacht_tot_vrij: loopt er nog een run of cyclus, of begint het
 #            autonome venster bijna?
+#        (3) laad_sql: schema of seed laden zonder de app te blokkeren.
 # WAAROM: beide scripts hermaken de orchestrator. Met een andere WEB_PORT leek een
 #        gezonde versie kapot, en een herstart midden in een run liet het doel zonder
 #        rollback achter. Dit bestand wordt enkel ingelezen (source), nooit uitgevoerd;
@@ -63,4 +64,23 @@ wacht_tot_vrij() {
         sleep "${WACHT_PAUZE:-15}"
     done
     return 0
+}
+
+# laad_sql <bestand>: schema of seed in de database laden (idempotent). WAAROM lock_timeout:
+# ALTER TABLE wacht op elke lopende transactie, en al het andere wacht dan achter het
+# schema. Na 5 s laten we dus los en proberen we het straks opnieuw; een andere fout stopt
+# meteen.
+laad_sql() {
+    local poging fout
+    for poging in $(seq 1 "${SQL_POGINGEN:-12}"); do
+        # shellcheck disable=SC2016  # de variabelen bestaan enkel in de db-container
+        if fout="$($COMPOSE exec -T db sh -c 'PGOPTIONS="-c lock_timeout=5s" psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$1" 2>&1 >/dev/null)"; then
+            return 0
+        fi
+        grep -Eq 'lock timeout|deadlock detected' <<<"$fout" || break
+        log "$1: een tabel is in gebruik, straks opnieuw (poging $poging)."
+        sleep "${SQL_PAUZE:-5}"
+    done
+    log "FOUT bij laden van $1: $(grep -m1 ERROR <<<"$fout" || true)"
+    return 1
 }

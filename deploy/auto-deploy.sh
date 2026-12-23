@@ -152,14 +152,10 @@ raakt() { grep -Eq "$1" <<< "$GEWIJZIGD"; }
 # --- 1. DB-schema opnieuw laden (idempotent) als db/schema.sql wijzigde ------
 # WAAROM alleen bij wijziging: het schema is idempotent (CREATE ... IF NOT EXISTS),
 # maar een psql-exec vereist een draaiende db-container; we doen het enkel als het
-# nodig is. config/config.env levert POSTGRES_USER/DB (nooit in de log).
+# nodig is. De db-container kent POSTGRES_USER/DB zelf (nooit in de log).
 if raakt '^db/schema\.sql$'; then
-    # shellcheck disable=SC1091
-    set +u; source ./config/config.env 2>/dev/null || true; set -u
     log "db/schema.sql gewijzigd -> schema (idempotent) opnieuw laden."
-    $COMPOSE exec -T db psql -v ON_ERROR_STOP=1 \
-        -U "${POSTGRES_USER:-orchestrator}" -d "${POSTGRES_DB:-orchestrator}" \
-        < db/schema.sql >/dev/null
+    laad_sql db/schema.sql
     log "schema geladen."
 fi
 
@@ -168,12 +164,8 @@ fi
 # check kwam op een bestaande installatie nooit aan. Idempotent; enabled blijft staan.
 for seed in seed seed_web seed_hardening; do
     if raakt "^db/${seed}\\.sql\$"; then
-        # shellcheck disable=SC1091
-        set +u; source ./config/config.env 2>/dev/null || true; set -u
         log "db/${seed}.sql gewijzigd -> opnieuw laden."
-        $COMPOSE exec -T db psql -v ON_ERROR_STOP=1 \
-            -U "${POSTGRES_USER:-orchestrator}" -d "${POSTGRES_DB:-orchestrator}" \
-            < "db/${seed}.sql" >/dev/null
+        laad_sql "db/${seed}.sql"
         log "db/${seed}.sql geladen."
     fi
 done

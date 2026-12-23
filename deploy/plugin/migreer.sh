@@ -24,8 +24,21 @@ until pg_isready -q -d "$DB" -U "$GEBRUIKER"; do
     sleep 1
 done
 
+# lock_timeout: draait de app nog (of een lange vraag), dan niet de hele database laten
+# wachten maar loslaten en opnieuw proberen. Elke andere fout stopt meteen.
+laad() {
+    poging=0
+    until fout="$(PGOPTIONS='-c lock_timeout=5s' psql -q -v ON_ERROR_STOP=1 -U "$GEBRUIKER" -d "$DB" \
+                  -f "/pentest-db/$1" 2>&1 >/dev/null)"; do
+        poging=$((poging + 1))
+        case "$fout" in *"lock timeout"*|*"deadlock detected"*) ;; *) poging=99 ;; esac
+        if [ "$poging" -ge 12 ]; then echo "$fout" | grep -v NOTICE >&2; return 1; fi
+        echo "migreer: $1: een tabel is in gebruik, straks opnieuw (poging $poging)"
+        sleep 5
+    done
+}
 for f in schema.sql seed.sql seed_web.sql seed_hardening.sql; do
     echo "migreer: $f"
-    psql -q -v ON_ERROR_STOP=1 -U "$GEBRUIKER" -d "$DB" -f "/pentest-db/$f" >/dev/null
+    laad "$f"
 done
 echo "migreer: klaar"

@@ -111,6 +111,9 @@ as release notes; the app shows them on *About & updates*.
 
 ### Fixed
 
+- **Loading the database schema** during an update no longer removes and re-creates the triggers that
+  guard destructive runs, waits at most five seconds for a table that is in use (then lets go and tries
+  again) so the app keeps answering, and runs one at a time when two services start together.
 - **Linux installer**: works for a user in the `docker` group. It used to stop with a message about the
   firewall, because Docker Compose could not read `.env`. Secrets added to an old `.env` always get their
   own line, and there is a clear message when Docker cannot be installed automatically.
