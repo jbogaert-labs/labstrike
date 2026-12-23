@@ -92,7 +92,7 @@ services:
     # Host-netwerk: bereikt de eigen netwerken (scans) en Ollama op 127.0.0.1 van de
     # host, zoals de andere Lokale-AI-plugins. Poort via PORT, adres via BIND_ADDRESS.
     network_mode: host
-    command: ["sh", "-c", "exec uvicorn backend.main:app --host \"$$BIND_ADDRESS\" --port \"$$PORT\" --no-proxy-headers"]
+    command: ["sh", "-c", "exec uvicorn backend.main:app --host \"$$BIND_ADDRESS\" --port \"$$PORT\" --no-proxy-headers --no-server-header --timeout-keep-alive 75 --timeout-graceful-shutdown 5"]
     depends_on:
       migrate:
         condition: service_completed_successfully
