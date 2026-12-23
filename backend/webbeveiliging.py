@@ -258,14 +258,12 @@ def _foutpagina(scope, sleutel: str, status: int, **velden) -> HTMLResponse:
     web/locales (fout.<sleutel>.titel / .tekst, fout.naar_dashboard); velden worden
     door i18n.t ingevuld en daarna ge-escapet."""
     from html import escape
-    from . import i18n
+    from . import foutpagina, i18n
     taal = _taal(scope)
-    titel = escape(i18n.t(f"fout.{sleutel}.titel", taal))
+    titel = i18n.t(f"fout.{sleutel}.titel", taal)
     tekst = escape(i18n.t(f"fout.{sleutel}.tekst", taal, **velden))
     terug = escape(i18n.t("fout.naar_dashboard", taal))
-    return HTMLResponse(f"<!doctype html><meta charset='utf-8'><title>{titel}</title>"
-                        f"<h1>{titel}</h1><p>{tekst}</p><p><a href='/'>{terug}</a></p>",
-                        status_code=status)
+    return foutpagina.pagina(titel, f"<p>{tekst}</p><p><a href='/'>{terug}</a></p>", status, taal)
 
 
 async def _te_groot(scope, receive, send, grens: int) -> None:
@@ -297,6 +295,9 @@ class WebBeveiligingMiddleware:
             await self.app(scope, receive, send)
             return
 
+        from starlette.requests import Request
+        from . import uiterlijk
+        uiterlijk.huidig_thema.set(uiterlijk.thema_van(Request(scope)))
         gestart = False
 
         async def send_met_headers(bericht):

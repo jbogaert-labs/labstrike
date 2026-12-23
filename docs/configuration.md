@@ -33,7 +33,7 @@ under *About & updates* → *Appearance*, for everyone:
 - **Accent colour** for buttons, links and borders. Links and borders are adjusted per mode where
   needed, so they stay readable.
 - **Background**: one picture (PNG, JPEG or WebP, up to 5 MB). It can be turned off without losing it.
-- **Logo** at the top of each page (PNG, JPEG or WebP, up to 1 MB).
+- **Logo** at the top of each page and on the sign-in page (PNG, JPEG or WebP, up to 1 MB).
 
 These are stored in the database, so they are part of a backup. The style of client reports is
 separate and is set per engagement.

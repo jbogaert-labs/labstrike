@@ -8,10 +8,10 @@
 #          - rol 'beheer' (alles) of 'lezen' (kijken, niets wijzigen);
 #          - uitschakelen zonder te wissen (het actielogboek blijft kloppen).
 #        Beheer gebeurt met een script in de container, niet via de webpagina:
-#          python -m backend.lokale_accounts aanmaken <naam> [--rol lezen]
-#          python -m backend.lokale_accounts wachtwoord <naam>
-#          python -m backend.lokale_accounts mfa-opnieuw <naam>
-#          python -m backend.lokale_accounts ontgrendelen <naam>
+#          python -m backend.lokale_accounts create <naam> [--role read]
+#          python -m backend.lokale_accounts password <naam>
+#          python -m backend.lokale_accounts mfa-reset <naam>
+#          python -m backend.lokale_accounts unlock <naam>
 #          python -m backend.lokale_accounts uitschakelen|inschakelen <naam>
 #          python -m backend.lokale_accounts lijst
 #
@@ -484,9 +484,14 @@ _ACTIEF_SEC = 15
 _actief_cache: dict[str, tuple[float, str | None]] = {}
 
 
+class RolOnbekend(Exception):
+    """De database antwoordt niet, dus of het account nog actief is, is niet te zeggen."""
+
+
 def actieve_rol(naam: str) -> str | None:
     """Rol van een actief lokaal account, of None (bestaat niet of uitgeschakeld).
-    Bij een DB-fout: None (fail-closed: liever opnieuw inloggen dan te veel rechten)."""
+    Bij een DB-fout: RolOnbekend. De aanroeper weigert dan het verzoek (fail-closed) maar
+    houdt de sessie: een korte storing is geen reden om iedereen uit te loggen."""
     nu = time.monotonic()
     hit = _actief_cache.get(naam)
     if hit and nu - hit[0] < _ACTIEF_SEC:
@@ -494,8 +499,8 @@ def actieve_rol(naam: str) -> str | None:
     try:
         rijen = db.query("SELECT rol FROM lokale_gebruikers WHERE naam = %s AND NOT uitgeschakeld", (naam,))
         rol = rijen[0]["rol"] if rijen else None
-    except Exception:
-        return None
+    except Exception as e:
+        raise RolOnbekend(type(e).__name__) from e
     if len(_actief_cache) > 1000:
         _actief_cache.clear()
     _actief_cache[naam] = (nu, rol)

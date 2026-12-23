@@ -235,3 +235,34 @@ def test_database_weg_geeft_de_standaardstijl(monkeypatch):
 def test_terug_blijft_op_deze_site(terug, pad):
     from backend.uiterlijk_web import eigen_pad
     assert eigen_pad(terug) == pad
+
+
+# ------------------------------------------------ loginpagina en andere losse pagina's
+def test_losse_pagina_zonder_keuze_heeft_niets_extra(monkeypatch):
+    from backend import foutpagina
+    monkeypatch.setattr(u, "instellingen", u._leeg)
+    tekst = foutpagina.pagina("T", "<p>x</p>", 400).body.decode()
+    assert "stylesheet" not in tekst and "<img" not in tekst and 'data-thema="donker"' in tekst
+    # Elke kleur heeft een eigen waarde als terugval.
+    assert not re.findall(r"var\(--[a-z0-9-]+\)", tekst)
+
+
+def test_losse_pagina_werkt_ook_als_de_huisstijl_stuk_is(monkeypatch):
+    from backend import foutpagina
+
+    def stuk():
+        raise RuntimeError("stuk")
+    monkeypatch.setattr(u, "losse_pagina", stuk)
+    r = foutpagina.pagina("T", "<p>x</p>", 500)
+    assert r.status_code == 500 and "<p>x</p>" in r.body.decode()
+
+
+@db_nodig
+def test_loginpagina_volgt_thema_kleur_en_logo(c):
+    c.post("/beheer/huisstijl/accent", data={"kleur": "#ffcc00"})
+    _upload(c, "logo", PNG)
+    c.cookies.set("thema", "licht")
+    tekst = c.get("/auth/aanmelden").text
+    assert 'data-thema="licht"' in tekst and "/static/thema.css?v=" in tekst and "/huisstijl.css?v=" in tekst
+    assert 'class="logo" src="/huisstijl/logo?v=' in tekst
+    assert "/static/thema.css" in auth.OPEN_PADEN

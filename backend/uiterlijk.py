@@ -23,6 +23,7 @@ import hashlib
 import re
 import threading
 import time
+from contextvars import ContextVar
 from pathlib import Path
 
 from markupsafe import Markup
@@ -270,6 +271,19 @@ def thema_kop() -> Markup:
 def logo_url() -> str:
     h = instellingen()["logo"]
     return f"/huisstijl/logo?v={h}" if h else ""
+
+
+# Het thema van het lopende verzoek, voor pagina's zonder sjabloon (login, vergrendeld, fout).
+# Gezet door de buitenste middleware (webbeveiliging.py).
+huidig_thema: ContextVar[str] = ContextVar("thema", default=STANDAARD_THEMA)
+
+
+def losse_pagina() -> tuple[str, str, str]:
+    """(thema, extra voor in <head>, logo) voor een pagina zonder sjabloon. Zonder eigen
+    keuze is de head leeg: die pagina's moeten ook werken als er iets stuk is."""
+    thema = huidig_thema.get()
+    kop = str(thema_kop()) if thema != STANDAARD_THEMA or css() else ""
+    return thema, kop, logo_url()
 
 
 def thema_van(request) -> str:

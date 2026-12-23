@@ -102,6 +102,8 @@ as release notes; the app shows them on *About & updates*.
 
 ### Fixed
 
+- **Sign-in, locked and error pages are readable on a phone**, all in the same layout. The locked
+  page links to the first steps in the documentation.
 - **The rollback after a destructive run is no longer skipped** (when the target allows rollback), also
   when something unexpected goes wrong in between (database restart, full disk) or when its permission is withdrawn
   during the run. The rollback now comes before the AI assessment. If a run is aborted before its
@@ -126,6 +128,8 @@ as release notes; the app shows them on *About & updates*.
   after a rollback is shown on the target page.
 - **Report**: *confirmed by retest* only appears for findings that are resolved, and the trend no longer
   compares with the same report in the other language.
+- **A short database outage no longer signs out local accounts.** The dashboard shows that it is
+  temporarily unavailable and continues with the same session.
 - **Notifications**: findings that arrive within the quiet period are sent together afterwards instead
   of never; closing a finding or archiving a target also closes its problem; an engagement or weekly
   notification survives an outage of the notification server or of the app.

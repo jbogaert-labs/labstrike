@@ -61,7 +61,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from starlette.datastructures import URL
 
-from . import i18n, stuurtekens
+from . import foutpagina, i18n, stuurtekens
 from .config import config
 from .logging_setup import log
 
@@ -78,7 +78,7 @@ _log = log("auth")
 # een melder heeft geen account; enkel contact + beleid, geen interne gegevens.
 OPEN_PADEN = {"/auth/login", "/auth/callback", "/auth/logout", "/auth/lokaal", "/auth/aanmelden",
               # Huisstijl: de loginpagina toont de kleur, het logo en de achtergrond.
-              "/huisstijl.css", "/huisstijl/logo", "/huisstijl/achtergrond",
+              "/static/thema.css", "/huisstijl.css", "/huisstijl/logo", "/huisstijl/achtergrond",
               "/health", "/metrics", "/.well-known/security.txt", "/security.txt"}
 # Noodrem: enkel AANzetten van de kill-switch. Mag in elke stand zonder login.
 STOP_PAD = "/scheduler/stop"
@@ -737,15 +737,8 @@ _STOP_FORM = ('<form method="post" action="/scheduler/stop" style="margin:16px 0
 # -----------------------------------------------------------------------------
 # Middleware: elke request behalve /auth/* vereist een geldige sessie
 # -----------------------------------------------------------------------------
-_FOUT_HTML = """<!doctype html><html lang="{taal}"><head><meta charset="utf-8">
-<title>{titel}</title><style>body{{font-family:system-ui,sans-serif;background:#14171c;
-color:#e6e6e6;max-width:640px;margin:60px auto;padding:0 16px}}a{{color:#9ecbff}}
-code{{background:#262b35;padding:1px 6px;border-radius:5px}}</style></head>
-<body><h1>{titel}</h1>{body}</body></html>"""
-
-
 def _pagina(titel: str, body: str, status: int, taal: str = "en") -> HTMLResponse:
-    return HTMLResponse(_FOUT_HTML.format(titel=titel, body=body, taal=taal), status_code=status)
+    return foutpagina.pagina(titel, body, status, taal)
 
 
 # Tweetaligheid (16-12): de fout-, vergrendel- en loginpagina's in de taal van de
@@ -842,7 +835,18 @@ class AuthMiddleware:
         if gebruiker is not None and not pg and not verlopen and gebruiker.get("via") == "lokaal":
             from starlette.concurrency import run_in_threadpool
             from . import lokale_accounts
-            rol = await run_in_threadpool(lokale_accounts.actieve_rol, str(gebruiker.get("gebruikersnaam") or ""))
+            try:
+                rol = await run_in_threadpool(lokale_accounts.actieve_rol, str(gebruiker.get("gebruikersnaam") or ""))
+            except lokale_accounts.RolOnbekend:
+                # De database is even weg: niets tonen, maar de sessie wel houden. Vroeger
+                # was iedereen met een lokaal account na een korte storing uitgelogd.
+                if pad == STOP_PAD and methode == "POST":
+                    await self.app(scope, receive, send)
+                    return
+                taal = _taal_scope(scope)
+                await _pagina(_tt(taal, "auth.storing"), _tt(taal, "auth.storing_uitleg") + _STOP_FORM
+                              + _terug(taal, "/"), 503, taal)(scope, receive, send)
+                return
             if rol is None:
                 verlopen = True
             elif rol != gebruiker.get("rol"):
@@ -991,10 +995,10 @@ def callback(request: Request, code: str = "", state: str = "", error: str = "")
         return _pagina(_tt(taal, "auth.geweigerd"), _tt(taal, "auth.geweigerd_uitleg") + weer, 403, taal)
     # O8: compare_digest op bytes. Met een str vol niet-ASCII-tekens ('state=é')
     # gooit het een TypeError: dat werd een 500 in plaats van "Login verlopen".
-    if (not flow or not code or not state or len(state) > 200 or len(code) > 2000
+    if (not isinstance(flow, dict) or not code or not state or len(state) > 200 or len(code) > 2000
             or not secrets.compare_digest(state.encode("utf-8"),
                                           str(flow.get("state", "")).encode("utf-8"))
-            or time.time() - float(flow.get("ts", 0)) > _FLOW_MAX_SEC):
+            or time.time() - _sessie_getal(flow.get("ts")) > _FLOW_MAX_SEC):
         _log.warning("login-callback met ongeldige/verlopen state geweigerd")
         return _pagina(_tt(taal, "auth.verlopen"), _tt(taal, "auth.verlopen_uitleg") + weer, 400, taal)
 
@@ -1082,13 +1086,12 @@ _LOKAAL_FORM = """<form method="post" action="/auth/lokaal" autocomplete="on">
 
 def _lokaal_pagina(next_pad: str, naam: str = "", fout: str = "", status: int = 200,
                    taal: str = "en") -> HTMLResponse:
-    body = (f'<p style="color:#ffb4ab">{html.escape(fout)}</p>' if fout else "")
+    body = (f'<p class="fout">{html.escape(fout)}</p>' if fout else "")
     if not ontbrekende_config():
         # V3: beide keuzes op één pagina. Authentik bovenaan (de gewone weg), het lokale
         # formulier eronder (altijd: ook als Authentik of de proxy plat ligt).
         body += ('<p><a href="/auth/login?' + html.escape(urlencode({"next": next_pad}), quote=True)
-                 + '" style="display:inline-block;background:#2b5bd7;color:#fff;padding:8px 14px;'
-                 'border-radius:6px;text-decoration:none;font-weight:700">'
+                 + '" class="knop">'
                  + html.escape(_tt(taal, "auth.via_authentik")) + "</a></p><p>"
                  + html.escape(_tt(taal, "auth.of_lokaal")) + "</p>")
     body += _LOKAAL_FORM.format(next=html.escape(next_pad, quote=True), naam=html.escape(naam, quote=True),
