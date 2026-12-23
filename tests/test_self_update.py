@@ -12,6 +12,7 @@
 # =============================================================================
 import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -222,6 +223,102 @@ def test_nooit_midden_in_een_run(box):
     assert code == 1 and box.head() == box.v1
     assert box.status()["fase"] == "mislukt" and "niets gewijzigd" in box.status()["stap"]
     assert not any("up -d" in c or "stop" in c or "pg_dump" in c for c in calls)
+
+
+def _bezig_na_de_build(box):
+    """De eerste vraag zegt vrij; zodra de orchestrator gebouwd is, loopt er een run."""
+    docker = box.bin / "docker"
+    docker.write_text(docker.read_text().replace(
+        '[ -e "$BEZIG" ] && cat "$BEZIG"', 'grep -q "compose build orchestrator" "$CALLS" && echo 1 || echo 0'))
+
+
+def test_run_die_tijdens_het_bouwen_begint_blijft_ongemoeid(box):
+    """Blijft het na de build bezet, dan raakt de updater de app, de database en de
+    attacker niet aan: een rollback zou de run midden in een aanval afbreken."""
+    _bezig_na_de_build(box)
+    box.verzoek("v1.1.0")
+    code, calls, err = box.draai()
+    assert code == 1 and box.head() == box.v1, err
+    assert not any("up -d" in c or " stop " in c or "_terugzetten" in c or "ON_ERROR_STOP" in c for c in calls)
+    assert calls[-2:] == ["compose build attacker", "compose build orchestrator"]   # de oude images terug
+    assert calls.count("compose build orchestrator") == 2
+    st = box.status()
+    assert st["fase"] == "mislukt" and st["stap"] == "er loopt nog een run of cyclus - niets gewijzigd"
+
+
+def test_mislukte_build_raakt_de_app_niet_aan(box):
+    docker = box.bin / "docker"
+    docker.write_text(docker.read_text().replace("#!/bin/sh\n", '#!/bin/sh\n[ "$*" = "compose build orchestrator" ] && exit 1\n'))
+    box.verzoek("v1.1.0")
+    code, calls, _ = box.draai()
+    assert code == 1 and box.head() == box.v1
+    assert not any("up -d" in c or " stop " in c or "_terugzetten" in c for c in calls)
+    assert box.status()["stap"] == "bouwen mislukt - niets gewijzigd"
+
+
+def test_volgorde_bouwen_stoppen_schema_starten(box):
+    box.verzoek("v1.1.0")
+    code, calls, err = box.draai()
+    assert code == 0, err
+    volgorde = [next(i for i, c in enumerate(calls) if t in c) for t in (
+        "build attacker", "build orchestrator", "stop orchestrator", "ON_ERROR_STOP",
+        "--force-recreate attacker", "--force-recreate orchestrator")]
+    assert volgorde == sorted(volgorde)
+
+
+def test_onderbroken_tijdens_het_bouwen_zet_de_checkout_terug(box):
+    docker = box.bin / "docker"
+    docker.write_text(docker.read_text().replace(
+        "#!/bin/sh\n", '#!/bin/sh\n[ "$*" = "compose build orchestrator" ] && { pkill -TERM -o -f "bash $SELF"; sleep 0.3; }\n'))
+    box.verzoek("v1.1.0")
+    code, calls, _ = box.draai(SELF=str(SCRIPT))
+    assert code == 143 and box.head() == box.v1 and not any("up -d" in c for c in calls)
+
+
+# --- Het autonome venster -------------------------------------------------------------
+@pytest.mark.parametrize("start, eind, minuut, bezet", [
+    (45, 60, 39, False), (45, 60, 40, True), (45, 60, 59, True), (45, 60, 0, False),
+    (0, 60, 30, False), (5, 55, 30, False),          # breed: enkel echte runs tellen
+    (0, 15, 57, True), (0, 15, 54, False),           # de marge valt in het vorige uur
+    (30, 60, 35, True), (50, 40, 45, False), (45, 70, 50, False),   # ongeldig = dicht
+])
+def test_venster(box, start, eind, minuut, bezet):
+    (box.stack / "config" / "config.env").write_text(
+        f"SCHEDULER_ENABLED=true\nSCHEDULER_WINDOW_START_MIN={start}\nSCHEDULER_WINDOW_END_MIN={eind}\n")
+    box.verzoek("v1.1.0")
+    code, _, err = box.draai(NU_MINUUT=f"{minuut:02d}")
+    assert (code == 1) is bezet, err
+    if bezet:
+        assert box.status()["stap"] == (f"het autonome venster (:{start:02d}-:{eind % 60:02d}) is open "
+                                        "of begint bijna - niets gewijzigd")
+
+
+def test_breed_venster_wacht_wel_op_een_run(box):
+    (box.stack / "config" / "config.env").write_text(
+        "SCHEDULER_ENABLED=true\nSCHEDULER_WINDOW_START_MIN=0\nSCHEDULER_WINDOW_END_MIN=60\n")
+    (box.tmp / "bezig").write_text("1\n")
+    box.verzoek("v1.1.0")
+    assert box.draai()[0] == 1 and "run of cyclus" in box.status()["stap"]
+
+
+def test_elke_stap_heeft_een_engelse_vertaling():
+    """Een nieuwe stap in het script zonder vertaling valt hier door de mand."""
+    from backend import i18n
+    tekst = SCRIPT.read_text()
+    stappen = re.findall(r'\bstatus (?:bezig|mislukt|geweigerd) "([^"]+)"', tekst)
+    stappen += re.findall(r'\bweiger "[^"]*"\s*(?:\\\n\s*)?"([^"]+)"', tekst)
+    redenen = re.findall(r'\bterugzetten "([^"]+)"', tekst) + re.findall(r"terugzetten \"(.+?)\"' ERR", tekst)
+    redenen += ["er loopt nog een run of cyclus", "het autonome venster (:45-:00) is open of begint bijna"]
+    assert len(stappen) > 15 and len(redenen) >= 5
+    uit = []
+    for s in stappen:
+        for r in (redenen if "$reden" in s or "$1" in s or "$BEZET_REDEN" in s else [""]):
+            s2 = re.sub(r"\$(reden|1\b|BEZET_REDEN)", lambda _: r, s).replace("$LINENO", "12")
+            uit.append(re.sub(r"\$\{[^}]*\}|\$[A-Z]+", "v1.2.3", s2))
+    for zin in (z for z in uit if z != "v1.2.3" and not z.startswith("$")):
+        en = i18n.reden(zin, "en")
+        assert en != zin, zin
+        assert not re.search(r"\b(niet|naar|een|geen|mislukt|wachten|venster|regel)\b", en), (zin, en)
 
 
 def test_poort_uit_env(box):

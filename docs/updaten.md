@@ -78,11 +78,15 @@ confirmation checkbox). What happens (`deploy/self-update.sh`):
 3. Only the requested tag is fetched. It must exist in origin, point to a commit on origin's
    default branch and, when this installation already knew the tag, still point to the same
    commit. See [Verifying releases](#verifying-releases).
-4. Checkout of the tag, schema + seeds (idempotent), rebuild of the orchestrator. The update
-   never restarts the app in the middle of a run or the autonomous window: it waits for up to
-   22 minutes, and changes nothing if a run is still going then.
+4. Checkout of the tag and **build** of the new images, while the app keeps running. Then the
+   update waits for up to 22 minutes until no run or cycle is in progress and the autonomous
+   window is not open or about to start. Still busy, or the build failed? Then only the checkout
+   goes back: the app, the database and the run in progress are left alone. A window that leaves
+   less than 15 minutes per hour (for example `0`-`60`) is ignored here; the update then only
+   waits for real runs and cycles.
+   Once it is quiet: stop the app, schema + seeds (idempotent), start the new version.
 5. **Health check**: `/health` must return 200 with the new commit within 2 minutes.
-6. If step 4 or 5 fails: **automatic rollback** (old commit, database from the dump,
+6. If something fails after the app was stopped: **automatic rollback** (old commit, database from the dump,
    rebuild, health check again). The database is only swapped after the dump was read
    completely. The status is shown on the page.
 

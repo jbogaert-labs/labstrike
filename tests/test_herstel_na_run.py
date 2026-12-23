@@ -106,6 +106,25 @@ def test_rollback_voor_de_ai(nep, monkeypatch):  # noqa: F811
     assert bij_ai == [1] and len(nep.rollbacks) == 1
 
 
+@pytest.mark.parametrize("uitkomst", [
+    dict(UITKOMST), {**UITKOMST, "exit_code": 1}, {**UITKOMST, "gestopt": True, "stopreden": "x"},
+    runner.engine.EngineError("container weg")])
+def test_rollback_voor_de_eindstatus(nep, monkeypatch, uitkomst):  # noqa: F811
+    """Valt de app tijdens het terugrollen weg, dan staat de run nog op 'bezig': enkel zo
+    zet de watchdog het doel op slot en houdt de cleanup het terugrolpunt."""
+    def aanval(*a, **k):
+        if isinstance(uitkomst, Exception):
+            raise uitkomst
+        return dict(uitkomst)
+    monkeypatch.setattr(runner, "run_attack", aanval)
+    bij_rollback = []
+    monkeypatch.setattr(runner.proxmox, "rollback_snapshot", lambda *a: bij_rollback.append(list(nep.sql)))
+    runner.execute_run(_doel(), DESTRUCTIEF)
+    assert len(bij_rollback) == 1
+    assert not any("finished_at" in q for q in bij_rollback[0])
+    assert any("finished_at" in q for q in nep.sql)
+
+
 # ---------------------------------------------------------------- (5) cycluslog
 def test_cyclus_sluit_logregel_na_een_fout(cyclus, monkeypatch):  # noqa: F811
     sql = []
@@ -121,15 +140,13 @@ def test_cyclus_sluit_logregel_na_een_fout(cyclus, monkeypatch):  # noqa: F811
 
 
 # ---------------------------------------------------------------- (6) hertest-lus
-@pytest.mark.parametrize("destructief, subnet, rollback_fout, onbereikbaar, verwacht", [
-    (False, "10.0.250.0/24", None, True, {"EXP-ro2"}),              # destructief uit: enkel read-only
-    (True, "10.0.250.0/24", None, True, {"EXP-ro2", "EXP-in", "EXP-ex"}),
-    (True, "10.0.99.0/24", None, True, {"EXP-ro2"}),                # buiten het wegwerp-VLAN
-    (True, "10.0.250.0/24", "mislukt", True, {"EXP-ro2"}),          # vorige rollback mislukt
-    (True, "10.0.250.0/24", None, False, set()),                    # alles draaide al
-])
+# Bereikbaar: alles draaide al. Onbereikbaar: ook een hertest kan er niets zien.
+@pytest.mark.parametrize("onbereikbaar", [True, False])
+@pytest.mark.parametrize("destructief, subnet, rollback_fout", [
+    (False, "10.0.250.0/24", None), (True, "10.0.250.0/24", None),
+    (True, "10.0.99.0/24", None), (True, "10.0.250.0/24", "mislukt")])
 def test_hertest_in_de_cyclus_blijft_binnen_de_grenzen(cyclus, monkeypatch, destructief,  # noqa: F811
-                                                       subnet, rollback_fout, onbereikbaar, verwacht):
+                                                       subnet, rollback_fout, onbereikbaar):
     checks = [EXPLOITS[0], {"id": "EXP-ro2", "destructiveness": "read-only"}, *EXPLOITS[1:]]
     cyclus.doelen = [{**WEGWERP, "rollback_fout": rollback_fout}]
 
@@ -147,7 +164,7 @@ def test_hertest_in_de_cyclus_blijft_binnen_de_grenzen(cyclus, monkeypatch, dest
     monkeypatch.setattr(scheduler.hertest, "hertest_target",
                         lambda tid, enkel, max_sec: gezien.append((enkel, max_sec())) or {})
     scheduler._run_cycle("auto")
-    assert gezien == [(verwacht, 600)]
+    assert gezien == [(set(), 600)]
 
 
 def test_hertest_target_volgt_enkel_en_max_sec(monkeypatch):
