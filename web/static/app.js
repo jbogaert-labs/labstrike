@@ -244,10 +244,10 @@
   // (8) Huisstijl: de kiezer, het hexveld en de drie RGB-velden volgen elkaar, en de
   // pagina toont de kleur meteen. Bewaren doet pas de knop. Knoptekst: zelfde regel als
   // backend/uiterlijk.py (luminantie boven 0,179 = bijna zwart, anders wit).
-  var kies = document.querySelector("[data-kleurkiezer]");
-  if (kies) {
+  var kleurblok = document.querySelector("[data-kleurkiezer]");
+  if (kleurblok) {
     var veld = document.getElementById("kleur"), hex = document.getElementById("kleur-hex");
-    var kanalen = kies.querySelectorAll("[data-kanaal]");
+    var kanalen = kleurblok.querySelectorAll("[data-kanaal]");
     var toon = function (kleur, voorbeeld) {
       var rgb = [1, 3, 5].map(function (i) { return parseInt(kleur.substr(i, 2), 16); });
       veld.value = kleur;
