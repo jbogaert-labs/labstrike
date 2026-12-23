@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_sla_randen.py  -  SLA-termijn met rare waarden (backlog R1)
+# tests/test_sla_randen.py  -  SLA-termijn met rare waarden
 # =============================================================================
 # WAT:   (1) SLA_DAGEN met een vreemd cijfer ('²', Arabisch-Indisch), een negatief,
 #            leeg of enorm getal: nooit een crash, enorm wordt begrensd;

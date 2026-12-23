@@ -76,7 +76,7 @@ def test_auto_zonder_login_is_vergrendeld(geen_oidc):
     c = TestClient(_app())
     # PT-01: vergrendeld = enkel de instelpagina, geen dashboard-inhoud meer.
     r = c.get("/")
-    assert r.status_code == 403 and "lokale_accounts aanmaken" in r.text and "ok" != r.text
+    assert r.status_code == 403 and "lokale_accounts create" in r.text and "ok" != r.text
     r = c.post("/run")
     assert r.status_code == 403 and "Vergrendeld" in r.text
     assert "/scheduler/stop" in r.text              # STOP-knop op de weigerpagina
@@ -103,13 +103,13 @@ def test_forward_auth_van_vertrouwde_proxy(geen_oidc):
     _modus(geen_oidc, "auto")
     geen_oidc.setattr(config, "AUTH_PROXY_IPS", ["10.0.0.5/32"])
     proxy = TestClient(_met_client(_app(), "10.0.0.5"))
-    h = {"X-authentik-username": "jonas", "X-authentik-groups": "admins|pentest"}
+    h = {"X-authentik-username": "alice", "X-authentik-groups": "admins|pentest"}
     # Zonder AUTH_BEHEER_GROUPS is een SSO-gebruiker alleen-lezen (PT-18): geen beheer.
     geen_oidc.setattr(config, "AUTH_BEHEER_GROUPS", [])
     assert proxy.post("/run", headers=h).status_code == 403
     geen_oidc.setattr(config, "AUTH_BEHEER_GROUPS", ["admins"])
     assert proxy.post("/run", headers=h).status_code == 200
-    assert proxy.get("/wie", headers=h).json()["actor"] == "ui:jonas"
+    assert proxy.get("/wie", headers=h).json()["actor"] == "ui:alice"
     # Zonder header via de proxy: nog steeds vergrendeld.
     assert proxy.post("/run").status_code == 403
     # Geen cookie met de login: een volgende request zonder header is niet ingelogd
@@ -121,7 +121,7 @@ def test_forward_auth_header_van_elders_genegeerd(geen_oidc):
     _modus(geen_oidc, "auto")
     geen_oidc.setattr(config, "AUTH_PROXY_IPS", ["10.0.0.5/32"])
     lan = TestClient(_met_client(_app(), "10.0.10.77"))
-    r = lan.post("/run", headers={"X-authentik-username": "jonas"})
+    r = lan.post("/run", headers={"X-authentik-username": "alice"})
     assert r.status_code == 403
 
 

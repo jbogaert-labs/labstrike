@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_ntfy_grenzen.py  -  ntfy met Unicode en lange tekst (backlog Q3)
+# tests/test_ntfy_grenzen.py  -  ntfy met Unicode en lange tekst
 # =============================================================================
 # WAT:   (1) titel en tekst worden afgekapt op BYTES (UTF-8), niet op tekens, en
 #            nooit midden in een teken; afgekapt = ' …' achteraan;

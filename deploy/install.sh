@@ -11,7 +11,7 @@
 #             wachtwoord, en een aparte map keys/ (700) voor de sleutels die de app maakt;
 #          4. start de stack (docker compose up -d --build) en toont de URL.
 #        Idempotent: een bestaande config/config.env blijft staan.
-# WAAROM: Jonas 13-12 (publieke release): eenvoudige installatie met één regel:
+# WAAROM (publieke release): eenvoudige installatie met één regel:
 #          curl -fsSL https://raw.githubusercontent.com/<org>/pentesting/main/deploy/install.sh | sh
 # VEILIG: geen secrets in uitvoer of log; enkel POSIX sh; stopt bij de eerste fout.
 # Omgeving: REPO_URL, INSTALL_DIR (standaard ./orchestrator), APP_TAAL (en|nl),

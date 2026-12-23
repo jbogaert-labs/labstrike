@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_json_altijd_geldig.py  -  JSON-uitvoer altijd geldige JSON (backlog Q1)
+# tests/test_json_altijd_geldig.py  -  JSON-uitvoer altijd geldige JSON
 # =============================================================================
 # WAT:   (1) jsonveilig.dumps: NaN/oneindig (float en Decimal) -> null, Decimal ->
 #            getal, datum/tijd -> ISO 8601, set/tuple -> lijst, bytes -> hex;

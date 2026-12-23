@@ -1,5 +1,5 @@
 # =============================================================================
-# backend/sla.py  -  Termijn per bevinding volgens ernst (backlog D1)
+# backend/sla.py  -  Termijn per bevinding volgens ernst
 # =============================================================================
 # WAT:   Elke OPEN bevinding krijgt een termijn: de handmatige deadline als die er
 #        is, anders "eerst gezien + SLA_DAGEN[ernst]" (standaard KRITIEK 7, HOOG 30,
@@ -15,11 +15,11 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime, timedelta
-from zoneinfo import ZoneInfo
 
+from . import tijdzone
 from .config import config
 
-_BE = ZoneInfo("Europe/Brussels")
+_TZ = tijdzone.ZONE      # ingestelde tijdzone (TIMEZONE)
 BIJNA_DAGEN = 7
 # R1: bovengrens per ernst (10 jaar). WAAROM: SLA_DAGEN=HOOG=99999999 liet
 # "eerst gezien + dagen" overlopen (OverflowError) en het dashboard crashen.
@@ -44,7 +44,7 @@ def sla_dagen() -> dict[str, int]:
 
 def _als_datum(waarde) -> date | None:
     if isinstance(waarde, datetime):
-        return (waarde.astimezone(_BE) if waarde.tzinfo else waarde).date()
+        return (waarde.astimezone(_TZ) if waarde.tzinfo else waarde).date()
     if isinstance(waarde, date):
         return waarde
     # R1: een datum als tekst ('2026-12-01' of een ISO-tijd), bv. uit een JSON-

@@ -10,7 +10,7 @@
 #        (5) "scan mislukt" (prioriteit 4): alle mislukte scans in één probleem, opgelost
 #            bij de volgende geslaagde run; binnen een cyclus één melding;
 #        (6) de echte DB-opslag (meld_problemen) en de pagina /instellingen/meldingen.
-# WAAROM: centraal meldingsysteem (Jonas 8/12/2026): vaste probleem-ID + Opgelost,
+# WAAROM: centraal meldingsysteem (8/12/2026): vaste probleem-ID + Opgelost,
 #        herhalingen bundelen, vaste prioriteitentabel, geen infra-meldingen.
 # =============================================================================
 import os

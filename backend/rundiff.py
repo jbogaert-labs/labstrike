@@ -15,7 +15,7 @@
 #        Daarnaast geeft de runner elke run-uitkomst door (run_resultaat): mislukte
 #        scans worden één probleem "scan mislukt" (prioriteit 4).
 # WAAROM: de meeste runs (zeker de autonome cyclus) vinden steeds hetzelfde. Een
-#        melding per run zou ruis zijn; Jonas wil alleen weten wat veranderde.
+#        melding per run zou ruis zijn; de beheerder wil alleen weten wat veranderde.
 #
 # BUNDELEN: binnen 'with gebundeld(...)' (scheduler-cyclus, hertest van een doel)
 #        verzamelen we alle verschillen en run-uitkomsten en werken we op het einde

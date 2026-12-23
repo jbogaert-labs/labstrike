@@ -38,7 +38,7 @@ BRANCH="${DEPLOY_BRANCH:-main}"                        # welke branch volgen we 
 LOG_FILE="${LOG_FILE:-/var/log/orchestrator-deploy.log}"
 LOCK_FILE="${LOCK_FILE:-/tmp/orchestrator-deploy.lock}"
 PAUSE_FILE="${PAUSE_FILE:-$STACK_DIR/deploy/DEPLOY_PAUSE}"
-# Backlog L4: commit van de laatst GELUKTE deploy zolang een update niet af is.
+# Commit van de laatst GELUKTE deploy zolang een update niet af is.
 # WAAROM: de checkout wordt vóór de rebuild al gereset. Mislukte de build, dan zag de
 # volgende tik HEAD == origin/main en deed hij niets meer: de box bleef op de oude
 # image hangen tot iemand FORCE=1 draaide. Met dit bestand vergelijkt de volgende tik
@@ -138,7 +138,7 @@ log "checkout nu op $(git rev-parse HEAD)."
 # --- Security-bundel 13-12: dubbele sleutels in config.env melden ------------
 # WAAROM: een env-merge plakte SCHEDULER_ENABLED/INCLUDE_DESTRUCTIVE er twee keer in;
 # docker neemt stil de laatste. Enkel MELDEN (sleutelnamen, nooit waarden): dit script
-# raakt config.env nooit aan (zie kop). Opruimen doet Jonas met --schrijf.
+# raakt config.env nooit aan (zie kop). Opruimen doet de beheerder met --schrijf.
 if command -v python3 >/dev/null 2>&1 && [[ -f config/config.env ]]; then
     python3 scripts/config_ontdubbel.py config/config.env 2>&1 | sed 's/^/    /' | grep DUBBEL \
         | tee -a "$LOG_FILE" >&2 || true

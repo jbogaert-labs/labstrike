@@ -105,7 +105,7 @@ def test_activeren_toestemming_stoppen(c):
     r = c.get(f"/opdrachten/{eid}/toestemming")
     assert r.status_code == 200 and r.content == pdf
     assert r.headers["content-disposition"].startswith("attachment")
-    # Backlog G2: de download staat in het actielogboek, met naam + hash, zonder pad.
+    # De download staat in het actielogboek, met naam + hash, zonder pad.
     from backend import db
     log = db.query("SELECT * FROM action_log WHERE actie = 'opdracht.toestemming_download' "
                    "AND doel = %s ORDER BY id DESC LIMIT 1", (f"opdracht {eid}",))
@@ -143,7 +143,7 @@ def test_import_en_archief_van_onbekende_opdracht(c):
 
 
 def test_banner_nu_open_of_dicht(c):
-    """Backlog F8: de banner zegt of er nu iets mag draaien, en wanneer weer."""
+    """De banner zegt of er nu iets mag draaien, en wanneer weer."""
     from backend import db, engagements
     eid = _nieuw(c, eigen_omgeving="aan", toestemming_notitie="eigen lab")
     _q(c.post(f"/opdrachten/{eid}/activeer"))
@@ -162,7 +162,7 @@ def test_banner_nu_open_of_dicht(c):
 
 
 def test_dashboard_toont_nu_open_of_dicht(c):
-    """Backlog G7: dezelfde 'Nu open / Nu dicht' als op /opdrachten, op het dashboard."""
+    """Dezelfde 'Nu open / Nu dicht' als op /opdrachten, op het dashboard."""
     from backend import engagements
     eid = _nieuw(c, eigen_omgeving="aan", toestemming_notitie="eigen lab")
     _q(c.post(f"/opdrachten/{eid}/activeer"))

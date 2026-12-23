@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_crosssite_randen.py  -  Randen van de cross-site-controle (backlog N4)
+# tests/test_crosssite_randen.py  -  Randen van de cross-site-controle
 # =============================================================================
 # WAT:   webbeveiliging.beoordeel() met hoofdletters in Origin/Host, de standaard-
 #        poort aan één kant, IPv6-hosts, IDN (punycode), een Referer zonder Origin,

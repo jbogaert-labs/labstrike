@@ -1,0 +1,11 @@
+{#- Statusblok zolang er een aanval of AI-sweep loopt (GET /live, ook in index.html en
+    target.html). app.js ververst enkel dit blok, zodat een half ingevuld formulier op de
+    pagina blijft staan. -#}
+{% if live.runs or live.sweep %}
+<div class="live-blok" role="status" style="background:var(--blauw-vlak-5);color:var(--blauw-tekst);border:1px solid var(--blauw-rand);border-radius:8px;padding:8px 12px;margin:0 0 12px;font-size:14px;overflow-wrap:anywhere">
+  {% for r in live.runs %}
+  <div>● <a href="/runs/{{ r.id }}" style="color:inherit">{{ r.exploit_naam|_w }}</a> · {{ r.ip }}{% if r.started_at %} · {{ _t('live.sinds', tijd=r.started_at|bt('%H:%M:%S')) }}{% endif %}{% if r.voortgang_fase %} · {{ r.voortgang_fase|_w }}{% endif %}</div>
+  {% endfor %}
+  {% if live.sweep %}<div>● {{ _t('live.sweep') }} · {{ _t('idx.x_van_y', x=live.sweep.beoordeeld, y=live.sweep.gevonden) }}</div>{% endif %}
+</div>
+{% endif %}

@@ -1,11 +1,11 @@
 # =============================================================================
 # backend/infra_proxmox.py  -  Module Proxmox-API
 # =============================================================================
-# WAT:   Controleert Jonas' eigen Proxmox VE-cluster:
+# WAT:   Controleert je eigen Proxmox VE-cluster:
 #          netwerk (zonder token): TLS van de API op 8006, spiceproxy (3128) en
 #            rpcbind (111) bereikbaar; zwaar ook pvedaemon (85, hoort enkel lokaal)
 #            en VNC (5900);
-#          API (met een READ-ONLY API-token dat Jonas zelf invult):
+#          API (met een READ-ONLY API-token dat de beheerder zelf invult):
 #            - versie (CPE + einde ondersteuning: PVE 7 sinds 07-2024, PVE 8 sinds 08-2026);
 #            - gebruikers zonder 2FA (root@pam = hoog), tokens zonder privilege-
 #              scheiding of zonder vervaldatum;
@@ -14,7 +14,7 @@
 #            - firewall van de cluster uit of met inkomend beleid ACCEPT;
 #            - PBS-opslag zonder client-side encryptie;
 #            - zwaar: firewall per VM/CT en openstaande pakketupdates per node.
-# WAAROM: Jonas' voorstel 2 (13-12). Wie de Proxmox-API heeft, heeft elke VM.
+# WAAROM: voorstel 2 (13-12). Wie de Proxmox-API heeft, heeft elke VM.
 # VEILIG: enkel GET-verzoeken. Nooit inloggen met een wachtwoord, nooit /access/ticket.
 #        Aanrader: een token met de rol PVEAuditor op '/', privilege-scheiding aan.
 #        Het token staat in een 600-bestand (kern) en gaat enkel als header mee; de

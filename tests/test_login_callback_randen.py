@@ -53,7 +53,7 @@ def test_error_kan_geen_logregel_vervalsen(omgeving, caplog):  # noqa: F811
 
 
 @pytest.mark.parametrize("claims, naam", [
-    ({"preferred_username": "jonas\nINFO login: admin", "name": "J\x1b[31m"}, "jonas INFO login: admin"),
+    ({"preferred_username": "alice\nINFO login: admin", "name": "J\x1b[31m"}, "alice INFO login: admin"),
     ({"preferred_username": "\x00\x07", "email": None}, "u-123"),
     ({"preferred_username": "ﬀ" * 300}, "ﬀ" * 100),
 ])
@@ -64,3 +64,14 @@ def test_naam_uit_token_schoon(omgeving, claims, naam):  # noqa: F811
     html = c.get("/ik").text
     assert f"ui:{naam}" in html
     assert "\x1b" not in html and "\x07" not in html
+
+
+@pytest.mark.parametrize("flow", [{"state": "s", "ts": "abc"}, {"state": "s", "ts": None}, {"state": "s", "ts": {}},
+                                  "geen dict", ["s"]])
+def test_onleesbare_flow_telt_als_verlopen(flow):
+    from starlette.requests import Request
+    from backend import auth
+    req = Request({"type": "http", "method": "GET", "path": "/auth/callback", "query_string": b"",
+                   "headers": [(b"cookie", b"taal=nl")], "session": {"oidc_flow": flow}})
+    r = auth.callback(req, code="c", state="s")
+    assert r.status_code == 400 and "verlopen" in r.body.decode()

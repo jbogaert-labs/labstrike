@@ -1,5 +1,5 @@
 # =============================================================================
-# backend/kpi.py  -  Kerncijfers voor de KPI-kop van het dashboard (backlog D3)
+# backend/kpi.py  -  Kerncijfers voor de KPI-kop van het dashboard
 # =============================================================================
 # WAT:   Eén rij getallen bovenaan het dashboard: open kritiek / hoog, over termijn
 #        (D1), nieuw de laatste 7 dagen, gemiddelde hardening-score (enkel doelen

@@ -11,7 +11,7 @@
 #        Elke tool draait via 'docker exec' in een eigen, lichte container
 #        (pentest-scanner, resp. pentest-zap), nooit in de Kali-attacker. De uitvoer
 #        wordt hier geparsed tot bevindingen in het formaat van webpentest.Run.vind.
-# WAAROM: Jonas (logreview 13-12): dieper scannen zonder Kali-image en zonder iets
+# WAAROM: dieper scannen zonder Kali-image en zonder iets
 #        kapot te maken. Een eigen container met enkel deze tools is klein, draait
 #        als niet-root, zonder extra capabilities, read-only, en kan niets anders.
 # VEILIG:
@@ -418,7 +418,7 @@ def parse_nmap(xml_tekst: str) -> tuple[list[dict], list[dict]]:
 #        - whatweb: technologie- en versieherkenning met aggression 1 ("stealthy"): één
 #          GET per doel (plus hooguit twee redirects), dezelfde last als een browser.
 #          Versies met een gekende CPE gaan naar de CVE-verrijking, net als nmap -sV.
-# WAAROM: Jonas (18-12): extra pentest-scans die niets kapot kunnen maken. dig zat al in
+# WAAROM: extra pentest-scans die niets kapot kunnen maken. dig zat al in
 #        de image (dnsutils); whatweb is een klein Debian-pakket.
 # VEILIG: geen van beide stuurt payloads, probeert logins of schrijft iets. De dns-tool
 #        draait enkel voor een publieke DNS-naam (nooit voor een IP of een intern

@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_scheduler_veel_doelen.py  -  Scheduler met 50 doelen (backlog T4)
+# tests/test_scheduler_veel_doelen.py  -  Scheduler met 50 doelen
 # =============================================================================
 # WAT:   een autonome cyclus over 50 doelen x 2 read-only checks, met een nepklok
 #        die per run vooruit loopt (de echte venster-functies rekenen mee):

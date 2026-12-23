@@ -78,7 +78,7 @@ def test_middleware_uit_te_zetten(monkeypatch):
 
 
 def test_csp_scripts_enkel_van_onszelf():
-    # Backlog B6: geen 'unsafe-inline' meer voor scripts (alles in /static/app.js).
+    # Geen 'unsafe-inline' meer voor scripts (alles in /static/app.js).
     csp = dict(wb._headers_nu())[b"content-security-policy"].decode()
     script_src = next(d for d in csp.split(";") if d.strip().startswith("script-src"))
     assert script_src.strip() == "script-src 'self'"
@@ -91,7 +91,7 @@ def test_static_app_js_bereikbaar():
 
 
 def test_hsts_enkel_achter_https(monkeypatch):
-    """Backlog E8: HSTS enkel als AUTH_COOKIE_SECURE=true (dashboard achter HTTPS);
+    """HSTS enkel als AUTH_COOKIE_SECURE=true (dashboard achter HTTPS);
     op plain http :8090 nooit. Zonder includeSubDomains/preload."""
     monkeypatch.setattr(config, "AUTH_COOKIE_SECURE", False)
     assert "strict-transport-security" not in _client().get("/").headers

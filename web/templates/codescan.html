@@ -7,25 +7,25 @@
   SAFE:  only a project slug is posted; scope is checked again server-side in
          backend/codescan.py. No own JavaScript (CSP script-src 'self').
 #}
-<html lang="{{ ui_taal() }}">
+<html lang="{{ ui_taal() }}" data-thema="{{ ui_thema() }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {% if bezig %}<meta http-equiv="refresh" content="15">{% endif %}
   <title>{{ _t('cs.kop') }} · LabStrike</title>
+  {{ thema_kop() }}
   <style>
-    :root { color-scheme: dark; }
-    body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: var(--pagina); color: var(--tekst); }
     main { max-width: 1100px; margin: 0 auto; padding: 16px; }
-    a { color: #9ecbff; }
-    .muted { color: #9aa4b2; font-size: 13px; }
-    .ok { color: #3fb950; } .bad { color: #ff7b72; } .warn { color: #e3b341; }
+    a { color: var(--link); }
+    .muted { color: var(--gedempt); font-size: 13px; }
+    .ok { color: var(--groen-tekst); } .bad { color: var(--rood-tekst-2); } .warn { color: var(--geel-tekst); }
     table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 6px 0 14px; }
-    th, td { text-align: left; padding: 6px; border-bottom: 1px solid #2a2f3a; vertical-align: top; }
-    code { background: #161a22; padding: 1px 4px; border-radius: 4px; }
-    button { background: #1f6feb; color: #fff; border: 0; border-radius: 6px; padding: 6px 12px; font-weight: 600; }
-    button.stop { background: #a33; }
-    button[disabled] { background: #2a2f3a; color: #9aa4b2; }
+    th, td { text-align: left; padding: 6px; border-bottom: 1px solid var(--rand); vertical-align: top; }
+    code { background: var(--kaart); padding: 1px 4px; border-radius: 4px; }
+    button { background: var(--accent); color: var(--accent-op); border: 0; border-radius: 6px; padding: 6px 12px; font-weight: 600; }
+    button.stop { background: var(--stop); color: var(--stop-op); }
+    button[disabled] { background: var(--grijs-vlak); color: var(--gedempt); }
   </style>
 </head>
 <body>

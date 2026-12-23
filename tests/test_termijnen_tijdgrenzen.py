@@ -9,7 +9,7 @@
 #        (3) weekoverzicht: maandag 08:00 Brusselse tijd in winter- en zomertijd,
 #            weekgrenzen als lokale middernacht (23 en 25 uur in de omschakelweek),
 #            en de week van 1 januari.
-# WAAROM: de box draait in UTC, Jonas leest in Brusselse tijd. Een termijn die een
+# WAAROM: de box draait in UTC, de beheerder leest in Brusselse tijd. Een termijn die een
 #        dag verschuift, maakt een bevinding te vroeg of te laat "over termijn".
 # =============================================================================
 from datetime import date, datetime, timedelta, timezone

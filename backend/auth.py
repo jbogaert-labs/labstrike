@@ -19,7 +19,7 @@
 # WAAROM: de UI kan aanvallen starten, de scheduler stilleggen en bevindingen
 #        afhandelen. Voor echte klantopdrachten mag dat niet open op het LAN staan.
 #        Authentik is de bestaande identity-provider in de homelab. Daarnaast bestaan
-#        lokale accounts met verplichte MFA (V1-V3, principe Jonas 1-12: SSO is een
+#        lokale accounts met verplichte MFA (V1-V3, principe 1-12: SSO is een
 #        toevoeging, lokale login blijft altijd werken).
 #
 # VEILIG ONTWERP:
@@ -71,12 +71,14 @@ _log = log("auth")
 # Bewust exacte paden (geen prefix-match), zodat er niets 'meeglipt'.
 # /health: zonder login, zodat monitoring en de deploy-timer kunnen checken of de
 # box draait. Geeft enkel ok/fout per onderdeel, geen IP's of secrets (gezondheid.py).
-# /metrics (backlog D4) beschermt zichzelf met een eigen bearer-token (metrics.py).
+# /metrics beschermt zichzelf met een eigen bearer-token (metrics.py).
 # /auth/lokaal (V2): de lokale login moet bereikbaar zijn zonder sessie, net als /auth/login.
 # /auth/aanmelden (V3): de keuzepagina (Authentik of lokaal), ook zonder sessie.
 # /.well-known/security.txt + /security.txt (webcheck 13-12 punt 12): RFC 9116,
 # een melder heeft geen account; enkel contact + beleid, geen interne gegevens.
 OPEN_PADEN = {"/auth/login", "/auth/callback", "/auth/logout", "/auth/lokaal", "/auth/aanmelden",
+              # Huisstijl: de loginpagina toont de kleur, het logo en de achtergrond.
+              "/static/thema.css", "/huisstijl.css", "/huisstijl/logo", "/huisstijl/achtergrond",
               "/health", "/metrics", "/.well-known/security.txt", "/security.txt"}
 # Noodrem: enkel AANzetten van de kill-switch. Mag in elke stand zonder login.
 STOP_PAD = "/scheduler/stop"
@@ -270,7 +272,7 @@ def proxy_gebruiker(scope) -> dict | None:
 
 
 # -----------------------------------------------------------------------------
-# Sessieversie: "alle sessies intrekken" (backlog D5)
+# Sessieversie: "alle sessies intrekken"
 # -----------------------------------------------------------------------------
 _SV_CACHE_SEC = 15
 _sv_lock = threading.Lock()
@@ -410,7 +412,7 @@ def lokaal_mogelijk() -> bool:
 def vergrendeld() -> bool:
     """Staat het dashboard in alleen-lezen omdat er GEEN enkele manier is om in te
     loggen (stand auto, OIDC onvolledig én geen lokaal account)? Voor de banner.
-    WAAROM (V3, principe Jonas 1-12): lokale login is een volwaardige login; zonder
+    WAAROM (V3, principe 1-12): lokale login is een volwaardige login; zonder
     Authentik-config maar met een lokaal account hoort het dashboard gewoon te werken."""
     return (config.AUTH_ENABLED and config.AUTH_MODUS != "aan" and bool(ontbrekende_config())
             and not lokaal_mogelijk())
@@ -438,9 +440,9 @@ def _actor_van(g: dict | None) -> str | None:
     if not g:
         return None
     # V4: een lokaal account is een andere identiteit dan een SSO-gebruiker met
-    # dezelfde naam. De bron staat dus in de actor: 'ui:lokaal:jonas' vs 'ui:jonas'.
+    # dezelfde naam. De bron staat dus in de actor: 'ui:lokaal:alice' vs 'ui:alice'.
     # WAAROM: anders vallen twee verschillende mensen in het actielogboek en bij
-    # "mijn bevindingen" samen zodra Authentik iemand "jonas" noemt.
+    # "mijn bevindingen" samen zodra Authentik iemand "alice" noemt.
     if g.get("via") == "lokaal" and g.get("token"):
         # V5: een API-token van een lokaal account: zichtbaar als API, niet als klik.
         return "api:lokaal:" + str(g.get("gebruikersnaam") or "?")[:90]
@@ -455,7 +457,7 @@ def actor_uit_scope(scope) -> str | None:
 
 
 def actor(request: Request) -> str:
-    """Korte naam voor audit-logs ('ui:jonas'). Zonder login: 'ui' (zoals vroeger)."""
+    """Korte naam voor audit-logs ('ui:alice'). Zonder login: 'ui' (zoals vroeger)."""
     return actor_uit_scope(request.scope) or "ui"
 
 
@@ -590,10 +592,10 @@ def mag_beheren_request(request: Request) -> bool:
 
 
 def eigen_namen(g: dict | None) -> set[str]:
-    """Backlog E9: alle namen waaronder een bevinding "van mij" kan staan (veld
+    """Alle namen waaronder een bevinding "van mij" kan staan (veld
     eigenaar is vrije tekst): gebruikersnaam, e-mail, het deel vóór de @, de
     volledige naam en de actor-vorm 'ui:<naam>'. Kleine letters. Leeg zonder login.
-    WAAROM zo ruim: mensen typen als eigenaar 'jonas', 'Jonas B.' of een e-mail;
+    WAAROM zo ruim: mensen typen als eigenaar 'alice', 'Alice B.' of een e-mail;
     zonder vaste koppeling met Authentik is een exacte match op één veld te streng."""
     if not g:
         return set()
@@ -636,7 +638,7 @@ def _eigen_tokens(g: dict | None) -> list[dict] | None:
 
 
 def wie_ben_ik(request: Request) -> dict:
-    """Alles wat de "wie ben ik"-pagina (/ik, backlog B11) toont: de gebruiker, zijn
+    """Alles wat de "wie ben ik"-pagina (/ik) toont: de gebruiker, zijn
     Authentik-groepen, welke daarvan beheerrecht geven, de rol die daaruit volgt,
     wanneer de sessie verloopt en in welke login-stand het dashboard staat.
     WAAROM: rollen komen uit groepen in Authentik. Zonder deze pagina kon je enkel
@@ -684,12 +686,13 @@ def wie_ben_ik(request: Request) -> dict:
 # Over & updates (13-12): je eigen taal kiezen (enkel een cookie) en "Nu controleren"
 # (leest enkel GitHub Releases) wijzigen niets aan de app, dus ook voor alleen-lezen.
 TAAL_PAD = "/taal"
+THEMA_PAD = "/thema"      # idem: enkel een cookie van de bezoeker zelf
 # PT-01: in de vergrendelde stand blijven enkel statische bestanden (CSS/JS, geen
 # gegevens) open naast OPEN_PADEN, STOP en de taalkeuze.
 _STATIC_PREFIX = "/static/"
 _ALLEEN_LEZEN_TOEGELATEN = {"/auth/logout", "/scheduler/killswitch", STOP_PAD,
                             "/ik/koppelen", "/ik/ontkoppelen", "/ik/tokens", "/ik/tokens/intrekken",
-                            TAAL_PAD, "/beheer/over/controleer"}
+                            TAAL_PAD, THEMA_PAD, "/beheer/over/controleer"}
 
 
 def _log_geweigerd(gebruiker: dict | None, scope) -> None:
@@ -756,7 +759,7 @@ def _terug(taal: str, naar: str = "/") -> str:
 
 def _sessie_getal(waarde) -> float:
     """Getal uit de sessie (login_ts, sv). Ontbreekt het: 0. Ongeldig: -1.
-    Backlog S6: float('abc') of int(None) gaf een 500 i.p.v. "opnieuw inloggen". De
+    Float('abc') of int(None) gaf een 500 i.p.v. "opnieuw inloggen". De
     cookie is ondertekend, maar na een sleutel- of formaatwijziging kan er toch iets
     vreemds in staan; dat moet als verlopen tellen, nooit als fout.
     WAAROM 0 en -1: login_ts 0 of -1 = heel oud = verlopen. sv ontbreekt bij sessies
@@ -818,7 +821,7 @@ class AuthMiddleware:
         # AUTH_SESSION_MAX_UUR geldig is, hoe actief je ook bent.
         verlopen = (gebruiker is not None and not pg and
                     time.time() - _sessie_getal(sessie.get("login_ts")) > config.AUTH_SESSION_MAX_UUR * 3600)
-        # Backlog D5: ingetrokken = de sessie draagt een oudere sessieversie dan de DB.
+        # Ingetrokken = de sessie draagt een oudere sessieversie dan de DB.
         # Sessies van vóór deze wijziging hebben geen 'sv' en gelden als versie 0.
         if gebruiker is not None and not pg and not verlopen:
             from starlette.concurrency import run_in_threadpool
@@ -832,7 +835,18 @@ class AuthMiddleware:
         if gebruiker is not None and not pg and not verlopen and gebruiker.get("via") == "lokaal":
             from starlette.concurrency import run_in_threadpool
             from . import lokale_accounts
-            rol = await run_in_threadpool(lokale_accounts.actieve_rol, str(gebruiker.get("gebruikersnaam") or ""))
+            try:
+                rol = await run_in_threadpool(lokale_accounts.actieve_rol, str(gebruiker.get("gebruikersnaam") or ""))
+            except lokale_accounts.RolOnbekend:
+                # De database is even weg: niets tonen, maar de sessie wel houden. Vroeger
+                # was iedereen met een lokaal account na een korte storing uitgelogd.
+                if pad == STOP_PAD and methode == "POST":
+                    await self.app(scope, receive, send)
+                    return
+                taal = _taal_scope(scope)
+                await _pagina(_tt(taal, "auth.storing"), _tt(taal, "auth.storing_uitleg") + _STOP_FORM
+                              + _terug(taal, "/"), 503, taal)(scope, receive, send)
+                return
             if rol is None:
                 verlopen = True
             elif rol != gebruiker.get("rol"):
@@ -881,10 +895,10 @@ class AuthMiddleware:
             # eerste account maakt, plus de STOP-knop. Statische bestanden (CSS/JS,
             # geen gegevens) en de taalkeuze (enkel een cookie) blijven open, zodat
             # die pagina in de eigen taal te lezen is.
-            if methode in ("GET", "HEAD") and pad.startswith(_STATIC_PREFIX):
+            if methode in ("GET", "HEAD") and (pad.startswith(_STATIC_PREFIX) or pad.startswith("/huisstijl")):
                 await self.app(scope, receive, send)
                 return
-            if pad == TAAL_PAD and methode == "POST":
+            if pad in (TAAL_PAD, THEMA_PAD) and methode == "POST":
                 await self.app(scope, receive, send)
                 return
             taal = _taal_scope(scope)
@@ -981,10 +995,10 @@ def callback(request: Request, code: str = "", state: str = "", error: str = "")
         return _pagina(_tt(taal, "auth.geweigerd"), _tt(taal, "auth.geweigerd_uitleg") + weer, 403, taal)
     # O8: compare_digest op bytes. Met een str vol niet-ASCII-tekens ('state=é')
     # gooit het een TypeError: dat werd een 500 in plaats van "Login verlopen".
-    if (not flow or not code or not state or len(state) > 200 or len(code) > 2000
+    if (not isinstance(flow, dict) or not code or not state or len(state) > 200 or len(code) > 2000
             or not secrets.compare_digest(state.encode("utf-8"),
                                           str(flow.get("state", "")).encode("utf-8"))
-            or time.time() - float(flow.get("ts", 0)) > _FLOW_MAX_SEC):
+            or time.time() - _sessie_getal(flow.get("ts")) > _FLOW_MAX_SEC):
         _log.warning("login-callback met ongeldige/verlopen state geweigerd")
         return _pagina(_tt(taal, "auth.verlopen"), _tt(taal, "auth.verlopen_uitleg") + weer, 400, taal)
 
@@ -1046,16 +1060,16 @@ def callback(request: Request, code: str = "", state: str = "", error: str = "")
         request.session["gebruiker"]["lokaal_account"] = gekoppeld
     request.session["login_ts"] = time.time()
     request.session["sid"] = nieuwe_sid()   # deep scan 20-12: revocable on logout
-    # Backlog D5: huidige sessieversie (vers uit de DB) in de ondertekende cookie.
+    # Huidige sessieversie (vers uit de DB) in de ondertekende cookie.
     request.session["sv"] = sessie_versie(vers=True)
     _log.info("login: %s", gebruikersnaam)
     return RedirectResponse(_veilig_next(flow.get("next")), status_code=303)
 
 
 # -----------------------------------------------------------------------------
-# Lokale login (backlog V2): gebruiker + wachtwoord + MFA, los van Authentik
+# Lokale login: gebruiker + wachtwoord + MFA, los van Authentik
 # -----------------------------------------------------------------------------
-# WAAROM: Jonas (1-12) "Authentik/LDAP is een toevoeging, geen omzetting". Ligt
+# WAAROM: "Authentik/LDAP is een toevoeging, geen omzetting". Ligt
 # Authentik of de proxy plat, dan moet een beheerder nog altijd binnen kunnen.
 # Velden: 'wachtwoord' en 'mfa_token' vallen onder de geheime veldnamen van het
 # actielogboek (zie actielog._GEHEIM_WOORD) en komen er dus als *** in.
@@ -1072,13 +1086,12 @@ _LOKAAL_FORM = """<form method="post" action="/auth/lokaal" autocomplete="on">
 
 def _lokaal_pagina(next_pad: str, naam: str = "", fout: str = "", status: int = 200,
                    taal: str = "en") -> HTMLResponse:
-    body = (f'<p style="color:#ffb4ab">{html.escape(fout)}</p>' if fout else "")
+    body = (f'<p class="fout">{html.escape(fout)}</p>' if fout else "")
     if not ontbrekende_config():
         # V3: beide keuzes op één pagina. Authentik bovenaan (de gewone weg), het lokale
         # formulier eronder (altijd: ook als Authentik of de proxy plat ligt).
         body += ('<p><a href="/auth/login?' + html.escape(urlencode({"next": next_pad}), quote=True)
-                 + '" style="display:inline-block;background:#2b5bd7;color:#fff;padding:8px 14px;'
-                 'border-radius:6px;text-decoration:none;font-weight:700">'
+                 + '" class="knop">'
                  + html.escape(_tt(taal, "auth.via_authentik")) + "</a></p><p>"
                  + html.escape(_tt(taal, "auth.of_lokaal")) + "</p>")
     body += _LOKAAL_FORM.format(next=html.escape(next_pad, quote=True), naam=html.escape(naam, quote=True),
@@ -1217,9 +1230,9 @@ async def lokaal_login(request: Request):
 
 
 # -----------------------------------------------------------------------------
-# Koppelen met een lokaal account (backlog V4): enkel expliciet, met bevestiging
+# Koppelen met een lokaal account: enkel expliciet, met bevestiging
 # -----------------------------------------------------------------------------
-# WAAROM: principe Jonas (1-12): een SSO-login neemt nooit vanzelf een bestaand
+# WAAROM: principe 1-12: een SSO-login neemt nooit vanzelf een bestaand
 # account over. Koppelen kan enkel vanuit een Authentik-sessie, met opnieuw het
 # wachtwoord én een verse MFA-code van het lokale account. Ontkoppelen vraagt
 # dezelfde bevestiging (of het beheerscript: 'ontkoppelen <naam>').
@@ -1283,7 +1296,7 @@ async def ik_ontkoppelen(request: Request):
 
 
 # -----------------------------------------------------------------------------
-# API-tokens beheren in "Wie ben ik" (backlog V5)
+# API-tokens beheren in "Wie ben ik"
 # -----------------------------------------------------------------------------
 # Enkel vanuit een lokale browser-login (niet met een token zelf: een gelekt token
 # mag geen nieuwe tokens maken). Aanmaken vraagt opnieuw wachtwoord + MFA-code:
@@ -1378,17 +1391,17 @@ def logout(request: Request):
 def log_status_bij_opstart() -> None:
     """Eén duidelijke logregel bij het opstarten over de login-toestand."""
     if not config.AUTH_ENABLED:
-        _log.warning("LOGIN STAAT UIT (AUTH_ENABLED=false): het dashboard en de API "
-                     "zijn zonder login bereikbaar voor iedereen op het netwerk.")
+        _log.warning("SIGN-IN IS OFF (AUTH_ENABLED=false): anyone on the network can open the "
+                     "dashboard and the API without signing in.")
         return
     for net in config.WEB_PROXY_IPS:
         try:
             if ipaddress.ip_network(net, strict=False).prefixlen == 0:
                 raise ValueError
         except ValueError:
-            _log.error("WEB_PROXY_IPS: ongeldige of te brede waarde %r genegeerd", net)
+            _log.error("WEB_PROXY_IPS: invalid or too wide value %r ignored", net)
     if config.AUTH_PROXY_IPS:
-        _log.info("forward-auth actief: header %s vertrouwd van %s",
+        _log.info("forward auth active: header %s trusted from %s",
                   config.AUTH_PROXY_USER_HEADER, ", ".join(config.AUTH_PROXY_IPS))
         # Docker-netwerk (172.16.0.0/12) als 'proxy' vertrouwen is gevaarlijk: met de
         # userland-proxy van Docker lijkt ELKE LAN-client van daar te komen.
@@ -1396,23 +1409,32 @@ def log_status_bij_opstart() -> None:
         for net in config.AUTH_PROXY_IPS:
             try:
                 if ipaddress.ip_network(net, strict=False).overlaps(docker):
-                    _log.error("AUTH_PROXY_IPS bevat %s (Docker-netwerk): dan kan mogelijk "
-                               "elke client zich als gebruiker voordoen. Gebruik het LAN-IP "
-                               "van NPM.", net)
+                    _log.error("AUTH_PROXY_IPS contains %s (Docker network): any client may then be "
+                               "able to pose as a user. Use the LAN address of the reverse proxy.", net)
             except ValueError:
-                _log.error("AUTH_PROXY_IPS: ongeldige waarde %r genegeerd", net)
+                _log.error("AUTH_PROXY_IPS: invalid value %r ignored", net)
     if not config.AUTH_BEHEER_GROUPS and (config.AUTH_PROXY_IPS or config.AUTH_OIDC_ISSUER):
-        _log.warning("AUTH_BEHEER_GROUPS is leeg: gebruikers via Authentik/forward-auth zijn "
-                     "alleen-lezen (PT-18). Zet een beheergroep om via SSO te kunnen beheren; "
-                     "lokale beheeraccounts werken zoals altijd.")
+        _log.warning("AUTH_BEHEER_GROUPS is empty: users who sign in through Authentik or forward auth "
+                     "are read-only. Set an admin group to manage through SSO; local admin accounts "
+                     "work as always.")
     mist = ontbrekende_config()
     if mist and config.AUTH_MODUS == "auto":
-        _log.warning("login (OIDC) niet volledig ingesteld (%s): dashboard VERGRENDELD "
-                     "(alleen-lezen, STOP werkt)%s.", ", ".join(mist),
-                     " behalve via de forward-auth-proxy" if config.AUTH_PROXY_IPS else "")
+        # Vergrendeld is de app enkel zonder lokaal account; met een account is SSO gewoon
+        # een keuze die je niet gemaakt hebt.
+        try:
+            account = lokaal_mogelijk()
+        except Exception:
+            account = False
+        if account:
+            _log.info("sign-in with local accounts; Authentik (OIDC) is not configured")
+        else:
+            _log.warning("LOCKED: no local account yet and Authentik (OIDC) not configured (%s). The "
+                         "dashboard is view-only and STOP works%s. Create an account: "
+                         "python -m backend.lokale_accounts create <name>", ", ".join(mist),
+                         "; the forward auth proxy can sign in" if config.AUTH_PROXY_IPS else "")
     elif mist:
-        _log.error("AUTH_ENABLED=true maar config onvolledig (%s): dashboard blijft "
-                   "dicht (503) tot dit is ingevuld.", ", ".join(mist))
+        _log.error("AUTH_ENABLED=true but the configuration is incomplete (%s): the dashboard "
+                   "stays closed (503) until it is filled in.", ", ".join(mist))
     else:
-        _log.info("login via Authentik actief (issuer %s, client %s)",
+        _log.info("sign-in through Authentik active (issuer %s, client %s)",
                   config.AUTH_OIDC_ISSUER, config.AUTH_OIDC_CLIENT_ID)

@@ -1,5 +1,5 @@
 # =============================================================================
-# backend/metrics.py  -  /metrics in Prometheus-tekstformaat (backlog D4)
+# backend/metrics.py  -  /metrics in Prometheus-tekstformaat
 # =============================================================================
 # WAT:   Geaggregeerde cijfers voor Prometheus/Grafana: open bevindingen per ernst,
 #        over termijn (D1), runs per status, doelen per doeltype, kill-switch,
@@ -17,9 +17,8 @@ from __future__ import annotations
 
 import secrets
 from datetime import datetime
-from zoneinfo import ZoneInfo
 
-from . import db, scope, sla
+from . import db, scope, sla, tijdzone
 from .config import config
 from .logging_setup import log
 
@@ -61,7 +60,7 @@ def _regel(uit: list, naam: str, help_: str, waarden: list[tuple[dict, float]], 
     uit.append(f"# HELP {naam} {help_}")
     uit.append(f"# TYPE {naam} {soort}")
     for labels, w in waarden:
-        # Backlog L7: labelwaarden escapen volgens het Prometheus-tekstformaat (\\, ", \n).
+        # Labelwaarden escapen volgens het Prometheus-tekstformaat (\\, ", \n).
         # Vandaag zijn het vaste waarden, maar een aanhalingsteken of regeleinde in een
         # threadnaam of versie mocht nooit een extra (verzonnen) meetregel maken.
         lab = ",".join(f'{k}="{_esc(v)}"' for k, v in labels.items())
@@ -128,7 +127,7 @@ def _bevindingen(uit: list) -> None:
         per[f["severity"]] = per.get(f["severity"], 0) + 1
     _regel(uit, "orch_open_bevindingen", "Open findings per severity (targets in scope)",
            [({"ernst": e}, per[e]) for e in ERNSTEN])
-    over = sla.verrijk(open_f, datetime.now(ZoneInfo("Europe/Brussels")).date())
+    over = sla.verrijk(open_f, datetime.now(tijdzone.ZONE).date())
     _regel(uit, "orch_over_termijn", "Open findings past their deadline or SLA", [({}, len(over))])
 
 

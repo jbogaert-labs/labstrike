@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_cve_randen.py  -  Randen van de CVE-/EPSS-verrijking (backlog J10)
+# tests/test_cve_randen.py  -  Randen van de CVE-/EPSS-verrijking
 # =============================================================================
 # WAT:   zonder netwerk (httpx.MockTransport) en zonder DB (nep-db):
 #        (1) NVD 403 (rate-limit zonder sleutel) en 503 gooien een fout (-> backoff

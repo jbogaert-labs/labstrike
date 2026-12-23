@@ -6,26 +6,26 @@
          Download as Markdown.
   REDACTION: no secret values (gitleaks --redact) and no source-code snippets are stored.
 #}
-<html lang="{{ ui_taal() }}">
+<html lang="{{ ui_taal() }}" data-thema="{{ ui_thema() }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {% if run.status in ('wachtrij', 'bezig') %}<meta http-equiv="refresh" content="10">{% endif %}
   <title>{{ _t('cs.run_kop', n=run.id) }} · LabStrike</title>
+  {{ thema_kop() }}
   <style>
-    :root { color-scheme: dark; }
-    body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: var(--pagina); color: var(--tekst); }
     main { max-width: 1200px; margin: 0 auto; padding: 16px; }
-    a { color: #9ecbff; word-break: break-all; }
-    .muted { color: #9aa4b2; font-size: 13px; }
-    .ok { color: #3fb950; } .bad { color: #ff7b72; } .warn { color: #e3b341; }
+    a { color: var(--link); word-break: break-all; }
+    .muted { color: var(--gedempt); font-size: 13px; }
+    .ok { color: var(--groen-tekst); } .bad { color: var(--rood-tekst-2); } .warn { color: var(--geel-tekst); }
     table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 6px 0 14px; }
-    th, td { text-align: left; padding: 5px; border-bottom: 1px solid #2a2f3a; vertical-align: top; }
-    code { background: #161a22; padding: 1px 4px; border-radius: 4px; }
+    th, td { text-align: left; padding: 5px; border-bottom: 1px solid var(--rand); vertical-align: top; }
+    code { background: var(--kaart); padding: 1px 4px; border-radius: 4px; }
     .e { font-weight: 700; padding: 1px 6px; border-radius: 4px; font-size: 12px; text-transform: uppercase; }
-    .e-kritiek { background: #5c0f0f; color: #ffb4b4; } .e-hoog { background: #3a1414; color: #ff7b72; }
-    .e-middel { background: #3a2e10; color: #e3b341; } .e-laag { background: #10263a; color: #9ecbff; }
-    .e-info { background: #1d2027; color: #9aa4b2; }
+    .e-kritiek { background: var(--rood-vlak-2); color: var(--rood-tekst); } .e-hoog { background: var(--rood-vlak); color: var(--rood-tekst-2); }
+    .e-middel { background: var(--geel-vlak-2); color: var(--geel-tekst); } .e-laag { background: var(--blauw-vlak); color: var(--blauw-tekst-info); }
+    .e-info { background: var(--grijs-vlak-2); color: var(--gedempt); }
   </style>
 </head>
 <body>

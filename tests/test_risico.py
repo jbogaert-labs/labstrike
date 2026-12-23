@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_risico.py  -  Geaccepteerd risico met vervaldatum (backlog D2)
+# tests/test_risico.py  -  Geaccepteerd risico met vervaldatum
 # =============================================================================
 # WAT:   datumregels (leeg = maximum, verleden/vandaag/te ver = geweigerd), een
 #        andere status wist de datum, en heropen_verlopen() zet enkel verlopen

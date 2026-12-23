@@ -35,7 +35,7 @@ The workflow prints the image digests (`sha256:...`) in the run summary.
 There is no default account. Create one with MFA (the TOTP secret is shown once):
 
 ```sh
-docker exec -it lai-pentest-orchestrator-1 python -m backend.lokale_accounts aanmaken <name>
+docker exec -it lai-pentest-orchestrator-1 python -m backend.lokale_accounts create <name>
 ```
 
 (Outside Lokale AI the container name depends on your compose project name.)
@@ -49,6 +49,7 @@ full stack.
 | `PORT` | `8091` | Web port (host network) |
 | `BIND_ADDRESS` | `0.0.0.0` | Listen address; `127.0.0.1` = this host only |
 | `APP_TAAL` | `en` | Interface language, `en` or `nl` |
+| `TIMEZONE` | empty | Time zone of the app, for example `Europe/Paris`; empty is UTC |
 | `ORCHESTRATOR_UI_URL` | *(empty)* | Public dashboard URL, for links in notifications |
 | `WEB_TOEGELATEN_ORIGINS` | *(empty)* | Extra origins (comma-separated) when behind a reverse proxy |
 | `WEB_TOEGELATEN_HOSTS` | *(empty)* | Extra host names (comma-separated, `*.domain` allowed) for opening the dashboard by a public DNS name; IP addresses and private names (.lan, .local, ...) always work |

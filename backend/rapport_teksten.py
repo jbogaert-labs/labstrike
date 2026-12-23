@@ -38,6 +38,7 @@ LABELS: dict[str, dict[str, str]] = {
         "h_scope": "Scope en aanpak",
         "h_overzicht": "Overzicht bevindingen",
         "h_bevindingen": "Bevindingen in detail",
+        "h_afgesloten": "Afgesloten bevindingen",
         "h_bijlage": "Bijlage: methode en ernstschaal",
         "totaal_risico": "Totaal risico",
         "systemen": "Geteste systemen",
@@ -63,10 +64,10 @@ LABELS: dict[str, dict[str, str]] = {
         "prioriteit": "Prioriteit",
         "bekende_cves": "Bekende CVE's van deze versie",
         "hertest": "Hertestresultaat",
-        # Backlog E10: trend t.o.v. het vorige rapport.
+        # Trend t.o.v. het vorige rapport.
         "vorig": "Vorig rapport",
         "trend_zin": "Vergeleken met het rapport van {datum}: {nu} open bevinding(en), toen {vorig}.",
-        # Backlog E6: termijn en aanvaard risico.
+        # Termijn en aanvaard risico.
         "termijn": "Termijn",
         "termijn_deadline": "deadline",
         "termijn_sla": "SLA",
@@ -121,6 +122,7 @@ LABELS: dict[str, dict[str, str]] = {
         "h_scope": "Scope and approach",
         "h_overzicht": "Findings overview",
         "h_bevindingen": "Detailed findings",
+        "h_afgesloten": "Closed findings",
         "h_bijlage": "Appendix: method and severity scale",
         "totaal_risico": "Overall risk",
         "systemen": "Systems tested",
@@ -146,10 +148,10 @@ LABELS: dict[str, dict[str, str]] = {
         "prioriteit": "Priority",
         "bekende_cves": "Known CVEs for this version",
         "hertest": "Retest result",
-        # Backlog E10: trend versus the previous report.
+        # Trend versus the previous report.
         "vorig": "Previous report",
         "trend_zin": "Compared with the report of {datum}: {nu} open finding(s), then {vorig}.",
-        # Backlog E6: due date and accepted risk.
+        # Due date and accepted risk.
         "termijn": "Due",
         "termijn_deadline": "deadline",
         "termijn_sla": "SLA",
@@ -200,7 +202,7 @@ CVSS_BAND = {"KRITIEK": "9.0 – 10.0", "HOOG": "7.0 – 8.9", "MIDDEL": "4.0 �
              "LAAG": "0.1 – 3.9", "INFO": "0.0"}
 
 # -----------------------------------------------------------------------------
-# Doeltypes (backlog T8): de DB-waarde is Nederlands ('wegwerp'/'productie') en
+# Doeltypes: de DB-waarde is Nederlands ('wegwerp'/'productie') en
 # stond zo ook in het Engelse rapport. Onbekend = ongewijzigd tonen.
 # -----------------------------------------------------------------------------
 DOELTYPE: dict[str, dict[str, str]] = {
@@ -310,7 +312,7 @@ HERSTEL_PER_MODULE: dict[str, dict[str, str]] = {
         "nl": "Schakel wachtwoordlogin uit (PasswordAuthentication no), gebruik alleen sleutels, zet fail2ban of rate-limiting aan en roteer het getroffen wachtwoord.",
         "en": "Disable password login (PasswordAuthentication no), use keys only, enable fail2ban or rate limiting and rotate the affected password.",
     },
-    # Backlog B3: read-only TLS/SSH-hardening.
+    # Read-only TLS/SSH-hardening.
     "EXP-recon-tls": {
         "nl": "Laat enkel TLS 1.2 en 1.3 toe met moderne ciphers (AES-GCM, ChaCha20), vervang verlopen of zelfondertekende certificaten door een cert van een (interne) CA en gebruik minstens 2048-bit RSA of ECDSA.",
         "en": "Allow only TLS 1.2 and 1.3 with modern ciphers (AES-GCM, ChaCha20), replace expired or self-signed certificates with one from a (internal) CA and use at least 2048-bit RSA or ECDSA.",

@@ -137,11 +137,11 @@ def test_opvolging(bevinding):
     assert "JJJJ-MM-DD" in findings.zet_opvolging("F-i4-1", "piet", "volgende week")["fout"]
     assert findings.zet_opvolging("F-i4-1", "", "")["gewijzigd"] is False       # niets veranderd
     assert _events(db, "opvolging") == []
-    uit = findings.zet_opvolging("F-i4-1", "  piet  ", "2026-12-15", "via mail", door="ui:jonas")
+    uit = findings.zet_opvolging("F-i4-1", "  piet  ", "2026-12-15", "via mail", door="ui:alice")
     assert uit == {"ok": True, "finding_id": "F-i4-1", "gewijzigd": True}
     (ev,) = _events(db, "opvolging")
     assert "eigenaar: — → piet" in ev["detail"] and "deadline: — → 2026-12-15" in ev["detail"]
-    assert ev["door"] == "ui:jonas" and ev["notitie"] == "via mail"
+    assert ev["door"] == "ui:alice" and ev["notitie"] == "via mail"
     findings.zet_opvolging("F-i4-1", "", "")                                    # wissen
     assert "deadline: 2026-12-15 → —" in _events(db, "opvolging")[-1]["detail"]
 

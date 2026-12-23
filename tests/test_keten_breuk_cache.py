@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_keten_breuk_cache.py  -  Ketencache na een breuk (backlog T7)
+# tests/test_keten_breuk_cache.py  -  Ketencache na een breuk
 # =============================================================================
 # WAT:   de logboekpagina onthoudt sinds S3 haar laatste volledige controle. Vindt
 #        een ANDERE controle (/logboek/verifieer, rapport, archief, of een anker dat

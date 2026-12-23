@@ -10,7 +10,7 @@
 #            (lezen = POST geweigerd, beheer = door);
 #        (4) uitschakelen beëindigt een lopende sessie;
 #        (5) het actielogboek bevat het wachtwoord en de code niet.
-# WAAROM: Jonas (1-12): lokale aanmelding met MFA moet altijd werken naast Authentik.
+# WAAROM: lokale aanmelding met MFA moet altijd werken naast Authentik.
 # =============================================================================
 import os
 import time
@@ -147,5 +147,21 @@ def test_db_weg_geeft_geen_500(client, monkeypatch):
     def boem(*a, **k):
         raise RuntimeError("db weg")
     monkeypatch.setattr(db, "query", boem)
-    r = client.post("/auth/lokaal", data={"gebruiker": "jonas", "wachtwoord": W, "mfa_token": "123456"})
+    r = client.post("/auth/lokaal", data={"gebruiker": "alice", "wachtwoord": W, "mfa_token": "123456"})
     assert r.status_code == 503 and "db weg" not in r.text
+
+
+def test_korte_storing_logt_niemand_uit(client, acc, monkeypatch):
+    assert _login(client, acc).status_code == 303
+    echt = db.query
+
+    def boem(sql, *a, **k):
+        if "FROM lokale_gebruikers WHERE naam" in sql:
+            raise RuntimeError("db weg")
+        return echt(sql, *a, **k)
+    la._actief_cache.clear()
+    monkeypatch.setattr(db, "query", boem)
+    for r in (client.get("/ik"), client.post("/x-bestaat-niet")):
+        assert r.status_code == 503 and "Je blijft aangemeld" in r.text and "db weg" not in r.text
+    monkeypatch.setattr(db, "query", echt)
+    assert client.get("/ik").status_code == 200       # dezelfde sessie werkt weer

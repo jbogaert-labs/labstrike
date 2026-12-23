@@ -49,7 +49,7 @@ RAM/GPU nodig. Zet `OLLAMA_URL` in `.env` en `AI_ENABLED=true`.
 ## Eerste stappen
 
 1. Open `http://<host>:8090`. Maak het eerste lokale account (met MFA) in de installatiemap:
-   `docker compose exec orchestrator python -m backend.lokale_accounts aanmaken <naam>`.
+   `docker compose exec orchestrator python -m backend.lokale_accounts create <naam>`.
 2. **Zeg wat van jou is.** Open `/opt/pentest/.env` en zet er
    `WEBPENTEST_ALLOWLIST=app.example.com` in (je eigen hostnamen, gescheiden door komma's). Voor een
    app op een LAN-adres gebruik je `WEBPENTEST_LAN_VIPS=10.0.0.5`. Toepassen met

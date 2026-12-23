@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_herstel.py  -  CVE + herstelvoorstel per bevinding (backlog A3)
+# tests/test_herstel.py  -  CVE + herstelvoorstel per bevinding
 # =============================================================================
 # WAT:   prioriteit (KEV/CVSS/EPSS/ernst), de tekst van het voorstel in NL/EN, de
 #        koppeling bevinding -> softwareversie via host+poort+proto (DB), en dat het

@@ -1,7 +1,7 @@
 # =============================================================================
 # backend/infra_verkeer.py  -  Module Verkeer (Wireshark): passieve verkeersanalyse
 # =============================================================================
-# WAT:   Luistert een begrensde tijd mee met het verkeer van en naar Jonas' eigen hosts
+# WAT:   Luistert een begrensde tijd mee met het verkeer van en naar je eigen hosts
 #        en zoekt daarin met de Wireshark-plugin wireshark/pentest.lua naar:
 #          - logins en wachtwoorden in klare tekst (Telnet, FTP, HTTP Basic, formulieren
 #            via http, POP3/IMAP/SMTP, LDAP simple bind, PostgreSQL, SNMP-community,
@@ -16,7 +16,7 @@
 #        licht: VERKEER_DUUR_SEC vangen (standaard 60 s), enkel verkeer van/naar de doelen.
 #        zwaar: VERKEER_DUUR_ZWAAR_SEC (standaard 10 min) en ook ARP/DHCP/ICMPv6 van het
 #               hele segment (om een vreemde DHCP-server of router te zien).
-# WAAROM: Jonas (18-12): "wireshark plugin met wireshark container en pentest scans
+# WAAROM: "wireshark plugin met wireshark container en pentest scans
 #        daarrond". Actieve scans zien niet wat er over de lijn gaat; een paar minuten
 #        meeluisteren toont meteen welke diensten nog wachtwoorden in klare tekst sturen.
 # VEILIG (niets hiervan is via config te verruimen):
@@ -127,7 +127,7 @@ CATALOGUS = {
         a="Beperk TFTP tot het provisioning-VLAN en zet het uit als het niet nodig is."),
     "syslog-klaretekst": dict(t="Syslog over UDP in klare tekst", e="info", c="klaretekst",
         a="Stuur logs via TLS (RFC 5425) of over een apart beheer-VLAN."),
-    # 19-12: extra regels (Jonas: "nog extra pentest scans")
+    # 19-12: extra regels ("nog extra pentest scans")
     "ftp-anoniem": dict(t="Anonieme FTP-login", e="laag", c="klaretekst",
         a="Zet anonieme FTP uit, tenzij de server bewust publieke bestanden aanbiedt (dan enkel lezen)."),
     "dns-extern": dict(t="DNS rechtstreeks naar een publieke resolver", e="laag", c="naamresolutie",

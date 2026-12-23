@@ -226,7 +226,7 @@ def test_run_by_ids_onbekend(monkeypatch):
 # ---------------------------------------------------------------- (6) K2
 @pytest.mark.parametrize("naam", ["parse_findings", "opslaan"])
 def test_verwerkfout_slaat_rollback_niet_over(nep, monkeypatch, naam):
-    # Backlog K2: vroeger viel deze fout door tot buiten execute_run en liep de
+    # Vroeger viel deze fout door tot buiten execute_run en liep de
     # rollback van het wegwerp-doel niet meer.
     monkeypatch.setattr(runner.findings_mod, naam, _kapot)
     gesloten = []
@@ -253,7 +253,7 @@ def test_zonder_fout_geen_verwerkfout(nep):
 
 # ---------------------------------------------------------------- (7) K3
 def test_bevinding_voor_ander_ip_niet_onder_doel(nep, monkeypatch, caplog):
-    # Backlog K3: een tweede host in de XML (of een leeg/raar host-veld) komt
+    # Een tweede host in de XML (of een leeg/raar host-veld) komt
     # niet onder dit doel en niet in zijn hertest-vergelijking.
     nep.gevonden = [_finding("eigen"), Finding(host="10.0.10.50", port=8006, proto="tcp",
                                                service="https", severity="HOOG", title="vreemd",

@@ -9,7 +9,7 @@
 #          - orchestrator: web-UI + API (Dockerfile.orchestrator).
 #        Alle instellingen komen uit een .env naast dit bestand (Lokale AI schrijft die
 #        uit manifest.json); zie deploy/plugin/README.md voor de lijst.
-# WAAROM: Jonas 13-12: Lokale AI biedt elke dienst als plugin aan en kopieert daarvoor
+# WAAROM: Lokale AI biedt elke dienst als plugin aan en kopieert daarvoor
 #        enkel compose.yml + .env naar de host. De bestaande stack op de eigen box
 #        (git-checkout + docker-compose.yml in de repo-root) blijft ongewijzigd.
 # VEILIG (standaard, bewust niet via .env te wijzigen):
@@ -106,6 +106,7 @@ services:
       PORT: ${PORT:-8091}
       BIND_ADDRESS: ${BIND_ADDRESS:-0.0.0.0}
       APP_TAAL: ${APP_TAAL:-en}
+      TIMEZONE: ${TIMEZONE:-}
       ORCHESTRATOR_UI_URL: ${ORCHESTRATOR_UI_URL:-}
       WEB_TOEGELATEN_ORIGINS: ${WEB_TOEGELATEN_ORIGINS:-}
       WEB_TOEGELATEN_HOSTS: ${WEB_TOEGELATEN_HOSTS:-}

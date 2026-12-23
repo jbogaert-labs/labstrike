@@ -14,10 +14,10 @@ from backend.config import config
 
 
 def test_actor_uit_authentik_sessie():
-    scope = {"session": {"gebruiker": {"gebruikersnaam": "jonas", "sub": "abc"}}}
-    assert actielog._actor_uit_scope(scope, {}) == "ui:jonas"
+    scope = {"session": {"gebruiker": {"gebruikersnaam": "alice", "sub": "abc"}}}
+    assert actielog._actor_uit_scope(scope, {}) == "ui:alice"
     # Zelfde vorm als de audit-trails (finding_events, engagement_events).
-    assert auth.actor_uit_sessie(scope["session"]) == "ui:jonas"
+    assert auth.actor_uit_sessie(scope["session"]) == "ui:alice"
 
 
 def test_valse_header_wordt_genegeerd(monkeypatch):

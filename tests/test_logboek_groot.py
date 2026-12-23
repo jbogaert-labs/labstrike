@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_logboek_groot.py  -  Logboek met veel regels (backlog S3)
+# tests/test_logboek_groot.py  -  Logboek met veel regels
 # =============================================================================
 # WAT:   (1) de logboekpagina controleert de hash-keten volledig hooguit om de
 #            KETEN_VOLLEDIG_S seconden; daartussen enkel de nieuwe rijen;

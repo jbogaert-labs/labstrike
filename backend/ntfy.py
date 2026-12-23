@@ -17,7 +17,7 @@
 #     melding (of hetzelfde probleem, via 'sleutel') hooguit één keer per NTFY_DEDUP_MIN;
 #   - een Click-link naar de juiste pagina van deze UI (link()).
 #
-# CENTRAAL MELDSYSTEEM (Jonas, 8/12/2026): elke melding hoort bij een probleem met een
+# CENTRAAL MELDSYSTEEM (8/12/2026): elke melding hoort bij een probleem met een
 #   vaste probleem-ID (ntfy sequence_id, parameter probleem_id); "Opgelost" met dezelfde
 #   ID sluit hem. Het bijhouden van problemen, bundelen van herhalingen en "Opgelost"
 #   gebeurt in meldproblemen.py. Pentest meldt enkel eigen functionele zaken (nieuwe/
@@ -46,7 +46,7 @@ from .logging_setup import log
 _log = log("ntfy")
 
 # ntfy-prioriteiten: 1=min, 2=low, 3=default, 4=high, 5=urgent.
-# CENTRALE PRIORITEITENTABEL (centraal meldingsysteem, Jonas 8/12/2026, voor ALLE apps):
+# CENTRALE PRIORITEITENTABEL (centraal meldingsysteem, 8/12/2026, voor ALLE apps):
 #   5 = dienst plat / dataverlies (ook 's nachts geluid)
 #   4 = degraded / iets mislukt (bv. back-up of scan mislukt)
 #   3 = waarschuwing

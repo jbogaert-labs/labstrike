@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_engine_randen.py  -  Randen van de aanval-engine (backlog J4)
+# tests/test_engine_randen.py  -  Randen van de aanval-engine
 # =============================================================================
 # WAT:   zonder docker en zonder DB (nep-container, nep-actielogboek):
 #        (1) docker-socket weg en container weg geven EngineError, met een

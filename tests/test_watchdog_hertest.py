@@ -180,9 +180,9 @@ def test_destructieve_hertest_volgt_noodrem_en_venster(ht, monkeypatch):
 def test_read_only_hertest_negeert_venster(ht, monkeypatch):
     from backend import scheduler
     monkeypatch.setattr(scheduler, "in_venster", lambda: pytest.fail("venster bekeken"))
-    assert hertest.hertest_finding("F-1", door="ui:jonas")["ok"]
+    assert hertest.hertest_finding("F-1", door="ui:alice")["ok"]
     assert ht.gestart[0][2] == {"is_hertest": True}
-    assert ht.vastgelegd[0][3] == "ui:jonas"
+    assert ht.vastgelegd[0][3] == "ui:alice"
 
 
 @pytest.mark.parametrize("res, resultaat", [

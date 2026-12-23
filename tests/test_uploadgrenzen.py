@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_uploadgrenzen.py  -  Uploadgrenzen (backlog M8)
+# tests/test_uploadgrenzen.py  -  Uploadgrenzen
 # =============================================================================
 # WAT:   (1) nieuw: een request-body boven WEB_MAX_BODY_BYTES krijgt een 413 vóór
 #            er iets geparst of op schijf gezet wordt: op de Content-Length, én

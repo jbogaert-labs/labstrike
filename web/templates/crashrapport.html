@@ -4,35 +4,35 @@
   WAT:   crashreporter aan/uit + aantal logregels in de export, testcrash, de lijst
          met bewaarde crashes (per vingerafdruk, met teller en traceback), export als
          tekstbestand en "Bug melden op GitHub" (per crash of algemeen).
-  WAAROM: Jonas 19-12. Alle tekst via _t(); geen JavaScript nodig.
+  WAAROM: Alle tekst via _t(); geen JavaScript nodig.
   VEILIG: tracebacks als platte tekst (<pre>, Jinja escapet); enkel beheerders zien de
          crashes en de export. Er gaat niets automatisch naar GitHub: de link opent een
          leeg-ingevuld formulier dat de beheerder zelf naleest en verstuurt.
 #}
-<html lang="{{ ui_taal() }}">
+<html lang="{{ ui_taal() }}" data-thema="{{ ui_thema() }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ _t('crash.titel') }} · LabStrike</title>
+  {{ thema_kop() }}
   <style>
-    :root { color-scheme: dark; }
-    body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: var(--pagina); color: var(--tekst); }
     main { max-width: 960px; margin: 0 auto; padding: 16px; }
-    a { color: #9ecbff; }
-    .muted { color: #9aa4b2; font-size: 13px; }
-    .ok { color: #3fb950; } .bad { color: #ff7b72; } .warn { color: #e3b341; }
-    code { background: #161a22; padding: 1px 4px; border-radius: 4px; }
-    pre { background: #161a22; border: 1px solid #2a2f3a; border-radius: 6px; padding: 10px;
+    a { color: var(--link); }
+    .muted { color: var(--gedempt); font-size: 13px; }
+    .ok { color: var(--groen-tekst); } .bad { color: var(--rood-tekst-2); } .warn { color: var(--geel-tekst); }
+    code { background: var(--kaart); padding: 1px 4px; border-radius: 4px; }
+    pre { background: var(--kaart); border: 1px solid var(--rand); border-radius: 6px; padding: 10px;
           white-space: pre-wrap; word-break: break-word; max-height: 360px; overflow: auto; font-size: 12px; }
-    button, a.knop { background: #161a22; color: #e6e6e6; border: 1px solid #2a2f3a; border-radius: 6px;
+    button, a.knop { background: var(--kaart); color: var(--tekst); border: 1px solid var(--rand); border-radius: 6px;
              padding: 6px 12px; font-size: 14px; text-decoration: none; display: inline-block; cursor: pointer; }
-    button.primair, a.knop.primair { background: #1f6feb; border-color: #1f6feb; }
-    button.gevaar { border-color: #a33; }
-    input[type=number] { width: 90px; background: #161a22; color: #e6e6e6; border: 1px solid #2a2f3a; border-radius: 6px; padding: 5px; }
-    .kader { border: 1px solid #2a2f3a; border-radius: 8px; padding: 12px; margin: 10px 0 16px; }
+    button.primair, a.knop.primair { background: var(--accent); border-color: var(--accent-rand); color: var(--accent-op); }
+    button.gevaar { border-color: var(--rood-rand); }
+    input[type=number] { width: 90px; background: var(--kaart); color: var(--tekst); border: 1px solid var(--rand); border-radius: 6px; padding: 5px; }
+    .kader { border: 1px solid var(--rand); border-radius: 8px; padding: 12px; margin: 10px 0 16px; }
     .rij { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     table { width: 100%; border-collapse: collapse; font-size: 14px; }
-    th, td { text-align: left; padding: 6px; border-bottom: 1px solid #2a2f3a; vertical-align: top; }
+    th, td { text-align: left; padding: 6px; border-bottom: 1px solid var(--rand); vertical-align: top; }
     form { margin: 0; }
   </style>
 </head>

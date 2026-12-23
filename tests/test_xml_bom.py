@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_xml_bom.py  -  XML-bom en externe entiteiten in nmap-XML (backlog M1)
+# tests/test_xml_bom.py  -  XML-bom en externe entiteiten in nmap-XML
 # =============================================================================
 # WAT:   parse_findings, host_up_in_xml en cve.versies_uit_xml weigeren XML met
 #        entiteit-declaraties of een externe DTD: snel, zonder crash, zonder een

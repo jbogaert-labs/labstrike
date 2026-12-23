@@ -9,7 +9,7 @@
 #        (4) SNAPSHOT_MAX_AGE_HOURS 0 of negatief: toch minstens 1 uur oud;
 #        (5) een onverwachte fout op één doel (vm_id geen getal) stopt de rest niet.
 # WAAROM: deze sweep WIST snapshots: het terugrolpunt van een aanval. Een lege
-#        prefix zou alle snapshots raken, ook die van Jonas.
+#        prefix zou alle snapshots raken, ook die van de beheerder.
 # =============================================================================
 import pytest
 

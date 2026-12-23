@@ -1,10 +1,10 @@
 # =============================================================================
 # backend/infra_authentik.py  -  Module Authentik/SSO
 # =============================================================================
-# WAT:   Controleert Jonas' eigen Authentik:
+# WAT:   Controleert je eigen Authentik:
 #          zonder token: TLS (naam in het certificaat), het OIDC-discovery-document
 #            per opgegeven applicatie (issuer over http, implicit flow aangeboden);
-#          met een READ-ONLY API-token dat Jonas zelf invult (enkel GET op /api/v3):
+#          met een READ-ONLY API-token dat de beheerder zelf invult (enkel GET op /api/v3):
 #            - versie (CPE, "outdated" volgens Authentik zelf);
 #            - OAuth2-providers: redirect-URI's over http of met een te ruime regex,
 #              lange token-geldigheid, publieke clients;
@@ -13,7 +13,7 @@
 #            - wachtwoordbeleid (minimumlengte, HIBP-check), tokens zonder vervaldatum,
 #              sessieduur van de login-stage, het standaard 'akadmin'-account;
 #          zwaar: staat een inschrijvingsflow (enrollment) open voor iedereen.
-# WAAROM: Jonas' voorstel 3 (13-12). Authentik is de voordeur van al zijn apps: een
+# WAAROM: voorstel 3 (13-12). Authentik is de voordeur van al zijn apps: een
 #        te ruime redirect-URI of overslaanbare MFA geeft toegang tot alles erachter.
 # VEILIG: nooit inloggen, nooit een flow uitvoeren (enkel GET van de flowpagina),
 #        nooit schrijven. Het token staat in een 600-bestand en gaat enkel als header mee.

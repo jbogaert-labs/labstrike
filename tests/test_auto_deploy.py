@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_auto_deploy.py  -  deploy/auto-deploy.sh met nep-docker (backlog L4)
+# tests/test_auto_deploy.py  -  deploy/auto-deploy.sh met nep-docker
 # =============================================================================
 # WAT:   draait het echte script tegen een echte lokale git-'origin' en een nep-
 #        'docker compose' (logt enkel zijn argumenten) en een nep-curl:

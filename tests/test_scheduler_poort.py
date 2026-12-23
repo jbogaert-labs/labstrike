@@ -140,7 +140,7 @@ def test_opdracht_zonder_autonoom_start_niets(cyclus):
 
 
 def test_handmatig_mag_zonder_autonoom_en_zonder_venster(cyclus, monkeypatch):
-    # Een handmatige cyclus is Jonas' eigen klik: geen autonoom-vlag nodig, niet
+    # Een handmatige cyclus is je eigen klik: geen autonoom-vlag nodig, niet
     # aan het venster gebonden en geen max. duur. De doel-poorten blijven gelden.
     cyclus.opdracht = dict(cyclus.opdracht, autonoom_toegestaan=False)
     monkeypatch.setattr(scheduler, "in_venster", lambda nu=None: False)

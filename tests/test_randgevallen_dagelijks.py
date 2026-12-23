@@ -243,7 +243,7 @@ def test_gemist_weekoverzicht_komt_later_die_week(monkeypatch, dag, uur, eerder,
     monkeypatch.setattr(config, "WEEKOVERZICHT_DAG", 0)
     monkeypatch.setattr(config, "WEEKOVERZICHT_UUR", 8)
     monkeypatch.setattr(w.db, "query", lambda *a: [{"?": 1}] if eerder else [])
-    assert w._gemist(datetime(2026, 12, 7 + dag, uur, tzinfo=w._BE_TZ), date(2026, 12, 7)) is verwacht
+    assert w._gemist(datetime(2026, 12, 7 + dag, uur, tzinfo=w._TZ), date(2026, 12, 7)) is verwacht
 
 
 def test_import_telt_enkel_wat_echt_toegevoegd_is(monkeypatch):

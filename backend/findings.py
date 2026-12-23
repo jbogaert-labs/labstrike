@@ -36,7 +36,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from datetime import date
 
-from . import db
+from . import db, tijdzone
 
 
 # -----------------------------------------------------------------------------
@@ -89,7 +89,7 @@ def _redigeer_secrets(tekst: str) -> str:
     if not tekst:
         return tekst
     # 'iets:geheim - Valid credentials'  ->  'iets:*** - Valid credentials'
-    # Backlog G4: smb-brute schrijft 'user:geheim => Valid credentials' (pijl i.p.v.
+    # Smb-brute schrijft 'user:geheim => Valid credentials' (pijl i.p.v.
     # streepje); dat glipte erdoor en kwam als leesbaar wachtwoord in de DB.
     tekst = re.sub(
         r"([A-Za-z0-9_.\-\\$]{1,64}):([^\s'\"]{1,128})(\s*(?:-|=>)\s*Valid)",
@@ -104,12 +104,12 @@ def _redigeer_secrets(tekst: str) -> str:
         tekst,
         flags=re.I,
     )
-    # Backlog J2: snmp-brute schrijft de gevonden community zonder gebruikersnaam:
+    # Snmp-brute schrijft de gevonden community zonder gebruikersnaam:
     # "geheim - Valid credentials". Zonder dubbelpunt raakte geen van de regels
     # hierboven die regel, en de community (= het SNMP-wachtwoord) kwam leesbaar in
     # de DB. De standaardwaarden public/private blijven staan: die zijn publiek
     # bekend en net de reden van de bevinding.
-    # Backlog M2: ook met het '|  '- of '|_ '-voorvoegsel van nmap's tekstuitvoer
+    # Ook met het '|  '- of '|_ '-voorvoegsel van nmap's tekstuitvoer
     # (.log, getoond op de runpagina); de XML heeft dat voorvoegsel niet.
     tekst = re.sub(
         r"(?m)^(\s*(?:\|_?\s+)?)([^\s:|]{1,128})(\s+-\s+Valid credentials)",
@@ -117,7 +117,7 @@ def _redigeer_secrets(tekst: str) -> str:
         else f"{m.group(1)}***{m.group(3)}",
         tekst,
     )
-    # Backlog I4: daarna dezelfde redactie als het actielogboek (key=waarde met een
+    # Daarna dezelfde redactie als het actielogboek (key=waarde met een
     # geheim woord, Bearer/Basic, token-prefixen, URL met wachtwoord, en de inhoud
     # van onze eigen secret-bestanden). WAAROM: het generieke VULNERABLE-vangnet
     # bewaarde niet-web-output zoals ze was; een 'password=Geheim123' in de uitvoer
@@ -146,7 +146,7 @@ def _knip(tekst: str, n: int = 500) -> str:
 _PAD_RE = re.compile(r"/[A-Za-z0-9._~%\-/]*")
 
 
-# Backlog G4: WAAR in de tekst we een pad aannemen. Vroeger: elk token met een '/'
+# WAAR in de tekst we een pad aannemen. Vroeger: elk token met een '/'
 # in de hele output. Dat lekte stukken van gedumpte waarden: een bcrypt-hash of
 # wachtwoord met een '/' erin ("Zomer2024/Geheim!" -> "/Geheim"), of een secret na
 # "Contents: DB_PASSWORD=hunter2/xyz" -> "/xyz". Nu enkel op drie plekken waar een
@@ -243,7 +243,7 @@ RULES: dict[str, dict] = {
     },
     "smb2-security-mode": {
         "match": r"message signing enabled but not required|not required",
-        # Backlog I4: was r"required", maar dat staat ook in "not required" zelf;
+        # Was r"required", maar dat staat ook in "not required" zelf;
         # de negeer-regel ving dus elke match af en deze bevinding kwam er nooit.
         # Enkel de veilige vorm negeren: "Message signing enabled and required".
         "negeer": r"enabled and required",
@@ -308,7 +308,7 @@ RULES: dict[str, dict] = {
                "accountvergrendeling, geen zwakke local-admin.",
     },
     "rdp-enum-encryption": {
-        # Backlog J1: echte rdp-enum-encryption-uitvoer zegt nooit "NLA: no". Ze somt
+        # Echte rdp-enum-encryption-uitvoer zegt nooit "NLA: no". Ze somt
         # per beveiligingslaag op wat lukt ("CredSSP (NLA): SUCCESS", "Native RDP:
         # SUCCESS", "SSL: SUCCESS"). NLA is pas afgedwongen als enkel CredSSP lukt;
         # lukt "Native RDP" of kaal "SSL" (TLS zonder CredSSP), dan kan een client
@@ -418,7 +418,7 @@ def host_up_in_xml(xml_text: str, ip: str | None = None) -> bool:
     return False
 
 
-# Backlog M1: een DOCTYPE met een interne subset ('[') of een externe verwijzing
+# Een DOCTYPE met een interne subset ('[') of een externe verwijzing
 # (SYSTEM/PUBLIC) weigeren we vóór het parsen. nmap schrijft enkel '<!DOCTYPE nmaprun>'.
 _GEVAARLIJK_DOCTYPE = re.compile(r"<!DOCTYPE\s+[^\s>\[]+\s*(\[|SYSTEM\b|PUBLIC\b)", re.I)
 
@@ -485,7 +485,7 @@ def parse_findings(xml_text: str, exploit: dict | None = None) -> list[Finding]:
                     )
 
                 # Blootgestelde-dienst-bevinding (open poort = probleem).
-                # Backlog K5: enkel TCP. PostgreSQL, MariaDB en WinRM luisteren op TCP;
+                # Enkel TCP. PostgreSQL, MariaDB en WinRM luisteren op TCP;
                 # een UDP-poort met hetzelfde nummer (bv. een -sU-scan die 3306/udp
                 # 'open' meldt) is een andere dienst en gaf een valse titel.
                 if portid in BLOOTGESTELDE_POORTEN and proto == "tcp":
@@ -503,7 +503,7 @@ def parse_findings(xml_text: str, exploit: dict | None = None) -> list[Finding]:
                                             exploit_id, default_score)
                     if f:
                         findings.append(f)
-                    # TLS/SSH-hardening (backlog B3): kan meerdere bevindingen geven.
+                    # TLS/SSH-hardening: kan meerdere bevindingen geven.
                     findings.extend(_hardening_findings(ip, portid, proto, service, script,
                                                         exploit_id))
 
@@ -523,14 +523,14 @@ def parse_findings(xml_text: str, exploit: dict | None = None) -> list[Finding]:
 
 
 # -----------------------------------------------------------------------------
-# HARDENING-REGELS TLS/SSH (backlog B3). Eén nmap-script kan hier MEERDERE
+# HARDENING-REGELS TLS/SSH. Eén nmap-script kan hier MEERDERE
 # bevindingen geven (bv. TLSv1.0 aan EN zwakke ciphers). Allemaal uit read-only
 # scripts (ssl-enum-ciphers, ssl-cert, ssh2-enum-algos, ssh-auth-methods): er wordt
 # niets geprobeerd, enkel gekeken wat de dienst aanbiedt.
 # -----------------------------------------------------------------------------
 _OUDE_TLS = re.compile(r"^\|?\s*(SSLv2|SSLv3|TLSv1\.0|TLSv1\.1):", re.M)
 _TLS_GRAAD = re.compile(r"least strength:\s*([A-F])", re.I)
-# Backlog L6: ook het tijdstip en een eventuele tijdzone (nmap schrijft UTC, soms met
+# Ook het tijdstip en een eventuele tijdzone (nmap schrijft UTC, soms met
 # 'Z' of '+00:00'). Zonder tijd telt het einde van die dag.
 _CERT_EINDE = re.compile(r"Not valid after:\s*(\d{4}-\d{2}-\d{2})"
                          r"(?:[T ](\d{2}:\d{2}(?::\d{2})?)(Z|[+-]\d{2}:?\d{2})?)?")
@@ -549,7 +549,7 @@ _SSH_ZWAK = re.compile(
 
 def _cert_verlopen(m: re.Match, nu=None) -> bool:
     """Is het certificaat verlopen? 'nu' = datetime (standaard: nu, UTC) of een date
-    (enkel de dag telt). Backlog L6: vroeger enkel de datum, dus een certificaat dat
+    (enkel de dag telt). Vroeger enkel de datum, dus een certificaat dat
     vandaag om 00:00 verliep, gold de hele dag nog als geldig. Een onmogelijke datum
     (2026-02-30) is geen bevinding: liever stil dan een vals alarm."""
     from datetime import date as _date, datetime as _dt, timezone as _tz
@@ -593,7 +593,7 @@ def _hardening_regels(sid: str, output: str, vandaag=None) -> list[tuple[str, st
                         "(bv. via ACME/Let's Encrypt of de interne CA)."))
         b, t = _CERT_BITS.search(output), _CERT_TYPE.search(output)
         soort = t.group(1).lower() if t else ""
-        # Backlog L6: niet enkel RSA. DSA 1024 en EC 192 zijn even zwak; een onbekend
+        # Niet enkel RSA. DSA 1024 en EC 192 zijn even zwak; een onbekend
         # type (ed25519, ...) laten we met rust.
         if b and soort in _MIN_BITS and int(b.group(1)) < _MIN_BITS[soort]:
             uit.append((f"TLS: zwakke sleutel ({b.group(1)} bit)", "MIDDEL",
@@ -691,7 +691,7 @@ _NIKTO_INTERESSANT = re.compile(
     r"phpmyadmin|\.git|\.svn|\.env|default file|outdated|CGI|traversal|injection",
     re.I,
 )
-# Sqlmap. Backlog K4: sqlmap meldt tijdens het zoeken "parameter 'x' appears to be
+# Sqlmap. Sqlmap meldt tijdens het zoeken "parameter 'x' appears to be
 # '...' injectable" en kan dat daarna zelf afwijzen ("false positive or
 # unexploitable injection point detected" / "all tested parameters do not appear
 # to be injectable"). Vroeger telde die eerste zin al als bevestiging: een vals
@@ -761,7 +761,7 @@ def parse_web_text_findings(text: str, exploit: dict | None = None,
     """Zet de tekst-output van een web-tool (nikto/sqlmap) om in bevindingen die
     tot 'type + pad' geredigeerd zijn.
 
-    host: het IP van het doel (de runner geeft het mee). Backlog K1: vroeger kwam
+    host: het IP van het doel (de runner geeft het mee). Vroeger kwam
     het host-IP uit de tekst zelf ('Target IP:' of de eerste http-URL). Dat is
     onvertrouwde invoer: sqlmap schrijft vaak geen URL (host bleef '' en de INSERT
     faalde op de inet-kolom, waarna de run crashte), en een redirect of link in
@@ -791,7 +791,7 @@ def parse_web_text_findings(text: str, exploit: dict | None = None,
         for lijn in text.splitlines():
             if not lijn.lstrip().startswith("+"):
                 continue
-            # Backlog K4: echte nikto-regels eindigen vaak op "See: <URL>" (een
+            # Echte nikto-regels eindigen vaak op "See: <URL>" (een
             # referentie naar documentatie). Dat is geen pad op het doel; vroeger
             # kwam bv. "/cgi-bin/cvename.cgi" van cve.mitre.org zo in het bewijs.
             # Of de regel interessant is, beslist de héle regel (ook "See: OSVDB-561").
@@ -1011,7 +1011,7 @@ GESLOTEN_STATUSSEN = ("Gefixt", "Opgelost", "Vals positief", "Geaccepteerd risic
 # overzicht; bij een klantopdracht moet je later kunnen uitleggen waarom.
 REDEN_VERPLICHT = ("Geaccepteerd risico", "Buiten scope")
 
-# OPVOLGSTATUS: de vier eenvoudige statussen waarin Jonas bevindingen opvolgt
+# OPVOLGSTATUS: de vier eenvoudige statussen waarin de beheerder bevindingen opvolgt
 # (open, aanvaard risico, opgelost, buiten scope), afgeleid uit de fijnere
 # technische status. WAAROM afgeleid i.p.v. een tweede kolom: zo kunnen de twee nooit
 # uit elkaar lopen; de technische status blijft wat de hertest/parser gebruiken.
@@ -1033,7 +1033,7 @@ def opvolgstatus(status: str | None) -> str:
 
 
 def _parse_risico_tot(waarde: str, vandaag: date) -> tuple[date | None, str | None]:
-    """Vervaldatum van een risico-acceptatie (backlog D2). Leeg = vandaag +
+    """Vervaldatum van een risico-acceptatie. Leeg = vandaag +
     RISICO_MAX_DAGEN. Geweigerd: geen geldige datum, niet in de toekomst, of verder
     dan het maximum. Geeft (datum, None) of (None, fout)."""
     from datetime import timedelta
@@ -1080,13 +1080,12 @@ def zet_status(finding_id: str, nieuwe_status: str, notitie: str = "",
     if nieuwe_status in REDEN_VERPLICHT and not notitie:
         return {"ok": False, "fout": f"reden verplicht voor '{nieuwe_status}'"}
 
-    # Backlog D2: een aanvaard risico vervalt altijd (standaard/maximum RISICO_MAX_DAGEN);
+    # Een aanvaard risico vervalt altijd (standaard/maximum RISICO_MAX_DAGEN);
     # elke andere status wist de vervaldatum. De datum komt ook in de audit-notitie.
     tot = None
     if nieuwe_status == "Geaccepteerd risico":
         from datetime import datetime
-        from zoneinfo import ZoneInfo
-        vandaag = vandaag or datetime.now(ZoneInfo("Europe/Brussels")).date()
+        vandaag = vandaag or datetime.now(tijdzone.ZONE).date()
         tot, fout = _parse_risico_tot(risico_tot, vandaag)
         if fout:
             return {"ok": False, "fout": fout}
@@ -1113,7 +1112,7 @@ def zet_status(finding_id: str, nieuwe_status: str, notitie: str = "",
     }
 
 
-# Backlog D11: maximaal aantal bevindingen per bulkactie. WAAROM een grens: een
+# Maximaal aantal bevindingen per bulkactie. WAAROM een grens: een
 # verkeerd aangevinkte "alles"-selectie mag niet in één klik honderden bevindingen
 # sluiten; 200 dekt ruim één doel.
 BULK_MAX = 200
@@ -1122,7 +1121,7 @@ BULK_MAX = 200
 def zet_status_bulk(finding_ids: list[str], nieuwe_status: str, notitie: str = "",
                     door: str = "ui", risico_tot: str = "", target_id: int | None = None,
                     vandaag: date | None = None) -> dict:
-    """Backlog D11: dezelfde triage op meerdere bevindingen tegelijk, met EXACT de
+    """Dezelfde triage op meerdere bevindingen tegelijk, met EXACT de
     regels van zet_status (whitelist, verplichte reden, vervaldatum aanvaard risico):
     per bevinding wordt zet_status aangeroepen, dus per bevinding een eigen regel in
     finding_events. In de notitie staat '[bulk: N]' zodat de audit toont dat het een
@@ -1152,8 +1151,7 @@ def zet_status_bulk(finding_ids: list[str], nieuwe_status: str, notitie: str = "
         return {"ok": False, "fout": f"reden verplicht voor '{nieuwe_status}'"}
     if nieuwe_status == "Geaccepteerd risico":
         from datetime import datetime
-        from zoneinfo import ZoneInfo
-        vandaag = vandaag or datetime.now(ZoneInfo("Europe/Brussels")).date()
+        vandaag = vandaag or datetime.now(tijdzone.ZONE).date()
         _, fout = _parse_risico_tot(risico_tot, vandaag)
         if fout:
             return {"ok": False, "fout": fout}

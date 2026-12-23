@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_regex_lineair.py  -  Geen trage (kwadratische) regexen (backlog Q2)
+# tests/test_regex_lineair.py  -  Geen trage (kwadratische) regexen
 # =============================================================================
 # WAT:   (1) elke regex op moduleniveau in backend/ wordt losgelaten op lange,
 #            vijandige invoer (40.000 tekens: één teken of een kort stukje herhaald);

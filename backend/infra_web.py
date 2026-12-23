@@ -50,7 +50,7 @@ def _mag(request: Request) -> bool:
 def overzicht(request: Request):
     k.ruim_wezen_op()
     # Lichte scans (13-12): toont wat de box zelf autonoom scant en hoe je het via de
-    # CLI start, zodat Jonas zonder login ziet dat (en wanneer) er gescand wordt.
+    # CLI start, zodat de beheerder zonder login ziet dat (en wanneer) er gescand wordt.
     from . import hulpscripts, lichtescans
     return TEMPLATES.TemplateResponse(request, "infra.html", {
         "request": request, "modules": k.overzicht(), "runs": k.runs(limiet=20), "bezig": k.bezig(),

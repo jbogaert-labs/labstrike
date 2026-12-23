@@ -9,6 +9,7 @@ die map. Enkel deze variabelen werken daar; andere sleutels worden genegeerd:
 |---|---|
 | `PORT`, `BIND_ADDRESS` | Poort (8090) en adres van de web-UI. `127.0.0.1` houdt ze op deze machine. |
 | `APP_TAAL` | Standaardtaal: `en` of `nl`. |
+| `TIMEZONE` | Tijdzone voor tijden, dagvensters en termijnen, bijvoorbeeld `Europe/Paris`. Leeg is UTC; een installatie van vóór deze instelling houdt `Europe/Brussels`. |
 | `WEBPENTEST_ALLOWLIST`, `WEBPENTEST_LAN_VIPS` | Webpentest: je eigen hostnamen, en LAN-adressen van je eigen apps. |
 | `DBPENTEST_ALLOWLIST` | Databasepentest: adressen of CIDR's van je eigen databaseservers. |
 | `SEGMENT_ALLOWLIST`, `DOCKER_ALLOWLIST`, `SSH_ALLOWLIST`, `PROXMOX_ALLOWLIST`, `AUTHENTIK_ALLOWLIST`, `NPM_ALLOWLIST`, `VERKEER_ALLOWLIST` | Infra-modules: adressen of CIDR's van je eigen hosts, één lijst per module. |
@@ -23,6 +24,19 @@ die map. Enkel deze variabelen werken daar; andere sleutels worden genegeerd:
 
 De planner, destructieve tests en de koppeling met ClusterForge staan uit in deze editie en zijn niet
 aan te zetten in `.env`.
+
+## Huisstijl
+
+Elke gebruiker kiest bovenaan de pagina donker, licht of volgens het systeem. De rest stelt een
+beheerder in onder *Over & updates* → *Huisstijl*, voor iedereen:
+
+- **Accentkleur** voor knoppen, links en randen. Links en randen worden per modus aangepast waar
+  dat nodig is, zodat ze leesbaar blijven.
+- **Achtergrond**: één foto (PNG, JPEG of WebP, tot 5 MB). Je kunt ze uitzetten zonder ze te verliezen.
+- **Logo** bovenaan elke pagina en op de loginpagina (PNG, JPEG of WebP, tot 1 MB).
+
+Dit staat in de database en zit dus in een back-up. De stijl van de klantrapporten staat hier los
+van; die stel je in per opdracht.
 
 ## Volledige stack
 

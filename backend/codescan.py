@@ -14,7 +14,7 @@
 #        config/eigen-projecten.json ('repo' + optional 'images'). One run = one
 #        project; the findings of all tools are normalised, de-duplicated (Trivy,
 #        Grype and pip-audit often report the same CVE) and stored in codescan_runs.
-# WHY:   Jonas (20-12): prepare the next round of hardening of our own software by
+# WHY: prepare the next round of hardening of our own software by
 #        letting the pentest platform run the same scanners the CI uses, on demand,
 #        for every own project, with one overview per project.
 # SAFE:

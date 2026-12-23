@@ -6,7 +6,7 @@
 #        - Eerste start van een leeg volume: initdb draait migreer.sh (initdb.d).
 #        - Elke start: de 'migrate'-dienst in deploy/plugin/compose.yml draait hetzelfde
 #          script opnieuw, zodat een nieuwere image ook het schema bijwerkt.
-# WAAROM: Jonas 13-12 (Lokale-AI-plugin): Lokale AI kopieert ENKEL compose.yml naar de
+# WAAROM (Lokale-AI-plugin): Lokale AI kopieert ENKEL compose.yml naar de
 #        host, geen db/-map. Het schema moet dus in een image zitten.
 # VEILIG: geen geheimen, geen eigen IP's; seed_demo.sql (demo-netwerk) zit er NIET in.
 #        Alle bestanden zijn read-only voor de postgres-gebruiker.

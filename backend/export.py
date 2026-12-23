@@ -1,5 +1,5 @@
 # =============================================================================
-# backend/export.py  -  Bevindingen exporteren als CSV of JSON (backlog B5)
+# backend/export.py  -  Bevindingen exporteren als CSV of JSON
 # =============================================================================
 # WAT:   Per opdracht alle rapporteerbare bevindingen als CSV (Excel/LibreOffice)
 #        of JSON (andere tools, bv. een ticketsysteem). Dezelfde bron en dezelfde
@@ -42,7 +42,7 @@ def items(opdracht_id: int, taal: str = "nl") -> tuple[dict, list[dict]]:
     return opdracht, rijen
 
 
-# Backlog K7: tekens waarmee een spreadsheet een cel als formule leest. Ook de
+# Tekens waarmee een spreadsheet een cel als formule leest. Ook de
 # volbreedte-varianten (Excel in o.a. Japanse/Chinese instelling leest '＝' als '=').
 _FORMULE_START = "=+-@\uff1d\uff0b\uff0d\uff20"
 

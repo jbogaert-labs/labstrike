@@ -51,7 +51,7 @@ def test_health_open_zonder_login(monkeypatch):
 
 
 def test_elke_achtergrondthread_staat_in_health():
-    """Backlog E7: elke module die main._startup start, staat in /health. WAAROM:
+    """Elke module die main._startup start, staat in /health. WAAROM:
     een nieuwe thread die stilvalt zonder in /health te staan, merkt niemand op."""
     import inspect
     import re

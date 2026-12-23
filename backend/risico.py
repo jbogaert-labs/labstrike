@@ -1,5 +1,5 @@
 # =============================================================================
-# backend/risico.py  -  Geaccepteerd risico met vervaldatum (backlog D2)
+# backend/risico.py  -  Geaccepteerd risico met vervaldatum
 # =============================================================================
 # WAT:   Een bevinding op 'Geaccepteerd risico' heeft een vervaldatum (risico_tot,
 #        gezet bij de triage; standaard en maximum RISICO_MAX_DAGEN). Elk uur kijkt
@@ -16,24 +16,23 @@ from __future__ import annotations
 
 import threading
 from datetime import date, datetime
-from zoneinfo import ZoneInfo
 
-from . import db
+from . import db, tijdzone
 from .logging_setup import log
 
 _log = log("risico")
-_BE = ZoneInfo("Europe/Brussels")
+_TZ = tijdzone.ZONE      # ingestelde tijdzone (TIMEZONE)
 
 
 def heropen_verlopen(vandaag: date | None = None) -> list[str]:
     """Zet verlopen acceptaties terug op 'Te verifiëren'. Geeft de id's terug.
     'Verlopen' = risico_tot vóór vandaag (de vervaldag zelf telt nog mee)."""
-    vandaag = vandaag or datetime.now(_BE).date()
+    vandaag = vandaag or datetime.now(_TZ).date()
     # Eén statement: enkel rijen die NU nog op 'Geaccepteerd risico' staan, zodat een
     # gelijktijdige triage nooit overschreven wordt. RETURNING geeft de oude datum mee
     # voor de audit-regel.
     if isinstance(vandaag, datetime):   # R9: een tijd i.p.v. een datum: enkel de dag telt
-        vandaag = (vandaag.astimezone(_BE) if vandaag.tzinfo else vandaag).date()
+        vandaag = (vandaag.astimezone(_TZ) if vandaag.tzinfo else vandaag).date()
     rijen = _update(vandaag)
     if rijen:
         try:
@@ -89,7 +88,7 @@ def _lus() -> None:
             heropen_verlopen()
         except Exception as e:  # nooit de thread laten sterven
             _log.warning("controle verlopen risico's mislukt: %s", e)
-        # Backlog F7: zelfde uurritme, dus geen eigen thread: loopt de actieve
+        # Zelfde uurritme, dus geen eigen thread: loopt de actieve
         # opdracht bijna af (of is ze verlopen maar nog actief)? Eén melding.
         try:
             from . import opdrachtwacht

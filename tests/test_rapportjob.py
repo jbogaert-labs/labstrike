@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_rapportjob.py  -  rapport-PDF in de achtergrond (backlog D12)
+# tests/test_rapportjob.py  -  rapport-PDF in de achtergrond
 # =============================================================================
 # WAT:   wachtrij + werkthread met een nep-generator: klaar/fout, dedupe per
 #        opdracht+taal, wachtrij vol, bestand met rechten 600, opruimen na

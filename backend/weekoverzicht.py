@@ -1,7 +1,7 @@
 # =============================================================================
-# backend/weekoverzicht.py  -  Wekelijkse hardening-samenvatting (backlog A4)
+# backend/weekoverzicht.py  -  Wekelijkse hardening-samenvatting
 # =============================================================================
-# WAT:   Elke maandag (standaard 08:00 Brusselse tijd) een samenvatting van de
+# WAT:   Elke maandag (standaard 08:00 in de ingestelde tijdzone) een samenvatting van de
 #        eigen homelab over de afgelopen 7 dagen:
 #          - per doel (in scope, niet gearchiveerd): hardening-score en de trend
 #            t.o.v. vorige week, open bevindingen per ernst;
@@ -9,7 +9,7 @@
 #          - aantal runs en hoeveel daarvan mislukten.
 #        Bewaard in de tabel weekoverzichten (pagina /samenvatting) en, als ntfy
 #        aan staat, als één korte melding.
-# WAAROM: Jonas (30-11): "een wekelijkse samenvatting van de hardening van de eigen
+# WAAROM: "een wekelijkse samenvatting van de hardening van de eigen
 #        homelab". Het dashboard toont het nu; dit toont de richting.
 # VEILIG: enkel lezen + één rij schrijven. Start geen run, raakt geen poort. De
 #        melding bevat enkel hostnamen/IP's, scores en tellingen, nooit bewijs.
@@ -19,14 +19,13 @@ from __future__ import annotations
 import json
 import threading
 from datetime import date, datetime, time, timedelta
-from zoneinfo import ZoneInfo
 
-from . import db, i18n, ntfy
+from . import db, i18n, ntfy, tijdzone
 from .config import config
 from .logging_setup import log
 
 _log = log("weekoverzicht")
-_BE_TZ = ZoneInfo("Europe/Brussels")
+_TZ = tijdzone.ZONE      # ingestelde tijdzone (TIMEZONE)
 ERNSTEN = ("KRITIEK", "HOOG", "MIDDEL", "LAAG", "INFO")
 GESLOTEN = ("Gefixt", "Opgelost", "Vals positief", "Geaccepteerd risico", "Buiten scope", "Dubbel")
 OPGELOST = ("Gefixt", "Opgelost")
@@ -38,7 +37,7 @@ def week_start(d: date) -> date:
 
 
 def _grens(d: date) -> datetime:
-    return datetime.combine(d, time(0, 0), tzinfo=_BE_TZ)
+    return datetime.combine(d, time(0, 0), tzinfo=_TZ)
 
 
 def vorige(ws: date) -> dict | None:
@@ -176,7 +175,7 @@ def melding(inhoud: dict) -> tuple[str, str]:
 def maak(ws: date | None = None, *, melden: bool = True) -> dict:
     """Berekent en bewaart het overzicht van week ws (standaard: de huidige maandag).
     Idempotent: bestaat de week al, dan wordt ze herberekend maar niet opnieuw gemeld."""
-    ws = ws or week_start(datetime.now(_BE_TZ).date())
+    ws = ws or week_start(datetime.now(_TZ).date())
     inhoud = bereken(ws)
     bestaand = db.query("SELECT gemeld FROM weekoverzichten WHERE week_start = %s", (ws,))
     db.execute("""INSERT INTO weekoverzichten (week_start, inhoud) VALUES (%s, %s)
@@ -221,8 +220,8 @@ def maak(ws: date | None = None, *, melden: bool = True) -> dict:
 
 
 def is_tijd(nu: datetime) -> bool:
-    """Op de ingestelde dag, vanaf het ingestelde uur (Brusselse tijd)."""
-    nu = nu.astimezone(_BE_TZ)
+    """Op de ingestelde dag, vanaf het ingestelde uur (in de ingestelde tijdzone)."""
+    nu = nu.astimezone(_TZ)
     return nu.weekday() == config.WEEKOVERZICHT_DAG and nu.hour >= config.WEEKOVERZICHT_UUR
 
 
@@ -230,7 +229,7 @@ def _gemist(nu: datetime, ws: date) -> bool:
     """Stond de box uit op het moment zelf, dan komt het overzicht later die week alsnog.
     Enkel als er al ooit een overzicht was: een verse installatie begint niet midden in
     een week met een leeg overzicht."""
-    nu = nu.astimezone(_BE_TZ)
+    nu = nu.astimezone(_TZ)
     if (nu.weekday(), nu.hour) < (config.WEEKOVERZICHT_DAG, config.WEEKOVERZICHT_UUR):
         return False
     return bool(db.query("SELECT 1 FROM weekoverzichten WHERE week_start < %s LIMIT 1", (ws,)))
@@ -243,9 +242,9 @@ _stop = threading.Event()
 def _lus() -> None:
     while not _stop.is_set():
         try:
-            nu = datetime.now(_BE_TZ)
+            nu = datetime.now(_TZ)
             ws = week_start(nu.date())
-            # Backlog I6: kijken of er al een MELDING (of poging) was, niet of de rij
+            # Kijken of er al een MELDING (of poging) was, niet of de rij
             # bestaat. WAAROM: "Nu berekenen" op /samenvatting maakt de rij zonder
             # melding. Klikte je dat op maandag vóór 08:00, dan zag de lus de rij en
             # kwam de wekelijkse melding die week nooit. melding_info is gezet na elke

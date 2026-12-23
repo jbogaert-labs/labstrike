@@ -7,7 +7,7 @@
 #        'v1:' + base64(nonce || ciphertext+tag). De context ("infra/doel-7") gaat als
 #        associated data mee: een bestand naar een ander doel kopiëren = ontsleutelen
 #        faalt (geen verwisseling van accounts).
-# WAAROM: Jonas (logreview 13-12): "versleuteld bewaren, nooit loggen, alleen laatste
+# WAAROM: "versleuteld bewaren, nooit loggen, alleen laatste
 #        4 tekens tonen". Een 600-bestand in klare tekst lekte bij een back-up of een
 #        kopie van de results-map. Nu is de results-map alleen niets waard zonder de
 #        sleutel, die apart staat.
@@ -70,7 +70,7 @@ def bereid_voor() -> None:
         os.makedirs(config.SLEUTEL_DIR, mode=0o700, exist_ok=True)
         os.chmod(config.SLEUTEL_DIR, 0o700)
     except OSError as e:
-        _log.warning("sleutelmap %s niet bruikbaar (%s)", config.SLEUTEL_DIR, type(e).__name__)
+        _log.warning("key folder %s cannot be used (%s)", config.SLEUTEL_DIR, type(e).__name__)
         config.SLEUTEL_DIR = ""
         return
     achter = []
@@ -84,18 +84,18 @@ def bereid_voor() -> None:
         try:
             if inhoud and not os.path.exists(nieuw):
                 _schrijf_nieuw(nieuw, inhoud)
-                _log.info("%s overgenomen in %s", naam, config.SLEUTEL_DIR)
+                _log.info("%s copied to %s", naam, config.SLEUTEL_DIR)
             with open(nieuw, "rb") as fh:
                 if inhoud and fh.read() == inhoud:
                     achter.append(oud)
         except FileNotFoundError:
             pass
         except OSError as e:
-            _log.warning("%s niet overgenomen in %s: %s", naam, config.SLEUTEL_DIR, type(e).__name__)
+            _log.warning("%s not copied to %s: %s", naam, config.SLEUTEL_DIR, type(e).__name__)
             config.SLEUTEL_DIR = ""     # alles of niets: dan blijft de oude map in gebruik
             return
     if achter:
-        _log.warning("sleutels staan nu in %s; na een controle mag je de oude kopie wissen: %s",
+        _log.warning("the keys are now in %s; after a check you can delete the old copies: %s",
                      config.SLEUTEL_DIR, ", ".join(achter))
     # Sessiesleutel: een ingesteld, bruikbaar bestand gaat voor.
     if len(_lees_tekst(config.AUTH_SESSION_SECRET_FILE)) < 32:
@@ -105,7 +105,7 @@ def bereid_voor() -> None:
                 _schrijf_nieuw(pad, _secrets.token_urlsafe(48).encode("ascii"))
             config.AUTH_SESSION_SECRET_FILE = pad
         except OSError as e:
-            _log.warning("sessiesleutel niet bewaard in %s: %s", config.SLEUTEL_DIR, type(e).__name__)
+            _log.warning("session key not saved in %s: %s", config.SLEUTEL_DIR, type(e).__name__)
 
 
 def _lees_tekst(pad: str) -> str:
@@ -170,7 +170,7 @@ def _maak_auto() -> bytes:
 def sleutels() -> list[bytes]:
     """[hoofdsleutel] of [hoofdsleutel, oude automatische sleutel]. De hoofdsleutel
     versleutelt; de tweede dient enkel om geheimen te lezen die nog met de
-    automatische sleutel versleuteld zijn nadat Jonas config/geheim_sleutel zette
+    automatische sleutel versleuteld zijn nadat de beheerder config/geheim_sleutel zette
     (die worden bij het lezen meteen met de hoofdsleutel herschreven)."""
     global _sleutel_cache, _gewaarschuwd
     oud_pad = os.path.join(_oude_map(), "geheim_sleutel")
@@ -184,9 +184,9 @@ def sleutels() -> list[bytes]:
             hoofd = auto or _maak_auto()
             auto = None
             if not _gewaarschuwd and _sleutelmap() == _oude_map():
-                _log.warning("geheimsleutel staat in de results-map (automatisch aangemaakt); zet "
-                             "SLEUTEL_DIR op een andere map of verplaats hem naar config/geheim_sleutel "
-                             "(600), zodat een back-up van results/ alleen niets ontsleutelt")
+                _log.warning("the secret key is in the results folder (created automatically); set "
+                             "SLEUTEL_DIR to another folder or move the key to config/geheim_sleutel "
+                             "(600), so that a backup of results/ alone decrypts nothing")
                 _gewaarschuwd = True
         # Ook de sleutel uit de oude map kan nog nodig zijn om te lezen (SLEUTEL_DIR later gezet).
         oud = _lees_sleutelbestand(oud_pad) if oud_pad != _auto_pad() else None

@@ -12,7 +12,7 @@
 #            één keer (no-store); een token kan zelf geen token maken; intrekken;
 #            het token komt niet in het actielogboek;
 #        (5) het beheerscript: token-maken, tokens, token-intrekken.
-# WAAROM: principe Jonas (1-12): extensies en API-clients moeten werken zonder
+# WAAROM: principe 1-12: extensies en API-clients moeten werken zonder
 #        Authentik, met een eigen, intrekbaar token per lokaal account.
 # =============================================================================
 import os

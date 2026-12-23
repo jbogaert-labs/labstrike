@@ -1,7 +1,7 @@
 # =============================================================================
 # backend/infrakern.py  -  Gedeelde kern voor de infra-pentestmodules (13-12)
 # =============================================================================
-# WAT:   Eén kern voor Jonas' infra-modules (netwerksegmentatie, Docker, SSH,
+# WAT:   Eén kern voor jouw infra-modules (netwerksegmentatie, Docker, SSH,
 #        Proxmox-API, Authentik/SSO, NPM/TLS). Een module levert enkel haar velden,
 #        tekstcatalogus en checks; de kern doet de rest:
 #          - scope-poort per module (eigen allowlist, standaard LEEG = alles geweigerd,
@@ -539,7 +539,7 @@ def bewaar_doel(slug: str, naam: str, waarden: dict, doel_id: int | None = None)
         raise InfraError(f"buiten scope: {e}")
     if doel_id is None:
         # De FORMULIERWAARDEN (ruw) bewaren: start() valideert ze opnieuw (scope kan intussen
-        # veranderd zijn) en de bewerkpagina toont ze zoals Jonas ze typte.
+        # veranderd zijn) en de bewerkpagina toont ze zoals de beheerder ze typte.
         rij = db.execute("INSERT INTO infra_doelen (module, naam, instellingen) VALUES (%s, %s, %s::jsonb) "
                          "RETURNING id", (slug, naam, json.dumps(ruw)))
         doel_id = int(rij["id"])

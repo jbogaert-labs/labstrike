@@ -41,7 +41,7 @@ def test_shell_scripts_geldig(script):
 
 
 def test_geen_onzichtbare_of_bidi_tekens_in_de_code():
-    # Backlog O5: een letterlijk U+202E (bidi-override) of U+FEFF in de broncode kan
+    # Een letterlijk U+202E (bidi-override) of U+FEFF in de broncode kan
     # code anders tonen dan ze uitgevoerd wordt ('Trojan Source'). In code en tests
     # altijd als escape schrijven ("\u202e"), in commentaar als "U+202E".
     from pathlib import Path

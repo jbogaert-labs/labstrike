@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_ntfy_inhoud.py  -  Wat er in een ntfy-melding mag staan (backlog K8)
+# tests/test_ntfy_inhoud.py  -  Wat er in een ntfy-melding mag staan
 # =============================================================================
 # WAT:   zonder netwerk en zonder DB:
 #        (1) run-diff-melding: enkel ernst, titel en poort; nooit bewijs, waarom of

@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_cve_nan.py  -  CVE/EPSS met NaN, oneindig en tekst (backlog P5)
+# tests/test_cve_nan.py  -  CVE/EPSS met NaN, oneindig en tekst
 # =============================================================================
 # WAT:   zonder netwerk (httpx.MockTransport) en zonder DB:
 #        (1) _getal_in: NaN, oneindig, bool, tekst en waarden buiten het bereik = None;

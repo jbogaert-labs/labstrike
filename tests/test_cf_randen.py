@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_cf_randen.py  -  Randen van de ClusterForge-koppeling (backlog J7)
+# tests/test_cf_randen.py  -  Randen van de ClusterForge-koppeling
 # =============================================================================
 # WAT:   zonder echte CF (httpx.MockTransport via de fixture uit test_cf_client.py):
 #        (1) netwerkfout, HTTP 500 en kapotte JSON geven bij upload, run-status,
@@ -176,7 +176,7 @@ def test_start_periodieke_sync(monkeypatch, caplog):
     monkeypatch.setattr(config, "CLUSTERFORGE_INVENTORY_URL", "https://cf.test/nodes")
     monkeypatch.setattr(cf, "inventory_enabled", lambda: False)
     cf.start_periodieke_sync()
-    assert gestart == [] and "geen sleutelbestand" in caplog.text
+    assert gestart == [] and "no key file" in caplog.text
 
     monkeypatch.setattr(cf, "inventory_enabled", lambda: True)
     cf.start_periodieke_sync()

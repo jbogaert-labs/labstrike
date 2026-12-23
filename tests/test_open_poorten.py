@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_open_poorten.py  -  Open-poortregels op echte nmap-XML (backlog K5)
+# tests/test_open_poorten.py  -  Open-poortregels op echte nmap-XML
 # =============================================================================
 # WAT:   PostgreSQL (5432), MariaDB (3306) en WinRM-HTTP (5985) zijn op zichzelf
 #        een bevinding als ze open staan. Met XML zoals nmap -sV ze schrijft:
@@ -47,7 +47,7 @@ def test_niet_open_geeft_niets(staat):
 
 
 def test_udp_met_zelfde_nummer_geeft_niets():
-    # Backlog K5: 3306/udp is geen MariaDB.
+    # 3306/udp is geen MariaDB.
     assert findings.parse_findings(_xml([("udp", 3306, "open", "unknown", "", "")])) == []
 
 

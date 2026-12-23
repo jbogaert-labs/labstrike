@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_backup_script.py  -  deploy/db-backup.sh (backlog B7), zonder Docker
+# tests/test_backup_script.py  -  deploy/db-backup.sh, zonder Docker
 # =============================================================================
 # WAT:   syntax van het script, en de veiligheidsregels in de tekst: enkel
 #        pg_dump (lezen), rechten 600/700, bewaartermijn enkel op eigen dumps.

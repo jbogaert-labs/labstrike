@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_ssl_cert_randen.py  -  Grenzen van de ssl-cert-regels (backlog L6)
+# tests/test_ssl_cert_randen.py  -  Grenzen van de ssl-cert-regels
 # =============================================================================
 # WAT:   (1) vervaldatum met tijd en tijdzone: verloopt vandaag om 00:00 = verlopen
 #            (bugfix: telde vroeger de hele dag nog als geldig), 'Z' en '+02:00'

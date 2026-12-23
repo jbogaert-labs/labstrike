@@ -1,7 +1,7 @@
 # =============================================================================
 # .github/workflows/release.yml  -  Release van de bronrepo (jbogaert-labs/pentest)
 # =============================================================================
-# WAT:   draait in deze repo (sinds 20-12 de bron, geen export meer) zodra Jonas in
+# WAT:   draait in deze repo (sinds 20-12 de bron, geen export meer) zodra de beheerder in
 #        de webinterface een Release publiceert (Releases > Draft a new release > tag vX.Y.Z > Publish):
 #          (1) controle: VERSION == tag, NAMESPACE == eigenaar van de repo, en
 #              deploy/compose.yaml + de plugin-compose pinnen exact deze versie;
@@ -20,13 +20,13 @@
 #                  niet-root, enkel dumpcap mag vangen, verstuurt niets)
 #              met een SBOM (v0.10.0) naast de provenance;
 #              tags: <versie>, <major>.<minor>, latest (niet bij pre-releases);
-#          (3) de digests onder de release-notes zetten (de tekst van Jonas blijft staan);
+#          (3) de digests onder de release-notes zetten (de tekst van de beheerder blijft staan);
 #          (4) docs/ + mkdocs.yml bouwen (mkdocs build --strict) en naar GitHub Pages
 #              zetten (docs.jbogaert.be/pentest/).
-# WAAROM EIGEN JOB (Jonas 14-12): het org-sjabloon public-release.yml bouwt één image uit
+# WAAROM EIGEN JOB (14-12): het org-sjabloon public-release.yml bouwt één image uit
 #        een Dockerfile in de root; deze app heeft er twee met eigen namen.
 # VEILIG: enkel GITHUB_TOKEN (packages/pages), geen andere secrets; maakt geen Release of
-#        tag (dat doet Jonas); de attacker-image (Kali, exploit-tools) wordt bewust nooit
+#        tag (dat doet de beheerder); de attacker-image (Kali, exploit-tools) wordt bewust nooit
 #        gebouwd. De scanner-image wel: die bevat enkel niet-destructieve tools.
 #        De scanner-image krijgt vóór het pushen een rooktest (amd64): elke tool start.
 #        De wireshark-image ook: tshark laadt de plugin (geen setuid, niet-root).
@@ -182,7 +182,7 @@ jobs:
           path: digest/
 
   notes:
-    # Digests onder de release-notes; de tekst die Jonas schreef blijft staan.
+    # Digests onder de release-notes; de tekst die de beheerder schreef blijft staan.
     needs: [controle, images]
     runs-on: ubuntu-24.04
     timeout-minutes: 3

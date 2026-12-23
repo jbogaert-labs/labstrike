@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_hertest_redenen.py  -  Hertestmelding met redenen (backlog T2)
+# tests/test_hertest_redenen.py  -  Hertestmelding met redenen
 # =============================================================================
 # WAT:   (1) hertest_target geeft per overgeslagen check een vaste reden_code
 #            (killswitch, venster, uit, weg);

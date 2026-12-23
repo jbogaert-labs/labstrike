@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_export_groot.py  -  Export van 10.000 bevindingen (backlog S5)
+# tests/test_export_groot.py  -  Export van 10.000 bevindingen
 # =============================================================================
 # WAT:   10.000 bevindingen (met lastige titels: ; " regeleinde, formule, é, emoji)
 #        exporteren als CSV en JSON, en terug inlezen:

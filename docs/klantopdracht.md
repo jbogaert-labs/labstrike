@@ -35,11 +35,11 @@ Go to `/opdrachten` and fill in the form (saving goes through `POST /opdrachten`
 - **Scope**: one CIDR per line. Every range must fall inside `SCOPE_ALLOWED_SUBNETS`,
   otherwise the engagement cannot be activated. **Exclude** always takes precedence over
   scope.
-- **Time window**: start and end (stored in UTC, shown in Brussels time). After the end
+- **Time window**: start and end (stored in UTC, shown in the time zone of the app, `TIMEZONE`). After the end
   the gate refuses everything, even if the engagement is still marked "active". You get an
   ntfy notification `OPDRACHT_WAARSCHUW_UUR` hours before the end (default 24) and one more
   if it has expired but is still active (`backend/opdrachtwacht.py`).
-- **Daily window** (optional): e.g. 19:00-07:00 Brussels time. A window across midnight
+- **Daily window** (optional): e.g. 19:00-07:00 in the time zone of the app. A window across midnight
   works.
 - **Max. destructiveness**: the heaviest kind of attack this engagement allows.
 - **Autonomous allowed**: whether the scheduler may run on its own inside this engagement.
@@ -190,7 +190,7 @@ The messages below are shown in the language of the UI; the English versions are
 |---|---|
 | "no active engagement" | §3, activating |
 | "has not started yet" / "has expired" | Time window of the engagement |
-| "outside the daily window" | Daily window (Brussels time) |
+| "outside the daily window" | Daily window (time zone of the app) |
 | "target does not belong to the active engagement" | §2, linking targets |
 | "is outside the scope" / "is excluded" | Scope and exclusions of the engagement |
 | "allows at most …" | Max. destructiveness of the engagement |

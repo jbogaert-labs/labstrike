@@ -245,7 +245,7 @@ def test_hele_keten(omgeving):
 
 
 def test_cf_push_fout_breekt_de_run_niet(omgeving, monkeypatch):
-    """Backlog E2 (regressie): een onverwachte fout in de CF-pushes (bv. de KeyError
+    """Een onverwachte fout in de CF-pushes (bv. de KeyError
     bij een doel zonder cf_node_id) mag execute_run niet laten crashen. Anders sloeg
     de runner de rollback in stap 4 over. Beide pushes falen hier met een KeyError."""
     from backend import clusterforge, runner

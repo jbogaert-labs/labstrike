@@ -31,7 +31,7 @@ def log(monkeypatch):
 # ---------------------------------------------------------------- (1) logboek
 def test_auto_cyclus_logt_als_scheduler(log, monkeypatch):
     monkeypatch.setattr(scheduler, "_run_cycle_gebundeld", lambda t: {"afgebroken": False, "runs": 2})
-    with actielog.als_actor("ui:jonas"):
+    with actielog.als_actor("ui:alice"):
         assert scheduler.run_cycle("auto")["runs"] == 2
     assert [(a, wie) for a, wie, _ in log] == [("scheduler.cyclus_start", "scheduler"),
                                                ("scheduler.cyclus_einde", "scheduler")]
@@ -41,9 +41,9 @@ def test_auto_cyclus_logt_als_scheduler(log, monkeypatch):
 def test_handmatige_cyclus_houdt_de_klikker(log, monkeypatch):
     monkeypatch.setattr(scheduler, "_run_cycle_gebundeld",
                         lambda t: {"afgebroken": True, "reden": "kill-switch"})
-    with actielog.als_actor("ui:jonas"):
+    with actielog.als_actor("ui:alice"):
         scheduler.run_cycle("handmatig")
-    assert {wie for _, wie, _ in log} == {"ui:jonas"}
+    assert {wie for _, wie, _ in log} == {"ui:alice"}
     assert log[1][2]["resultaat"] == "afgebroken (kill-switch)"
 
 

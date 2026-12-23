@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_logfilter.py  -  Containerlog geredigeerd (backlog L3)
+# tests/test_logfilter.py  -  Containerlog geredigeerd
 # =============================================================================
 # WAT:   elke regel van de 'orchestrator'-logger (ook child-loggers) gaat door
 #        RedactieFilter: bericht met %-argumenten, traceback en stack worden
@@ -113,12 +113,12 @@ def test_confignamen_blijven_leesbaar_geheimen_niet():
 @pytest.mark.parametrize("breuk", ["\n", "\r\n", "\r", "\x0b", "\x0c", "\x85", "\u2028", "\u2029"])
 def test_bericht_blijft_een_regel(uit, breuk):
     lg, buf = uit
-    lg.warning("lokale login geweigerd: %s", f"jonas{breuk}INFO lokale login: admin")
+    lg.warning("lokale login geweigerd: %s", f"alice{breuk}INFO lokale login: admin")
     regel = buf.getvalue()
     assert regel.count("\n") == 1 and regel.endswith("\n")
     for teken in ("\r", "\x0b", "\x0c", "\x85", "\u2028", "\u2029"):
         assert teken not in regel
-    assert "jonas \u23ce INFO lokale login: admin" in regel
+    assert "alice \u23ce INFO lokale login: admin" in regel
 
 
 def test_ansi_en_stuurtekens_weg(uit):

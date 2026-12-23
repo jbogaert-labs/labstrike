@@ -5,7 +5,7 @@
 #        wireshark/pentest.lua. De orchestrator voert hierin via 'docker exec' enkel
 #        de commando's uit backend/infra_verkeer.py uit: een begrensde, PASSIEVE vangst
 #        met een capture-filter op de doelen, daarna tshark met de plugin.
-# WAAROM: Jonas (18-12): Wireshark-plugin + container + pentest-scans rond verkeer.
+# WAAROM: Wireshark-plugin + container + pentest-scans rond verkeer.
 #        Eigen container: tshark ontleedt onbetrouwbaar netwerkverkeer en heeft een
 #        lange lijst dissector-CVE's; dat hoort niet in de orchestrator (docker-socket).
 # VEILIG (zoals Wireshark het zelf aanraadt, privilege-scheiding):

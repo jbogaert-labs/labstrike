@@ -86,7 +86,7 @@ def hertest_target(target_id: int, *, lees_cf: bool = True, enkel: set[str] | No
     # dat doet pas onze eigen herscan hieronder (verdwenen bevinding = opgelost).
     cf_ruw = lees_cf_patchstatus(target_id) if lees_cf else None
     cf_status = clusterforge.normaliseer_cf_status(cf_ruw)
-    # Backlog D10: dezelfde stand bewaren zodat de doelpagina ze per bevinding toont
+    # Dezelfde stand bewaren zodat de doelpagina ze per bevinding toont
     # (geen tweede call naar CF). Nooit-fataal: de hertest gaat hoe dan ook door.
     if cf_ruw is not None:
         try:
@@ -240,7 +240,7 @@ def hertest_finding(finding_id: str, door: str = "ui") -> dict:
     elif finding_id in (res.get("finding_ids") or []):
         resultaat, detail = "nog aanwezig", "de check toont de bevinding nog steeds aan"
     elif res.get("verwerkfout"):
-        # Backlog L5: de aanval liep, maar parsen/opslaan/vergelijken faalde (K2). Dan
+        # De aanval liep, maar parsen/opslaan/vergelijken faalde (K2). Dan
         # is finding_ids onvolledig: 'niet gezien' zegt niets. Vroeger viel dit door
         # naar de tak 'doel bereikbaar' en werd het ten onrechte 'opgelost'.
         resultaat, detail = "onbeslist", f"uitvoer niet verwerkt: {res['verwerkfout']}"

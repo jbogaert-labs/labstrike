@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_externescores.py  -  Eigen TLS- en header-score (Jonas 14-12)
+# tests/test_externescores.py  -  Eigen TLS- en header-score (14-12)
 # =============================================================================
 # WAT:   de regels van backend/externescores.py (SSL-Labs-/Observatory-achtig) en dat
 #        een web-run de scores in oordeel['scores'] zet; elke reden is vertaald (EN/NL).

@@ -9,7 +9,7 @@
 #            wachtwoord + verse code; fout = niets gekoppeld; dezelfde SSO-identiteit
 #            kan maar aan één account; daarna weet een nieuwe SSO-login de koppeling
 #            (op sub, niet op naam); ontkoppelen vraagt opnieuw wachtwoord + code.
-# WAAROM: principe Jonas (1-12): automatisch koppelen op naam/e-mail is een
+# WAAROM: principe 1-12: automatisch koppelen op naam/e-mail is een
 #        account-overname-risico; koppelen enkel expliciet, met bevestiging.
 # =============================================================================
 import os
@@ -29,14 +29,14 @@ ORIGIN = {"origin": "https://testserver"}
 
 # ---------------------------------------------------------------- (1) zonder DB
 def test_lokaal_en_sso_zijn_andere_identiteiten():
-    lokaal = {"gebruikersnaam": "jonas", "via": "lokaal", "rol": "beheer"}
-    sso = {"gebruikersnaam": "jonas", "email": "jonas@example.test", "sub": "u-1"}
-    assert auth._actor_van(lokaal) == "ui:lokaal:jonas"
-    assert auth._actor_van(sso) == "ui:jonas"
-    assert "lokaal:jonas" in auth.eigen_namen(lokaal)
+    lokaal = {"gebruikersnaam": "alice", "via": "lokaal", "rol": "beheer"}
+    sso = {"gebruikersnaam": "alice", "email": "alice@example.test", "sub": "u-1"}
+    assert auth._actor_van(lokaal) == "ui:lokaal:alice"
+    assert auth._actor_van(sso) == "ui:alice"
+    assert "lokaal:alice" in auth.eigen_namen(lokaal)
     assert not any(n.startswith(("lokaal:", "ui:lokaal:")) for n in auth.eigen_namen(sso))
     # Pas na een expliciete koppeling (sessie draagt lokaal_account) telt het mee.
-    assert "lokaal:jonas" in auth.eigen_namen({**sso, "lokaal_account": "jonas"})
+    assert "lokaal:alice" in auth.eigen_namen({**sso, "lokaal_account": "alice"})
 
 
 # ---------------------------------------------------------------- (2) met DB
@@ -54,7 +54,7 @@ def _sessie(c):
 
 @pytest.fixture
 def acc():
-    # Zelfde naam als de SSO-gebruiker uit de nep-Authentik ('jonas') zou botsen met
+    # Zelfde naam als de SSO-gebruiker uit de nep-Authentik ('alice') zou botsen met
     # andere tests; de naam doet er niet toe: koppelen gaat nooit op naam.
     naam = "k" + uuid.uuid4().hex[:10]
     info = la.aanmaken(naam, W, "lezen")
@@ -70,15 +70,15 @@ def _code(info, delta=0):
 @DB
 def test_sso_met_zelfde_naam_koppelt_niet(omgeving, monkeypatch):  # noqa: F811
     c, nep = omgeving
-    naam = "jonas"
+    naam = "alice"
     bestaand = la.zoek(naam)
     if bestaand is None:
         la.aanmaken(naam, W)
     try:
         sub = "u-" + uuid.uuid4().hex
-        _sso_login(c, nep, sub)          # preferred_username 'jonas'
+        _sso_login(c, nep, sub)          # preferred_username 'alice'
         tekst = _sessie(c)
-        assert "Gekoppeld lokaal account" not in tekst and "ui:jonas" in tekst
+        assert "Gekoppeld lokaal account" not in tekst and "ui:alice" in tekst
         assert la.zoek(naam)["oidc_sub"] is None           # niets vanzelf gekoppeld
         assert la.account_voor_sub(sub) is None
     finally:

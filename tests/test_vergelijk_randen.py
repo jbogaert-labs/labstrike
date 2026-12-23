@@ -29,7 +29,7 @@ def test_einde_dag_op_de_laatste_datum():
     assert e.date() == date.max and e.time() == time.max
     # gewone dag: middernacht van de volgende dag, Brusselse tijd
     e = vergelijk._einde_dag(date(2026, 12, 1))
-    assert e == datetime(2026, 12, 2, 0, 0, tzinfo=vergelijk._BE_TZ)
+    assert e == datetime(2026, 12, 2, 0, 0, tzinfo=vergelijk._TZ)
 
 
 # ---------------------------------------------------------------- met DB

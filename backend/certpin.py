@@ -14,7 +14,7 @@
 #          uitgaf, wordt vanzelf overgenomen (anders weigert elke Let's Encrypt-verlenging);
 #        - kan de database niet gelezen worden, dan gaat de login niet door.
 # Gebruik: python -m backend.certpin lijst
-#          python -m backend.certpin vergeet <ip>:<poort>
+#          python -m backend.certpin forget <ip>:<poort>
 # =============================================================================
 from __future__ import annotations
 
@@ -70,7 +70,7 @@ def controleer(host: str, poort: int, der: bytes | None, naam: str = "") -> None
         return
     _log.warning("certificaat van %s wijkt af van het vastgelegde: login niet verstuurd", adres)
     raise CertGewijzigd(f"Het certificaat van {adres} is gewijzigd sinds de vorige login: login niet "
-                        f"verstuurd. Klopt de wijziging, voer dan uit: python -m backend.certpin vergeet {adres}")
+                        f"verstuurd. Klopt de wijziging, voer dan uit: python -m backend.certpin forget {adres}")
 
 
 class _Context(ssl.SSLContext):
@@ -110,21 +110,29 @@ def vergeet(adres: str) -> bool:
     return True
 
 
+def _m(zin: str, **velden) -> str:
+    """CLI-tekst in de standaardtaal van de installatie (APP_TAAL)."""
+    from . import i18n
+    return i18n.sjabloon(zin, None, **velden)
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="python -m backend.certpin",
-                                description="Vastgelegde certificaten van servers waarop de audits inloggen")
+                                description=_m("Vastgelegde certificaten van servers waarop de audits inloggen"))
     sub = p.add_subparsers(dest="actie", required=True)
-    sub.add_parser("lijst")
-    sub.add_parser("vergeet").add_argument("adres", help="ip:poort, zoals in 'lijst'")
+    # De Nederlandse namen van vroeger blijven werken.
+    sub.add_parser("list", aliases=["lijst"])
+    sub.add_parser("forget", aliases=["vergeet"]).add_argument(
+        "adres", metavar="address", help=_m("ip:poort, zoals in 'list'"))
     args = p.parse_args(argv)
-    if args.actie == "lijst":
+    if args.actie in ("list", "lijst"):
         for r in db.query("SELECT adres, vingerafdruk, vastgelegd_op FROM cert_vastgelegd ORDER BY adres"):
             print(f"{r['adres']}  sha256:{r['vingerafdruk']}  {r['vastgelegd_op']:%Y-%m-%d}")
         return 0
     if vergeet(args.adres):
-        print(f"{args.adres}: certificaat vergeten; de volgende login legt het nieuwe vast.")
+        print(_m("{adres}: certificaat vergeten; de volgende login legt het nieuwe vast.", adres=args.adres))
         return 0
-    print(f"{args.adres}: geen vastgelegd certificaat.", file=sys.stderr)
+    print(_m("{adres}: geen vastgelegd certificaat.", adres=args.adres), file=sys.stderr)
     return 1
 
 

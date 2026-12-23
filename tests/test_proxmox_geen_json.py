@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_proxmox_geen_json.py  -  Proxmox-antwoord zonder JSON (backlog N2)
+# tests/test_proxmox_geen_json.py  -  Proxmox-antwoord zonder JSON
 # =============================================================================
 # WAT:   een antwoord met status 200 maar een HTML-foutpagina, een lege body, een
 #        JSON-lijst of een 'data' van het verkeerde type wordt bij ELKE oproep

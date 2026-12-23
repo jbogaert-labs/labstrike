@@ -9,6 +9,7 @@ Only these variables work there; other keys are ignored:
 |---|---|
 | `PORT`, `BIND_ADDRESS` | Port (8090) and address of the web UI. `127.0.0.1` keeps it on this machine. |
 | `APP_TAAL` | Default language: `en` or `nl`. |
+| `TIMEZONE` | Time zone for times, daily windows and deadlines, for example `Europe/Paris`. Empty is UTC; an installation from before this setting keeps `Europe/Brussels`. |
 | `WEBPENTEST_ALLOWLIST`, `WEBPENTEST_LAN_VIPS` | Web pentest: your own host names, and LAN addresses of your own apps. |
 | `DBPENTEST_ALLOWLIST` | Database pentest: addresses or CIDRs of your own database servers. |
 | `SEGMENT_ALLOWLIST`, `DOCKER_ALLOWLIST`, `SSH_ALLOWLIST`, `PROXMOX_ALLOWLIST`, `AUTHENTIK_ALLOWLIST`, `NPM_ALLOWLIST`, `VERKEER_ALLOWLIST` | Infra modules: addresses or CIDRs of your own hosts, one list per module. |
@@ -23,6 +24,19 @@ Only these variables work there; other keys are ignored:
 
 Scheduler, destructive tests and the ClusterForge connection are off in this edition and cannot be
 switched on in `.env`.
+
+## Appearance
+
+Every user chooses dark, light or system at the top of the page. An administrator sets the rest
+under *About & updates* → *Appearance*, for everyone:
+
+- **Accent colour** for buttons, links and borders. Links and borders are adjusted per mode where
+  needed, so they stay readable.
+- **Background**: one picture (PNG, JPEG or WebP, up to 5 MB). It can be turned off without losing it.
+- **Logo** at the top of each page and on the sign-in page (PNG, JPEG or WebP, up to 1 MB).
+
+These are stored in the database, so they are part of a backup. The style of client reports is
+separate and is set per engagement.
 
 ## Full stack
 

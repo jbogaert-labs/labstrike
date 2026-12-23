@@ -83,7 +83,7 @@ def _client() -> httpx.Client:
 
 
 # -----------------------------------------------------------------------------
-# Padstukken controleren vóór ze in een API-pad belanden (backlog H10).
+# Padstukken controleren vóór ze in een API-pad belanden.
 # WAT:   node = hostnaamvorm (letters, cijfers, '-', '.'), vm_id = positief getal,
 #        snapshotnaam = Proxmox-vorm (letter, dan letters/cijfers/'_'/'-', max 40).
 # WAAROM: node en vm_id komen uit de DB (CF-sync, doelpagina) en bij /proxmox/test
@@ -96,7 +96,7 @@ _NODE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$")
 _SNAP_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,39}$")
 
 
-# Backlog N1: een taak-id (UPID) zoals Proxmox het teruggeeft, bv.
+# Een taak-id (UPID) zoals Proxmox het teruggeeft, bv.
 # UPID:pve1:000A1B2C:0F3D2E1A:6745F0A1:vzsnapshot:9103:root@pam!orch:
 # Bewust ruim op de VORM (velden verschillen per versie) maar streng op de TEKENS: geen
 # '/', '?', '#', '%' of witruimte, zodat het id nooit een ander URL-pad kan maken.
@@ -107,7 +107,7 @@ _UPID_RE = re.compile(r"UPID:[A-Za-z0-9:._@!-]{1,250}")
 
 def _data(r: httpx.Response, standaard):
     """Het 'data'-veld van een Proxmox-antwoord, met het verwachte type.
-    Backlog N2: een antwoord zonder JSON (HTML-foutpagina van een proxy, lege body)
+    Een antwoord zonder JSON (HTML-foutpagina van een proxy, lege body)
     gaf een ValueError, en een JSON-lijst een AttributeError. Die vielen buiten elke
     'except ProxmoxError': na een aanval kon zo de ROLLBACK, het herstarten of het
     opruimen van de snapshot met een vreemde fout afbreken. Nu altijd ProxmoxError."""
@@ -127,7 +127,7 @@ def _data(r: httpx.Response, standaard):
 
 def _controleer_pad(node, vm_id=None, snapname=None) -> None:
     """Gooit ProxmoxError als een padstuk niet de verwachte vorm heeft.
-    Backlog N1: fullmatch i.p.v. match met '$'. WAAROM: '$' laat een regeleinde aan
+    Fullmatch i.p.v. match met '$'. WAAROM: '$' laat een regeleinde aan
     het einde toe; 'pve1\n' uit de DB of CF-inventaris kwam zo door de controle."""
     if not isinstance(node, str) or not _NODE_RE.fullmatch(node):
         raise ProxmoxError(f"ongeldige Proxmox-node {str(node)[:40]!r}")
@@ -139,7 +139,7 @@ def _controleer_pad(node, vm_id=None, snapname=None) -> None:
 
 def _controleer_upid(upid) -> str:
     """Het taak-id komt uit het antwoord van Proxmox en gaat terug in een URL-pad.
-    Backlog N1: enkel de vaste UPID-vorm, zodat een vreemd antwoord (proxy, verkeerde
+    Enkel de vaste UPID-vorm, zodat een vreemd antwoord (proxy, verkeerde
     host, '../') ons nooit een ander API-pad laat opvragen."""
     if not isinstance(upid, str) or not _UPID_RE.fullmatch(upid):
         raise ProxmoxError(f"onverwacht taak-id van Proxmox {str(upid)[:60]!r}")

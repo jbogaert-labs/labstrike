@@ -8,100 +8,100 @@
   WAAROM server-rendered (geen zware JS): makkelijk te begrijpen en te debuggen;
          alles wat de orchestrator weet staat hier zichtbaar bij elkaar.
 #}
-<html lang="{{ ui_taal() }}">
+<html lang="{{ ui_taal() }}" data-thema="{{ ui_thema() }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  {# Live-status: ververs de pagina vanzelf zolang er een aanval 'bezig' is. #}
-  {% if live_actief %}<meta http-equiv="refresh" content="8">{% endif %}
+  {# Live-status: app.js ververst het blok #live; zonder JavaScript de hele pagina. #}
+  {% if live_actief %}<noscript><meta http-equiv="refresh" content="8"></noscript>{% endif %}
   <title>LabStrike</title>
+  {{ thema_kop() }}
   <style>
-    :root { color-scheme: dark; }
-    body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
-    header { background: #171a21; padding: 14px 20px; border-bottom: 1px solid #2a2f3a; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: var(--pagina); color: var(--tekst); }
+    header { background: var(--grijs-vlak-4); padding: 14px 20px; border-bottom: 1px solid var(--rand); }
     h1 { font-size: 18px; margin: 0; }
     main { max-width: 1100px; margin: 0 auto; padding: 16px; }
-    section { background: #171a21; border: 1px solid #2a2f3a; border-radius: 8px; padding: 14px 16px; margin: 14px 0; }
-    h2 { font-size: 15px; margin: 0 0 10px; color: #9ecbff; }
+    section { background: var(--grijs-vlak-4); border: 1px solid var(--rand); border-radius: 8px; padding: 14px 16px; margin: 14px 0; }
+    h2 { font-size: 15px; margin: 0 0 10px; color: var(--link); }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #262b35; }
-    th { color: #9aa4b2; font-weight: 600; }
-    input, select, button { font: inherit; padding: 6px 8px; background: #0f1115; color: #e6e6e6; border: 1px solid #2a2f3a; border-radius: 6px; }
-    button { background: #1f6feb; border-color: #1f6feb; cursor: pointer; }
-    button.secondary { background: #0f1115; border-color: #2a2f3a; }
-    .banner { background: #3a1d1d; border: 1px solid #5a2a2a; color: #ffbcbc; padding: 8px 12px; border-radius: 6px; font-size: 13px; }
-    .ok { color: #57d977; } .bad { color: #ff7b72; } .warn { color: #ffcf5a; }
-    .pill { padding: 1px 7px; border-radius: 10px; font-size: 12px; background: #262b35; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--rand-zacht); }
+    th { color: var(--gedempt); font-weight: 600; }
+    input, select, button { font: inherit; padding: 6px 8px; background: var(--pagina); color: var(--tekst); border: 1px solid var(--rand); border-radius: 6px; }
+    button { background: var(--accent); border-color: var(--accent-rand); color: var(--accent-op); cursor: pointer; }
+    button.secondary { background: var(--pagina); border-color: var(--rand); color: var(--tekst); }
+    .banner { background: var(--rood-vlak-3); border: 1px solid var(--rood-rand-3); color: var(--rood-tekst-3); padding: 8px 12px; border-radius: 6px; font-size: 13px; }
+    .ok { color: var(--groen-tekst-3); } .bad { color: var(--rood-tekst-2); } .warn { color: var(--geel-tekst-4); }
+    .pill { padding: 1px 7px; border-radius: 10px; font-size: 12px; background: var(--knop); }
     /* Tabs (zie <nav id="tabs">) */
-    .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 14px 0 4px; border-bottom: 1px solid #2a2f3a; }
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 14px 0 4px; border-bottom: 1px solid var(--rand); }
     .tabs button { background: transparent; border: 1px solid transparent; border-bottom: none;
-                   border-radius: 8px 8px 0 0; color: #9aa4b2; padding: 8px 14px; }
-    .tabs button.actief { background: #161a21; border-color: #2a2f3a; color: #e6e6e6; font-weight: 600; }
+                   border-radius: 8px 8px 0 0; color: var(--gedempt); padding: 8px 14px; }
+    .tabs button.actief { background: var(--grijs-vlak-5); border-color: var(--rand); color: var(--tekst); font-weight: 600; }
     .score { font-weight: 700; }
     form.inline { display: inline; }
-    .muted { color: #9aa4b2; font-size: 12px; }
+    .muted { color: var(--gedempt); font-size: 12px; }
     .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     /* Severity-kleuren voor de bevindingen-tabel. */
-    .sev-KRITIEK { color: #ff7b72; font-weight: 700; }
-    .sev-HOOG { color: #ffa657; font-weight: 600; }
-    .sev-MIDDEL { color: #ffcf5a; }
-    .sev-LAAG { color: #9ecbff; }
-    .sev-INFO { color: #9aa4b2; }
+    .sev-KRITIEK { color: var(--rood-tekst-2); font-weight: 700; }
+    .sev-HOOG { color: var(--geel-tekst-5); font-weight: 600; }
+    .sev-MIDDEL { color: var(--geel-tekst-4); }
+    .sev-LAAG { color: var(--link); }
+    .sev-INFO { color: var(--gedempt); }
     /* Dekkingsmatrix: compacte cellen met een glyph per (doel, exploit). */
     .matrix td, .matrix th { text-align: center; padding: 4px 6px; }
     .matrix th.tgt, .matrix td.tgt { text-align: left; white-space: nowrap; }
     .cell { display: inline-block; min-width: 20px; }
-    .oordeel-kwetsbaar { color: #ff7b72; } .oordeel-niet-kwetsbaar { color: #57d977; }
-    .oordeel-onzeker { color: #ffcf5a; } .oordeel-nog-niet-beoordeeld { color: #9aa4b2; }
+    .oordeel-kwetsbaar { color: var(--rood-tekst-2); } .oordeel-niet-kwetsbaar { color: var(--groen-tekst-3); }
+    .oordeel-onzeker { color: var(--geel-tekst-4); } .oordeel-nog-niet-beoordeeld { color: var(--gedempt); }
     /* Fasen-paneel: één chip per fase, gekleurd naar de stand. */
-    .fase { display:inline-block; min-width:94px; padding:3px 8px; border-radius:6px; font-size:12px; border:1px solid #2a2f3a; }
-    .fase-leeg { color:#9aa4b2; }
-    .fase-bezig { background:#20304a; color:#9ac4ff; border-color:#30567f; }
-    .fase-schoon { background:#163016; color:#9ae6a0; border-color:#2f6a33; }
-    .fase-kwetsbaar { background:#3a1d1d; color:#ff9a9a; border-color:#803030; }
-    .live-row { background:#161f2e; }
+    .fase { display:inline-block; min-width:94px; padding:3px 8px; border-radius:6px; font-size:12px; border:1px solid var(--rand); }
+    .fase-leeg { color:var(--gedempt); }
+    .fase-bezig { background:var(--blauw-vlak-2); color:var(--blauw-tekst); border-color:var(--blauw-rand); }
+    .fase-schoon { background:var(--groen-vlak-3); color:var(--groen-tekst-4); border-color:var(--groen-rand); }
+    .fase-kwetsbaar { background:var(--rood-vlak-3); color:var(--rood-tekst-4); border-color:var(--rood-rand-2); }
+    .live-row { background:var(--blauw-vlak-3); }
     /* Veiligheidsbanner (#2): status in één oogopslag, gekleurd naar het risico. */
-    .safety { border-radius: 8px; padding: 10px 14px; margin: 14px 0; border: 1px solid #2a2f3a; }
-    .safety-veilig { background:#12240f; border-color:#2f6a33; }
-    .safety-letop  { background:#2a2410; border-color:#7f6a30; }
-    .safety-gevaar { background:#3a1d1d; border-color:#803030; }
+    .safety { border-radius: 8px; padding: 10px 14px; margin: 14px 0; border: 1px solid var(--rand); }
+    .safety-veilig { background:var(--groen-vlak-4); border-color:var(--groen-rand); }
+    .safety-letop  { background:var(--geel-vlak-3); border-color:var(--geel-rand-2); }
+    .safety-gevaar { background:var(--rood-vlak-3); border-color:var(--rood-rand-2); }
     .safety-kop { font-size: 14px; margin-bottom: 6px; }
-    .safety-pills { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; color:#c9d1d9; }
+    .safety-pills { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; color:var(--tekst-2); }
     .spill { white-space: nowrap; }
-    .safety-mismatch { margin-top:8px; padding-top:8px; border-top:1px solid #803030; color:#ffbcbc; font-size:12px; }
+    .safety-mismatch { margin-top:8px; padding-top:8px; border-top:1px solid var(--rood-rand-2); color:var(--rood-tekst-3); font-size:12px; }
     /* Scope-overzicht: één tegel per poort-niveau (geblokkeerd / scans / aanvalbaar). */
     .tegels { display:flex; gap:10px; flex-wrap:wrap; }
-    .tegel { flex:1 1 160px; border:1px solid #2a2f3a; border-radius:8px; padding:10px 12px; }
+    .tegel { flex:1 1 160px; border:1px solid var(--rand); border-radius:8px; padding:10px 12px; }
     .tegel b { font-size:22px; display:block; }
-    /* Backlog D3: KPI-tegels zijn links naar een tab; kleur enkel bij aandacht. */
+    /* KPI-tegels zijn links naar een tab; kleur enkel bij aandacht. */
     .kpi { margin:10px 0 12px; }
     .kpi a.tegel { color:inherit; text-decoration:none; flex:1 1 120px; }
-    .kpi a.tegel:hover { border-color:#4a5468; }
-    .kpi .kpi-rood { border-color:#803030; background:#2a1414; }
-    .kpi .kpi-rood b { color:#ff7b72; }
-    .kpi .kpi-geel { border-color:#6a5a20; background:#2a2412; }
-    .kpi .kpi-geel b { color:#ffcf5a; }
-    .niv-geblokkeerd { color:#9aa4b2; } .niv-scans { color:#57d977; } .niv-aanvalbaar { color:#ffcf5a; }
-    .tegel.niv-aanvalbaar { border-color:#6a5a20; background:#2a2412; }
+    .kpi a.tegel:hover { border-color:var(--grijs-rand); }
+    .kpi .kpi-rood { border-color:var(--rood-rand-2); background:var(--rood-vlak-4); }
+    .kpi .kpi-rood b { color:var(--rood-tekst-2); }
+    .kpi .kpi-geel { border-color:var(--geel-rand-3); background:var(--geel-vlak-4); }
+    .kpi .kpi-geel b { color:var(--geel-tekst-4); }
+    .niv-geblokkeerd { color:var(--gedempt); } .niv-scans { color:var(--groen-tekst-3); } .niv-aanvalbaar { color:var(--geel-tekst-4); }
+    .tegel.niv-aanvalbaar { border-color:var(--geel-rand-3); background:var(--geel-vlak-4); }
     /* Kaart met de eerste stappen (tot de eerste scan). */
-    .start { border-color:#30567f; background:#142032; }
+    .start { border-color:var(--blauw-rand); background:var(--blauw-vlak-4); }
     .start ol { margin:8px 0; padding-left:22px; line-height:1.6; }
     .start code { overflow-wrap:anywhere; }
-    .knop { display:inline-block; background:#1f6feb; color:#fff; border-radius:6px; padding:8px 14px; font-weight:600; }
-    a { color:#9ecbff; text-decoration:none; } a:hover { text-decoration:underline; }
+    .knop { display:inline-block; background:var(--accent); color:var(--accent-op); border-radius:6px; padding:8px 14px; font-weight:600; }
+    a { color:var(--link); text-decoration:none; } a:hover { text-decoration:underline; }
     /* Compacte inline triage-knoppen in de open-bevindingen-tabel. */
     form.triage { display:flex; gap:4px; align-items:center; flex-wrap:nowrap; }
     form.triage select, form.triage input { padding:3px 6px; font-size:12px; }
     form.triage button { padding:3px 8px; }
     /* Noodrem-balk + grote STOP-knop (prominent bovenaan). */
-    .noodrem { border-color:#5a2a2a; }
-    .noodrem-actief { background:#3a1d1d; border-color:#803030; }
-    .stopbtn { background:#c0392b; border-color:#c0392b; font-size:15px; font-weight:700; padding:10px 18px; }
+    .noodrem { border-color:var(--rood-rand-3); }
+    .noodrem-actief { background:var(--rood-vlak-3); border-color:var(--rood-rand-2); }
+    .stopbtn { background:var(--stop-2); color:var(--stop-op); border-color:var(--stop-2); font-size:15px; font-weight:700; padding:10px 18px; }
     /* 'verweesd/hangend'-markering (data-hygiëne): rood, opvallend. */
-    .verweesd { color:#ff7b72; font-weight:600; }
-    tr.verweesd-row { background:#2a1414; }
+    .verweesd { color:var(--rood-tekst-2); font-weight:600; }
+    tr.verweesd-row { background:var(--rood-vlak-4); }
     button[disabled] { opacity:.5; cursor:not-allowed; }
-    details.beheer > summary { cursor:pointer; color:#9ecbff; }
+    details.beheer > summary { cursor:pointer; color:var(--link); }
     .beheer-body { padding:8px 0 2px; }
     .beheer-body select, .beheer-body button, .beheer-body input { padding:4px 8px; font-size:12px; }
     /* Smal scherm: brede tabellen schuiven binnen hun kader, niet de hele pagina. */
@@ -160,6 +160,8 @@
     {% if scheduler_aan and scheduler_destructief %}{% set niveau = 'gevaar' %}
     {% elif scheduler_aan %}{% set niveau = 'letop' %}
     {% else %}{% set niveau = 'veilig' %}{% endif %}
+    <div id="live" data-bron="/live" data-stempel="{{ live.stempel }}" data-actief="{{ '1' if live_actief else '0' }}">{% include "_live.html" %}</div>
+    <p id="live-nieuw" class="banner" role="status" hidden>{{ _t('live.nieuw') }} <a href="">{{ _t('live.herlaad') }}</a></p>
     <div class="safety safety-{{ niveau }}">
       {# Installatie met één regel: één neutrale regel in plaats van rode lampjes voor
          onderdelen die er in deze editie niet zijn. #}
@@ -210,7 +212,7 @@
       {% endif %}
     </div>
 
-    <div class="banner"{% if licht %} style="background:#161a21;color:#c9d1d9;border-color:#2a2f3a"{% endif %}>
+    <div class="banner"{% if licht %} style="background:var(--grijs-vlak-5);color:var(--tekst-2);border-color:var(--rand)"{% endif %}>
       {{ _th('idx.juridisch_licht' if licht else 'idx.juridisch') }}
     </div>
 
@@ -218,10 +220,10 @@
        scope van deze opdracht; zonder actieve opdracht draait er niets. #}
     {% set opdr = actieve_opdracht() %}
     {% if opdr %}
-    <div class="banner" style="background:#1d2a3a;color:#9ac4ff;border-color:#30567f">
+    <div class="banner" style="background:var(--blauw-vlak-5);color:var(--blauw-tekst);border-color:var(--blauw-rand)">
       {{ _t('idx.actieve_opdr') }}: <b>{{ opdr.naam }}</b> · scope {{ opdr.scope_subnets | join(', ') }}
       · max {{ opdr.max_destructiveness }} · <a href="/opdrachten">{{ _t('idx.opdr_beheren') }}</a>
-      {# Backlog G7: mag er nu iets draaien binnen de opdracht (tijd, dagvenster,
+      {# Mag er nu iets draaien binnen de opdracht (tijd, dagvenster,
          toestemming)? Zo zie je naast de STOP-knop meteen waarom er niets loopt. #}
       {% set nu = opdracht_nu_open(opdr) %}
       <br><span id="nu-open">{% if nu.open %}<span class="ok">● {{ _t('idx.nu_open') }}</span>
@@ -229,7 +231,7 @@
         · {{ _th('idx.opent', tijd=nu.opent_om|bt) }}{% else %} · {{ _t('idx.niet_meer') }}{% endif %}{% endif %}</span>
     </div>
     {% elif not licht %}{# de modules van de lichte editie hebben geen opdracht nodig #}
-    <div class="banner" style="background:#3a1d1d;color:#ff9a9a;border-color:#803030">
+    <div class="banner" style="background:var(--rood-vlak-3);color:var(--rood-tekst-4);border-color:var(--rood-rand-2)">
       {{ _th('idx.geen_opdr') }} <a href="/opdrachten">{{ _t('idx.activeer') }}</a>.
     </div>
     {% endif %}
@@ -237,7 +239,7 @@
     {# Flash-melding na een redirect (bv. een geblokkeerde aanval). Zonder dit zag
        je na een blokkade enkel het dashboard, zonder reden. #}
     {% if melding %}
-    <div class="banner" style="{% if melding.soort == 'fout' %}background:#3a1d1d;color:#ff9a9a;border-color:#803030{% elif melding.soort == 'ok' %}background:#163016;color:#9ae6a0;border-color:#2f6a33{% else %}background:#1d2a3a;color:#9ac4ff;border-color:#30567f{% endif %}">
+    <div class="banner" style="{% if melding.soort == 'fout' %}background:var(--rood-vlak-3);color:var(--rood-tekst-4);border-color:var(--rood-rand-2){% elif melding.soort == 'ok' %}background:var(--groen-vlak-3);color:var(--groen-tekst-4);border-color:var(--groen-rand){% else %}background:var(--blauw-vlak-5);color:var(--blauw-tekst);border-color:var(--blauw-rand){% endif %}">
       {{ melding.tekst }}
     </div>
     {% endif %}
@@ -344,7 +346,7 @@
         </div>
       </div>
       <p class="muted">{{ _th('idx.venster_uitleg') }}</p>
-      <p class="muted">{{ _th('idx.destr_uitleg', vlan=wegwerp_vlan) }}</p>
+      <p class="muted">{{ _th('idx.destr_uitleg', vlan=destructieve_netten) }}</p>
     </section>
     {% endif %}
 
@@ -354,7 +356,7 @@
        data-tab; een klein script toont enkel de gekozen groep en onthoudt de keuze
        (#tab in de URL + localStorage). Zonder JavaScript zie je gewoon alles.
        Noodrem, status en venster hierboven blijven altijd zichtbaar. #}
-    {# Backlog D3: KPI-kop. Eén rij kerncijfers; elke tegel linkt naar de tab waar
+    {# KPI-kop. Eén rij kerncijfers; elke tegel linkt naar de tab waar
        het detail staat. Rood/geel enkel als er iets aandacht vraagt. #}
     {% if not licht or open_findings %}
     <div class="tegels kpi" aria-label="{{ _t('idx.kpi') }}">
@@ -372,15 +374,15 @@
     <nav class="tabs" id="tabs" aria-label="{{ _t('idx.tabs') }}">
       <button type="button" data-tab="bevindingen">{{ _t('wp.bevindingen') }} <span class="pill">{{ (open_findings | length) + (module_bevindingen.totaal if licht else 0) }}</span></button>
       <button type="button" data-tab="doelen">{{ _t('idx.doelen') }} <span class="pill">{{ targets | length }}</span></button>
-      {% if not licht or runs %}<button type="button" data-tab="runs">Runs{% if hangende_runs or hangende_cycli %} <span class="pill" style="background:#5a2a2a">⚠</span>{% endif %}</button>{% endif %}
+      {% if not licht or runs %}<button type="button" data-tab="runs">Runs{% if hangende_runs or hangende_cycli %} <span class="pill" style="background:var(--rood-vlak-5)">⚠</span>{% endif %}</button>{% endif %}
       <button type="button" data-tab="koppelingen">{{ _t('idx.koppelingen') }}</button>
     </nav>
 
     <section data-tab="doelen">
-      {# Backlog B2: doelen die niet meer in de CF-inventaris staan. Enkel een voorstel:
+      {# Doelen die niet meer in de CF-inventaris staan. Enkel een voorstel:
          er wordt nooit iets automatisch weggehaald. #}
       {% if cf_verdwenen %}
-      <div class="flash" style="border-color:#e3b341">
+      <div class="flash" style="border-color:var(--geel-rand-4)">
         <b>{{ _t('idx.cf_weg', n=cf_verdwenen|length) }}</b>
         {{ _t('idx.cf_weg_uitleg') }}
         <ul style="margin:6px 0 0">
@@ -497,7 +499,7 @@
     {% if not licht or open_findings %}
     <section data-tab="bevindingen">
       <h2>{{ _t('idx.open_bev') }}
-        {# Backlog D1: over termijn = verlopen handmatige deadline of verlopen SLA. #}
+        {# Over termijn = verlopen handmatige deadline of verlopen SLA. #}
         {% if verlopen_deadlines %}<span class="verweesd" style="font-size:14px">· ⏰ {{ _t('idx.n_over', n=verlopen_deadlines) }}</span>{% endif %}
         <form class="inline" action="/ai/beoordeel-open" method="post" style="float:right"
               data-bevestig="{{ _t('idx.ai_bev') }}">
@@ -507,7 +509,7 @@
       {# Live AI-sweep-status: loopt er nu een beoordeling, en hoe ver staat die? #}
       <p class="muted" style="margin-top:0">
         {{ _t('idx.ai_beoordeling') }}:
-        {% if sweep.bezig %}<span style="color:#9ac4ff">● {{ _t('doel.bezig') }} — {{ _t('idx.x_van_y', x=sweep.beoordeeld, y=sweep.gevonden) }}</span> <span class="muted">({{ _t('idx.ververst') }})</span>
+        {% if sweep.bezig %}<span style="color:var(--blauw-tekst)">● {{ _t('doel.bezig') }} — {{ _t('idx.x_van_y', x=sweep.beoordeeld, y=sweep.gevonden) }}</span> <span class="muted">({{ _t('idx.ververst') }})</span>
         {% elif sweep.laatste %}{{ _t('idx.laatste_sweep', wanneer=sweep.laatste.klaar|bt) }}:
           {# "0 van 0" was verwarrend (testronde 30/11): zeg dan dat er niets openstond. #}
           {% if sweep.laatste.ok and not sweep.laatste.gevonden %}<span class="ok">{{ _t('idx.geen_onbeoordeeld') }}</span>
@@ -541,7 +543,7 @@
       {% elif sweep.interval_min %}
       <p class="muted" style="margin-top:0">{{ _t('idx.sweep_interval', n=sweep.interval_min) }}</p>
       {% endif %}
-      {# Backlog D1: SLA-beleid + wat over termijn is, langst over eerst. Ingeklapt:
+      {# SLA-beleid + wat over termijn is, langst over eerst. Ingeklapt:
          de volledige lijst staat hieronder; dit is de "wat eerst"-weergave. #}
       <p class="muted" style="margin:0 0 .4em">{{ _t('idx.termijn_uitleg') }}
         ({% for e, d in sla_beleid.items() %}{{ e|_w|lower }} {{ d }} d{% if not loop.last %}, {% endif %}{% else %}{{ _t('idx.sla_uit') }}{% endfor %}; <code>SLA_DAGEN</code>).</p>
@@ -561,7 +563,7 @@
         </table>
       </details>
       {% endif %}
-      {# Backlog E9: enkel de bevindingen waarvan jij eigenaar bent (server-side filter). #}
+      {# Enkel de bevindingen waarvan jij eigenaar bent (server-side filter). #}
       {% if mijn_ingelogd %}
       <p class="mijn-balk">{% if mijn %}{{ _th('idx.enkel_jouw', n=mijn_aantal) }} · <a href="/#bevindingen">{{ _t('idx.alles_tonen') }}</a>
         {% else %}<a href="/?mijn=1#bevindingen">{{ _t('idx.mijn', n=mijn_aantal) }}</a> <span class="muted">· {{ _t('idx.eigenaar_jij') }}</span>{% endif %}</p>
@@ -569,7 +571,7 @@
       <p class="muted">{{ _t('idx.mijn_login') }}</p>
       {% endif %}
       {% if open_tabel %}
-      {# Backlog B4: filterbalk (zoeken, ernst) via /static/app.js; puur weergave. #}
+      {# Filterbalk (zoeken, ernst) via /static/app.js; puur weergave. #}
       <table data-filter>
         <tr><th>{{ _t('alg.ernst') }}</th><th>{{ _t('alg.doel') }}</th><th>{{ _t('alg.bevinding') }}</th><th>{{ _t('alg.status') }}</th><th>{{ _t('alg.ai_oordeel') }}</th><th>{{ _t('doel.ai_score') }}</th><th>Triage <span class="muted">· {{ _t('doel.handmatig') }}</span></th></tr>
         {% for f in open_tabel %}
@@ -583,7 +585,7 @@
             {# Opvolgen: eigenaar + deadline (rood als verlopen). Aanpassen + hertesten
                gebeurt op de detailpagina van het doel. #}
             {% if f.eigenaar %}<br><span class="muted">{{ f.eigenaar }}</span>{% endif %}
-            {# Backlog D1: termijn (deadline of SLA): rood = over, geel = ≤ 7 dagen. #}
+            {# Termijn (deadline of SLA): rood = over, geel = ≤ 7 dagen. #}
             {% set tm = f.termijn %}
             {% if tm %}<br><span class="{% if tm.staat == 'over' %}verweesd{% elif tm.staat == 'bijna' %}warn{% else %}muted{% endif %}" title="{{ _t('idx.handm_deadline') if tm.bron == 'deadline' else _t('idx.sla_ernst') }}">
               ⏰ {% if tm.staat == 'over' %}{{ _t('doel.d_over', n=-tm.rest) }}{% else %}{{ _t('doel.d_nog', n=tm.rest) }}{% endif %} · {{ _t('idx.tegen') if tm.bron == 'deadline' else 'SLA' }} {{ tm.vervalt.strftime('%d-%m-%Y') }}</span>{% endif %}
@@ -599,7 +601,7 @@
                 {% for s in triage_statussen %}<option value="{{ s }}"{% if s == f.status %} selected{% endif %}>{{ s|_w }}{% if s in triage_afsluitend %} ({{ _t('doel.sluit') }}){% endif %}</option>{% endfor %}
               </select>
               <input name="notitie" placeholder="{{ _t('idx.reden') }}" size="10">
-              {# Backlog D2: vervaldatum, enkel gebruikt bij 'Geaccepteerd risico'. #}
+              {# Vervaldatum, enkel gebruikt bij 'Geaccepteerd risico'. #}
               <input type="date" name="risico_tot" title="{{ _t('doel.risico_tot', n=risico_max_dagen) }}">
               <button type="submit" class="secondary">{{ _t('doel.zet') }}</button>
             </form>
@@ -619,7 +621,7 @@
        werklijst hierboven, maar blijven zichtbaar en handmatig te archiveren (triage ->
        'Buiten scope' / 'Vals positief' / 'Geaccepteerd risico'). #}
     {% if verweesde_findings %}
-    <section data-tab="bevindingen" style="border-color:#5a2a2a">
+    <section data-tab="bevindingen" style="border-color:var(--rood-rand-3)">
       <h2><span class="verweesd">⚠ {{ _t('idx.verweesd_kop') }}</span>
         <span class="muted">· {{ verweesde_findings | length }} — {{ _t('idx.verweesd_sub') }}</span></h2>
       <table>
@@ -640,7 +642,7 @@
                 {% for s in triage_statussen %}<option value="{{ s }}"{% if s == 'Buiten scope' %} selected{% endif %}>{{ s|_w }}{% if s in triage_afsluitend %} ({{ _t('doel.sluit') }}){% endif %}</option>{% endfor %}
               </select>
               <input name="notitie" placeholder="{{ _t('idx.reden') }}" size="10">
-              {# Backlog D2: vervaldatum, enkel gebruikt bij 'Geaccepteerd risico'. #}
+              {# Vervaldatum, enkel gebruikt bij 'Geaccepteerd risico'. #}
               <input type="date" name="risico_tot" title="{{ _t('doel.risico_tot', n=risico_max_dagen) }}">
               <button type="submit" class="secondary">{{ _t('doel.zet') }}</button>
             </form>
@@ -655,7 +657,7 @@
        Een run die te lang op 'bezig' staat (container weg/crash) blijft anders 'live'
        lijken. Deze sectie maakt ze rood zichtbaar; het echte opruimen loopt apart. #}
     {% if hangende_runs or hangende_cycli %}
-    <section data-tab="runs" style="border-color:#5a2a2a">
+    <section data-tab="runs" style="border-color:var(--rood-rand-3)">
       <h2><span class="verweesd">⚠ {{ _t('idx.hangend_kop') }}</span>
         <span class="muted">· {{ _t('idx.hangend_sub') }}</span></h2>
       {% if hangende_runs %}
@@ -756,7 +758,7 @@
       <h2>{{ _t('idx.cat_kop') }} <span class="muted">· {{ _t('idx.cat_sub') }}</span></h2>
       {% if exploit_catalogus %}
       {% for categorie, lijst in exploit_catalogus.items() %}
-      <h3 style="font-size:13px;color:#9aa4b2;margin:10px 0 4px">{{ categorie }} <span class="muted">({{ lijst | length }})</span></h3>
+      <h3 style="font-size:13px;color:var(--gedempt);margin:10px 0 4px">{{ categorie }} <span class="muted">({{ lijst | length }})</span></h3>
       <table>
         <tr><th>{{ _t('opdr.th_naam') }}</th><th>Type</th><th>{{ _t('idx.destructiviteit') }}</th><th>{{ _t('idx.aan_kol') }}</th></tr>
         {% for e in lijst %}
@@ -994,7 +996,7 @@
 
     {% if not licht or runs %}
     <section data-tab="runs">
-      {# Backlog B9: oudere runs via de gepagineerde lijst /runs. #}
+      {# Oudere runs via de gepagineerde lijst /runs. #}
       <h2>{{ _t('idx.recente_runs') }} <span class="muted">· {{ _t('idx.laatste25') }} · <a href="/runs">{{ _t('idx.alle_runs') }}</a></span></h2>
       {% if runs %}
       <table>
@@ -1004,7 +1006,7 @@
           <td>{{ r.ip }}</td>
           <td>{{ r.exploit_naam|_w }}{% if r.is_hertest %} <span class="pill" title="{{ _t('idx.ht_run') }}">{{ _t('alg.hertest') }}</span>{% endif %}</td>
           {# 'afgebroken' = door de watchdog afgesloten; reden als tooltip (volledig op de run-pagina). #}
-          <td>{% if r.status == 'bezig' %}<span class="pill" style="color:#9ac4ff">● {{ r.status|_w }}</span>{% elif r.status == 'afgebroken' %}<span class="pill verweesd" title="{{ r.afbreek_reden|_w }}">⏹ {{ _t('idx.afgebroken_kl') }}</span>{% else %}<span class="pill">{{ r.status|_w }}</span>{% endif %}</td>
+          <td>{% if r.status == 'bezig' %}<span class="pill" style="color:var(--blauw-tekst)">● {{ r.status|_w }}</span>{% elif r.status == 'afgebroken' %}<span class="pill verweesd" title="{{ r.afbreek_reden|_w }}">⏹ {{ _t('idx.afgebroken_kl') }}</span>{% else %}<span class="pill">{{ r.status|_w }}</span>{% endif %}</td>
           <td>
             {% if r.snapshot_id %}
               {% if r.rolled_back %}<span class="ok" title="{{ r.proxmox_snapname }}">● {{ _t('alg.teruggerold') }}</span>

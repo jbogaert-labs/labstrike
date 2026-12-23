@@ -12,7 +12,7 @@
 #            'Dubbel', kolom dubbel_van, audit-regel in finding_events op allebei.
 #        (3) In findings.opslaan: een nieuwe scan schrijft naar de hoofdbevinding
 #            i.p.v. een dubbel opnieuw aan te maken (zie hoofd_id_voor).
-# WAAROM: Jonas zag de MariaDB-bevinding op .10.42 dubbel. Een dubbel vertekent de
+# WAAROM: De beheerder zag de MariaDB-bevinding dubbel. Een dubbel vertekent de
 #        hardening-score, het rapport en de opvolging (twee eigenaars, twee
 #        deadlines voor één probleem).
 # VEILIG: niets wordt verwijderd (bewijs en audit blijven). Puur administratief:

@@ -27,8 +27,19 @@ as release notes; the app shows them on *About & updates*.
 - `SLEUTEL_DIR` (and `KEY_DIR` for the host folder in `.env`): where the app keeps the keys it makes
   itself, apart from the results. Existing keys are taken over at the first start. **After
   upgrading, delete the old copies**, see `docs/backup.md`.
+- **Light and dark mode**: each user chooses dark, light or system at the top of the page. Without a
+  choice the app stays dark, as before.
+- **Appearance** (*About & updates* → *Appearance*, administrators): an accent colour, a background
+  picture that can be turned off without losing it, and a logo, for everyone. Links and borders are
+  adjusted where needed so that they stay readable. PNG, JPEG or WebP; stored in the database, so
+  every node shows the same and a backup includes it. The style of client reports is separate.
 - **Getting started** on the dashboard: the first steps, until the first scan. The one-line install
   shows its three modules with their latest findings.
+- **QR code in the terminal** when a local account is created or its MFA is reset, so the authenticator
+  app can scan it. The secret is still shown for typing it in.
+- `TIMEZONE`: time zone for schedules, reports and shown times. Without it the app uses `TZ` of the
+  container, otherwise UTC. **Existing installations keep Europe/Brussels** until you set it. The
+  installers fill in the time zone of the host.
 - The documentation site has pages for every module and guides, a list of the settings that work
   with the one-line install, how to uninstall, and a note on every page for that edition.
 - Images also get a tag with `v`, for example `v0.12.0`.
@@ -52,20 +63,31 @@ as release notes; the app shows them on *About & updates*.
 - **Source stack: the orchestrator no longer mounts the Docker socket.** A new container,
   `docker-proxy`, lets it run commands in the tool containers and refuses everything else. The
   orchestrator also drops nearly all capabilities.
+- **Commands are in English**: `python -m backend.lokale_accounts` uses `create`, `password`, `unlock`,
+  `disable`, `list` and so on, with `--role admin` or `read`. The previous Dutch names keep working.
+  The start-up log is in English too, and only says *LOCKED* when there is no local account yet.
+- **Live pages refresh only the status block** while a run is in progress. A form you are filling in
+  stays as it is; the page tells you when there are new results.
+- **PDF reports** are made in a separate process, which returns its memory afterwards. Resolved and
+  dismissed findings are listed as table rows, which shortens long reports; accepted risks keep
+  their details. The report page checks the recent part of the action log; the PDF and the archive
+  still check all of it.
+- **Faster pages**: database connections are reused, pages are compressed, and an index speeds up
+  the look-up of earlier runs per target and check.
 - **Self-update** refuses a release tag that moved since this installation first saw it, or that is
   not on the default branch. With `deploy/release-signers` present, the tag must also be signed by
   one of those SSH keys. See *Verifying releases* in `docs/updaten.md`.
 - **Audit logins** (Proxmox, Authentik, MySQL/MariaDB) remember the server's certificate at the
   first login and stop when it changes, before anything is sent. A renewed certificate from a
   public CA for the configured host name is accepted. After an expected change, run
-  `python -m backend.certpin vergeet <ip>:<port>`. MySQL/MariaDB audit logins require TLS.
+  `python -m backend.certpin forget <ip>:<port>`. MySQL/MariaDB audit logins require TLS.
 - **Local accounts**: the lock after `LOKAAL_SLOT_POGINGEN` failed sign-ins allows a small fixed
   number of checks until it ends; the right password and code, or the new command
-  `python -m backend.lokale_accounts ontgrendelen <name>`, lifts it. A lock is written to the
+  `python -m backend.lokale_accounts unlock <name>`, lifts it. A lock is written to the
   action log.
 - **MFA secrets** are stored encrypted with the key in `GEHEIM_SLEUTEL_FILE`, like the audit
   secrets. Existing accounts are converted at start-up and keep working. **Back up that key
-  together with the database**: a restored database without the key needs `mfa-opnieuw` per account.
+  together with the database**: a restored database without the key needs `mfa-reset` per account.
 - **Deep profile**: ZAP uses the address from the scope check instead of resolving the host name
   itself, and finds no other host.
 - **Action log**: refused requests from one address are recorded at most once a minute, with the
@@ -106,6 +128,8 @@ as release notes; the app shows them on *About & updates*.
   after a rollback is shown on the target page.
 - **Report**: *confirmed by retest* only appears for findings that are resolved, and the trend no longer
   compares with the same report in the other language.
+- **A short database outage no longer signs out local accounts.** The dashboard shows that it is
+  temporarily unavailable and continues with the same session.
 - **Notifications**: findings that arrive within the quiet period are sent together afterwards instead
   of never; closing a finding or archiving a target also closes its problem; an engagement or weekly
   notification survives an outage of the notification server or of the app.
@@ -114,6 +138,7 @@ as release notes; the app shows them on *About & updates*.
 - **Retesting a duplicate** retests the main finding, so it is no longer reported as resolved by mistake.
 - **English interface and report**: all finding titles, check names, refusals and notes are translated,
   and the CSV and JSON exports follow the language of the interface.
+- **Proxmox connection test** without a token shows a readable message in the browser instead of JSON.
 - **Dashboard** shows the configured time window and subnets instead of the defaults.
 - **Smaller fixes**: one invalid address no longer stops the ClusterForge sync; a replaced software
   version leaves the CVE list after the next scan; a domain without DNS records is reported as such;

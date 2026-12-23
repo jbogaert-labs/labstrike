@@ -8,8 +8,8 @@
 #        (3) vergelijk_doel(target, van, tot): de toestand van een doel op twee
 #            data naast elkaar. Toestand op datum D = per aanvalsmodule de laatste
 #            geslaagde run tot en met D.
-# WAAROM: backlog A2 (Jonas 30-11). run_diffs (#32) toont enkel het verschil met
-#        de run ervoor; Jonas wil ook "wat is er sinds vorige maand veranderd".
+# WAAROM: run_diffs (#32) toont enkel het verschil met
+#        de run ervoor; de beheerder wil ook "wat is er sinds vorige maand veranderd".
 # EERLIJK: "opgelost" telt enkel als de latere run het doel echt kon bereiken
 #        (doel_bereikbaar). Anders heet het "niet meer gezien (onzeker)". Runs van
 #        vóór deze functie hebben geen volledige waarnemingen: dan vallen we terug
@@ -19,14 +19,13 @@
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
-from zoneinfo import ZoneInfo
 
-from . import db
+from . import db, tijdzone
 from .logging_setup import log
 from .rundiff import _rang
 
 _log = log("vergelijk")
-_BE_TZ = ZoneInfo("Europe/Brussels")
+_TZ = tijdzone.ZONE      # ingestelde tijdzone (TIMEZONE)
 
 
 # -----------------------------------------------------------------------------
@@ -147,8 +146,8 @@ def _einde_dag(d: date) -> datetime:
     # P2: 9999-12-31 + 1 dag gaf een OverflowError (500 op de doelvergelijking met
     # ?tot=9999-12-31). De laatste dag telt dan gewoon tot het einde van die dag.
     if d >= date.max:
-        return datetime.combine(date.max, time.max, tzinfo=_BE_TZ)
-    return datetime.combine(d + timedelta(days=1), time(0, 0), tzinfo=_BE_TZ)
+        return datetime.combine(date.max, time.max, tzinfo=_TZ)
+    return datetime.combine(d + timedelta(days=1), time(0, 0), tzinfo=_TZ)
 
 
 def toestand_op(target_id: int, d: date) -> tuple[dict[str, str], dict[str, dict], bool]:

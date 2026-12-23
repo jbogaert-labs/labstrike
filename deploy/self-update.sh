@@ -18,7 +18,7 @@
 #             terugzetten uit de dump, opnieuw bouwen en opnieuw de healthcheck.
 #        De voortgang staat in $UPDATE_DIR/status.json, de volledige uitvoer (ook die
 #        van docker build) in $UPDATE_DIR/update.log: de app toont beide live (19-12).
-# WAAROM: Jonas 13-12: installaties zonder ClusterForge moeten zichzelf veilig kunnen
+# WAAROM: installaties zonder ClusterForge moeten zichzelf veilig kunnen
 #        bijwerken met één klik. De app (container) mag zelf niets op de host doen;
 #        dit script draait op de host via deploy/orchestrator-selfupdate.{path,service}.
 # VEILIG: - zelfde slot als auto-deploy.sh (nooit twee uitrollen tegelijk);

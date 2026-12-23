@@ -1,7 +1,7 @@
 # =============================================================================
 # tests/test_installatie_1regel.py  -  1-regel-installatie (docs/install.sh/.ps1)
 # =============================================================================
-# WAT:   bewaakt de afspraken van Jonas (14-12, online zetten):
+# WAT:   bewaakt de afspraken van de beheerder (14-12, online zetten):
 #          - deploy/compose.yaml (wat de scripts ophalen): images gepind op VERSION,
 #            dezelfde veilige stand als de plugin, geheimen via compose-secrets uit .env,
 #            geen eigen IP's/hostnamen;
@@ -330,7 +330,7 @@ def test_vereistentabel_gelijk_aan_scripts(pad):
 
 def test_readme_volgorde_en_ai_vermelding():
     tekst = (ROOT / "README.md").read_text(encoding="utf-8")
-    # Opbouw volgens het goedgekeurde concept (Jonas 14-12).
+    # Opbouw volgens het goedgekeurde concept (14-12).
     posities = [tekst.index("<h1 align=\"center\">LabStrike</h1>"),
                 tekst.index(f'<a href="https://github.com/orgs/{NS}/discussions">'),
                 tekst.index("docs/assets/screenshots/dashboard.png"),

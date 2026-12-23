@@ -198,35 +198,35 @@ class Config:
     # Elke hoeveel minuten de inventaris automatisch syncen (0 = enkel via de knop).
     # WAAROM standaard 60: zonder klik werd er nooit gesynct (testronde 30/11).
     CF_SYNC_INTERVAL_MIN = _int("CF_SYNC_INTERVAL_MIN", "60")
-    # SLA per ernst (backlog D1): open bevindingen zonder handmatige deadline krijgen
+    # SLA per ernst: open bevindingen zonder handmatige deadline krijgen
     # als termijn "eerst gezien + zoveel dagen". Formaat 'ERNST=dagen,...'; leeg = geen
     # SLA (enkel handmatige deadlines). INFO staat er bewust niet in.
     SLA_DAGEN = os.environ.get("SLA_DAGEN", "KRITIEK=7,HOOG=30,MIDDEL=90,LAAG=180")
-    # Risico-acceptatie (backlog D2): zoveel dagen geldt een 'Geaccepteerd risico'
+    # Risico-acceptatie: zoveel dagen geldt een 'Geaccepteerd risico'
     # standaard, en langer mag niet. Daarna gaat de bevinding terug naar 'Te verifiëren'.
     RISICO_MAX_DAGEN = max(1, _int("RISICO_MAX_DAGEN", "365"))
-    # Backlog F7: zoveel uur vóór het einde van het tijdvenster van de actieve opdracht
+    # Zoveel uur vóór het einde van het tijdvenster van de actieve opdracht
     # komt er één ntfy-melding (plus één als ze verlopen is maar nog actief staat).
     # 0 = enkel de "verlopen"-melding. Wordt elk uur nagekeken (risico-lus).
     OPDRACHT_WAARSCHUW_UUR = max(0, _int("OPDRACHT_WAARSCHUW_UUR", "24"))
-    # Wekelijkse hardening-samenvatting (backlog A4): op dag WEEKOVERZICHT_DAG
-    # (0 = maandag) vanaf WEEKOVERZICHT_UUR (Brusselse tijd). Enkel lezen en één
+    # Wekelijkse hardening-samenvatting: op dag WEEKOVERZICHT_DAG
+    # (0 = maandag) vanaf WEEKOVERZICHT_UUR (tijdzone TIMEZONE). Enkel lezen en één
     # ntfy-melding (als ntfy aan staat), dus standaard aan.
     WEEKOVERZICHT_ENABLED = os.environ.get("WEEKOVERZICHT_ENABLED", "true").strip().lower() in ("1", "true", "ja", "aan")
     # Dag van het weekoverzicht: 0 = maandag ... 6 = zondag. Het gaat altijd over de laatste
     # volledige week, van maandag tot en met zondag.
     WEEKOVERZICHT_DAG = min(6, max(0, _int("WEEKOVERZICHT_DAG", "0")))
-    # Uur (Brusselse tijd) vanaf wanneer het weekoverzicht gemaakt wordt.
+    # Uur (tijdzone TIMEZONE) vanaf wanneer het weekoverzicht gemaakt wordt.
     WEEKOVERZICHT_UUR = min(23, max(0, _int("WEEKOVERZICHT_UUR", "8")))
     # Ruwe run-output (*.log/*.xml in RESULTS_DIR) ouder dan zoveel dagen opruimen
-    # (backlog B8). 0 = nooit. Runs met een open bevinding blijven altijd bewaard.
+    #. 0 = nooit. Runs met een open bevinding blijven altijd bewaard.
     RESULTS_BEWAAR_DAGEN = max(0, _int("RESULTS_BEWAAR_DAGEN", "180"))
-    # Backlog T1: onder dit percentage vrije ruimte op de schijf van RESULTS_DIR meldt
+    # Onder dit percentage vrije ruimte op de schijf van RESULTS_DIR meldt
     # /health "schijf": {"laag": true} en /metrics orch_schijf_laag 1. 0 = geen drempel.
     # WAAROM: /health is een SELECT 1 en bleef groen bij een volle schijf, terwijl
     # Postgres al niet meer kon schrijven (zie draaiboek §15).
     SCHIJF_MIN_VRIJ_PROCENT = max(0.0, min(100.0, _float("SCHIJF_MIN_VRIJ_PROCENT", "10")))
-    # Backlog U10: boven zoveel bevindingen komen de PDF's NIET in het archief (de
+    # Boven zoveel bevindingen komen de PDF's NIET in het archief (de
     # HTML-rapporten wel). WAAROM: het archief wordt in de web-request gebouwd, en
     # WeasyPrint deed over twee PDF's van 10.000 bevindingen vele minuten. Een grote
     # PDF maak je apart via "Rapport" (achtergrondtaak). 0 = nooit een PDF erin.
@@ -281,7 +281,7 @@ class Config:
     AI_SWEEP_MAX_FOUTEN_PER_RONDE = _int("AI_SWEEP_MAX_FOUTEN_PER_RONDE", "3")
 
     # --- Scheduler (fase 5: autonome runs in het :45-:00-venster) ---
-    # WAAROM standaard UIT: autonoom aanvallen is zwaar; Jonas zet dit zelf aan.
+    # WAAROM standaard UIT: autonoom aanvallen is zwaar; de beheerder zet dit zelf aan.
     # Het uurschema is: 00-15 ai verslag, 20-40 media upscaling, 45-00 pentesting.
     # De scheduler start daarom ALLEEN in het pentest-venster (minuut 45-59).
     SCHEDULER_ENABLED = _bool("SCHEDULER_ENABLED", False)
@@ -297,7 +297,7 @@ class Config:
     SCHEDULER_MIN_REST_MIN = _int("SCHEDULER_MIN_REST_MIN", "3")
     # Mogen autonome runs OOK destructieve exploits draaien? Standaard nee: autonoom
     # draait dan enkel read-only recon. De snapshot-poort blijft sowieso afgedwongen;
-    # dit is een extra rem zodat destructief-autonoom een bewuste keuze van Jonas is.
+    # dit is een extra rem zodat destructief-autonoom een bewuste keuze van de beheerder is.
     SCHEDULER_INCLUDE_DESTRUCTIVE = _bool("SCHEDULER_INCLUDE_DESTRUCTIVE", False)
     # Na een autonome cyclus de hertest-lus draaien (verdwenen bevinding = opgelost)?
     SCHEDULER_HERTEST = _bool("SCHEDULER_HERTEST", True)
@@ -312,14 +312,14 @@ class Config:
     # autonoom hooguit read-only recon op dat doel, nooit iets destructiefs — ook niet
     # als het per ongeluk als wegwerp + pentest_allowed gemarkeerd staat. Productie-
     # nodes en 'unknown' vallen hier dus buiten.
-    # Backlog L8: een subnet breder dan één VLAN (IPv4 kleiner dan /24, IPv6 kleiner
+    # Een subnet breder dan één VLAN (IPv4 kleiner dan /24, IPv6 kleiner
     # dan /64) of met een SCOPE_NEVER_TOUCH-adres wordt genegeerd (met een foutmelding).
     # Publieke release (13-12): standaard LEEG = nooit autonoom destructief (fail-safe);
     # zet je wegwerp-VLAN expliciet in config.env (bv. "10.0.250.0/24").
     SCHEDULER_DESTRUCTIVE_SUBNETS = os.environ.get("SCHEDULER_DESTRUCTIVE_SUBNETS", "").split()
     # Kill-switch: pad naar een sentinel-bestand. Bestaat dit bestand, dan STOPT de
     # scheduler per direct — hij start geen nieuwe cyclus en een lopende cyclus breekt
-    # af vóór de volgende run. WAAROM een bestand: zo kan Jonas de autonome aanvallen
+    # af vóór de volgende run. WAAROM een bestand: zo kan de beheerder de autonome aanvallen
     # ogenblikkelijk stilleggen met één commando op de box ('touch <pad>'), zonder de
     # web-UI of een herstart nodig te hebben — werkt zelfs als de DB of UI vastzit.
     # Het ./config-volume is read-only in de container, dus de UI-knop zet de kill-
@@ -406,7 +406,7 @@ class Config:
     # SameSite-bescherming; elke webpagina kon anders een aanval laten starten.
     # Enkel uitzetten als een vreemde reverse proxy de Host-header herschrijft.
     WEB_CSRF_CHECK = _bool_veilig("WEB_CSRF_CHECK", True)   # PT-10: typfout = niet starten
-    # Backlog M8: grootste request-body (bytes) die de webserver aanneemt. Groter =
+    # Grootste request-body (bytes) die de webserver aanneemt. Groter =
     # 413 vóór er iets geparst of op schijf gezet wordt. WAAROM: Starlette zet een
     # upload eerst volledig in een tijdelijk bestand; zonder grens vult één upload
     # (bewust of per ongeluk) de schijf van de box. De grootste echte upload is een
@@ -433,11 +433,11 @@ class Config:
     )
     # Maximale duur van één login (uren), ongeacht activiteit.
     AUTH_SESSION_MAX_UUR = _int("AUTH_SESSION_MAX_UUR", "12")
-    # Lokale login (backlog V2): na zoveel mislukte pogingen op rij (fout wachtwoord
+    # Lokale login: na zoveel mislukte pogingen op rij (fout wachtwoord
     # of foute MFA-code) gaat het account tijdelijk op slot.
     LOKAAL_SLOT_POGINGEN = max(1, _int("LOKAAL_SLOT_POGINGEN", "5"))
     # Hoe lang dat slot duurt (minuten). Een beheerder kan het meteen opheffen met
-    # 'python -m backend.lokale_accounts wachtwoord <naam>'.
+    # 'python -m backend.lokale_accounts password <naam>'.
     LOKAAL_SLOT_MIN = max(1, _int("LOKAAL_SLOT_MIN", "15"))
     # Lokale aanmeldpogingen per client-adres binnen LOKAAL_SLOT_MIN minuten (lopende
     # pogingen tellen mee, een geslaagde login niet). Daarna antwoordt de loginpagina dat
@@ -448,8 +448,8 @@ class Config:
     LOKAAL_MAX_HASHES = max(1, _int("LOKAAL_MAX_HASHES", "2"))
     # Cookie enkel over HTTPS sturen. Zet op true zodra het dashboard achter HTTPS
     # (bv. de reverse proxy) staat; op plain http :8090 moet dit false blijven.
-    # Backlog E8: true zet ook de HSTS-header aan (zie webbeveiliging.py).
-    # Backlog S6: niet ingevuld = true als AUTH_REDIRECT_URL met https:// begint.
+    # True zet ook de HSTS-header aan (zie webbeveiliging.py).
+    # Niet ingevuld = true als AUTH_REDIRECT_URL met https:// begint.
     # WAAROM: dan staat het dashboard al achter HTTPS (de login landt daar), en een
     # vergeten instelling liet de sessiecookie anders ook over plain http meegaan.
     # Leeg ('AUTH_COOKIE_SECURE=' in config.env) telt als niet ingevuld.
@@ -473,7 +473,7 @@ class Config:
     # git, chat of logs. Gaat voor op NTFY_TOKEN_FILE. Leeg + geen bestand = meldingen uit.
     NTFY_TOKEN = os.environ.get("NTFY_TOKEN", "").strip()
     # Alternatief: het token in een 600-bestand op de box (orchestrator loopt niet via
-    # CF: Jonas haalt het token met 'ntfy-token tonen' en zet het in dit bestand).
+    # CF: de beheerder haalt het token met 'ntfy-token tonen' en zet het in dit bestand).
     NTFY_TOKEN_FILE = os.environ.get("NTFY_TOKEN_FILE", "/app/config/ntfy_token")
     # Time-out per ntfy-melding (s). Hooguit 5 (handleiding): langer wordt afgekapt.
     NTFY_TIMEOUT = _int("NTFY_TIMEOUT", "5")
@@ -495,7 +495,7 @@ class Config:
     ORCHESTRATOR_BRON_IP = os.environ.get("ORCHESTRATOR_BRON_IP", "").strip()
 
     # --- Web-pentestmodule eigen servers (backend/webpentest.py, 13-12) ---
-    # WAAROM: Jonas test zijn eigen webapps (media, Vault-X, homepage, cssthema) vóór
+    # WAAROM: De beheerder test zijn eigen webapps (media, Vault-X, homepage, cssthema) vóór
     # ze via Cloudflare online gaan. Dat werkt op URL/hostnaam, niet op een doel-IP,
     # dus heeft het een EIGEN allowlist naast SCOPE_ALLOWED_SUBNETS. Fail-safe: wat
     # niet op de lijst staat wordt geweigerd, en SCOPE_NEVER_TOUCH + de AI-box winnen altijd.
@@ -516,7 +516,7 @@ class Config:
     # Pauze tussen twee verzoeken in milliseconden (licht voor de eigen server, ook in productie).
     WEBPENTEST_PAUZE_MS = max(0, _int("WEBPENTEST_PAUZE_MS", "150"))
     # --- Versleutelde auditgeheimen (backend/geheimkluis.py, logreview 13-12) ---
-    # WAAROM: Jonas: tokens/wachtwoorden van de read-only auditaccounts "versleuteld
+    # WAAROM: tokens/wachtwoorden van de read-only auditaccounts "versleuteld
     # bewaren, nooit loggen, alleen laatste 4 tekens tonen". De sleutel staat apart van
     # de results-map, zodat een back-up of kopie van results/ alleen niets ontsleutelt.
     # Pad naar de 32-byte sleutel (hex of base64, 600). Ontbreekt hij: automatische sleutel in RESULTS_DIR/sleutel/ + waarschuwing.
@@ -524,7 +524,7 @@ class Config:
     # Map waarin de app zelf haar sleutels bewaart (geheimkluis en sessie) als er geen sleutelbestand is ingesteld. Kies een map buiten RESULTS_DIR, zodat een back-up van de resultaten de sleutels niet bevat. Leeg = RESULTS_DIR/sleutel (zoals vroeger). Bestaande sleutels worden bij de start overgenomen.
     SLEUTEL_DIR = os.environ.get("SLEUTEL_DIR", "").strip()
     # --- Profiel "diep (niet-destructief)" van de web-pentest (backend/scanner.py, 13-12) ---
-    # WAAROM: Jonas (logreview 13-12) wil dieper scannen (nmap -p-, testssl, nuclei, ZAP
+    # WAAROM: De beheerder wil dieper scannen (nmap -p-, testssl, nuclei, ZAP
     # baseline) zonder Kali-image en zonder iets kapot te maken. De tools draaien in een
     # eigen lichte scannercontainer en een ZAP-container (docker-compose.yml). Enkel
     # handmatig met extra bevestiging; nooit autonoom.
@@ -551,7 +551,7 @@ class Config:
     # Geheugen (MB) voor Java in de ZAP-container. Hou het ruim onder ZAP_MEM_LIMIT (.env): zonder vaste waarde neemt ZAP een kwart van het geheugen van de host en kan het de containergrens raken.
     DIEP_ZAP_GEHEUGEN_MB = max(512, _int("DIEP_ZAP_GEHEUGEN_MB", "1024"))
     # --- Database-pentestmodule eigen clusters (backend/dbpentest.py, 13-12) ---
-    # WAAROM: Jonas controleert zijn eigen PostgreSQL- (Patroni) en MariaDB-clusters
+    # WAAROM: De beheerder controleert zijn eigen PostgreSQL- (Patroni) en MariaDB-clusters
     # (Galera): auth, pg_hba/bind, TLS, rechten, versies, replicatiepoorten en
     # back-up-exposure. Eigen allowlist, fail-safe leeg: zonder lijst geen enkel doel.
     # SCOPE_NEVER_TOUCH en de AI-box winnen altijd (hard in backend/dbscope.py).
@@ -608,7 +608,7 @@ class Config:
     # File (mode 600) with a read-only GitHub token: needed for OpenSSF Scorecard and for cloning private repositories. Empty = Scorecard is skipped.
     CODESCAN_GITHUB_TOKEN_FILE = os.environ.get("CODESCAN_GITHUB_TOKEN_FILE", "").strip()
     # --- Infra-pentestmodules (backend/infrakern.py + backend/infra_*.py, 13-12) ---
-    # WAAROM: Jonas' eigen infrastructuur (segmentatie, Docker, SSH, Proxmox, Authentik,
+    # WAAROM: je eigen infrastructuur (segmentatie, Docker, SSH, Proxmox, Authentik,
     # NPM) controleren met dezelfde regels als de web- en databasemodule. Elke module
     # heeft een EIGEN allowlist, standaard leeg = niets toegelaten; enkel privé-IP's,
     # SCOPE_NEVER_TOUCH en de AI-box winnen altijd.
@@ -645,7 +645,7 @@ class Config:
         s.strip() for s in os.environ.get("NPM_ALLOWLIST", "").split(",") if s.strip()
     ]
     # --- Verkeer (Wireshark): passieve verkeersanalyse (backend/infra_verkeer.py, 18-12) ---
-    # WAAROM: Jonas (18-12) wil een Wireshark-plugin met eigen container en pentest-scans
+    # WAAROM: De beheerder wil een Wireshark-plugin met eigen container en pentest-scans
     # rond verkeer. De module VANGT enkel (dumpcap, niets versturen) in de container
     # pentest-wireshark en ontleedt met wireshark/pentest.lua. Eigen allowlist, standaard
     # leeg = niets; de vangst blijft op de tmpfs van de container en wordt altijd gewist.
@@ -668,9 +668,9 @@ class Config:
     # Bytes per pakket die bewaard worden (snaplen): genoeg voor logins en handshakes, niet voor hele bestanden.
     VERKEER_SNAPLEN = min(65535, max(256, _int("VERKEER_SNAPLEN", "2048")))
     # --- Autonome lichte scans (backend/lichtescans.py, 13-12) ---
-    # WAAROM: Jonas (13-12) wil dat de box de lichte, read-only profielen van de web-
-    # en infra-modules zelf draait, zonder dashboardlogin, Kali-pc of RC-sessie. Enkel
-    # het LICHTE profiel, enkel op doelen die Jonas zelf opsloeg (web: web_url uit het
+    # WAAROM: De beheerder wil dat de box de lichte, read-only profielen van de web-
+    # en infra-modules zelf draait, zonder dashboardlogin of Kali-pc. Enkel
+    # het LICHTE profiel, enkel op doelen die de beheerder zelf opsloeg (web: web_url uit het
     # manifest; infra: opgeslagen doelen) en altijd langs dezelfde scope-poort. Zwaar
     # of destructief gebeurt nooit autonoom. Allowlists standaard leeg = niets te doen.
     LICHTE_SCANS_ENABLED = _bool("LICHTE_SCANS_ENABLED", True)
@@ -728,10 +728,16 @@ class Config:
     # nodig: dan komt de naam uit de ondertekende sessie-cookie.
     ACTIELOG_PROXY_HEADERS = _bool("ACTIELOG_PROXY_HEADERS", False)
 
-    # --- Monitoring (backlog D4) ---
+    # --- Monitoring ---
     # 600-bestand met het bearer-token voor GET /metrics (Prometheus), minstens 16
     # tekens. Ontbreekt het, dan staat /metrics uit (404). Los van de login.
     METRICS_TOKEN_FILE = os.environ.get("METRICS_TOKEN_FILE", "/app/config/metrics_token")
+
+    # --- Tijdzone (zie backend/tijdzone.py) ---
+    # Tijdzone voor getoonde tijden, dagvensters, termijnen en het weekoverzicht, bv.
+    # Europe/Paris. Leeg = TZ van de container, en anders UTC. Een installatie van vóór
+    # deze instelling houdt Europe/Brussels tot hier iets staat.
+    TIMEZONE = os.environ.get("TIMEZONE", "").strip()
 
     # --- Taal (zie backend/i18n.py) ---
     # Standaardtaal van deze installatie (code van een bestand in web/locales, bv. en
@@ -775,13 +781,13 @@ class Config:
     UPDATE_DIR = os.environ.get("UPDATE_DIR", "/app/update")
     # Link naar de documentatie (Beheer > Over & updates). Enkel https; een beheerder
     # kan hem in de UI overschrijven.
-    # Standaard de publieke documentatiesite (Jonas 14-12, docs.jbogaert.be/<repo>/).
+    # Standaard de publieke documentatiesite (14-12, docs.jbogaert.be/<repo>/).
     DOCS_URL = os.environ.get("DOCS_URL", "https://docs.jbogaert.be/pentest/").strip()
-    # Vrijblijvende "Buy me a coffee"-knop. WAAROM standaard ingevuld: Jonas 14-12 wil
+    # Vrijblijvende "Buy me a coffee"-knop. WAAROM standaard ingevuld: de beheerder wil
     # de knop in elke installatie (zelfde link als de README). Leeg = geen knop. Enkel
     # https; een beheerder kan hem in de UI wijzigen of leegmaken (gaat voor deze waarde).
     KOFFIE_URL = os.environ.get("KOFFIE_URL", "https://buymeacoffee.com/jbogaertlabs").strip()
-    # "Sponsor on GitHub"-knop naast de koffieknop (Jonas 14-12). Leeg = geen knop.
+    # "Sponsor on GitHub"-knop naast de koffieknop (14-12). Leeg = geen knop.
     SPONSOR_URL = os.environ.get("SPONSOR_URL", "https://github.com/sponsors/Jonasz1996").strip()
     # Link naar de broncode in de balk onderaan elke pagina. WAAROM: de AGPL-3.0 (§13)
     # vraagt dat wie de app via het netwerk gebruikt de broncode kan krijgen. Wie een

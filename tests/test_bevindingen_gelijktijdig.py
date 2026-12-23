@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_bevindingen_gelijktijdig.py  -  Bevindingen gelijktijdig (backlog Q5)
+# tests/test_bevindingen_gelijktijdig.py  -  Bevindingen gelijktijdig
 # =============================================================================
 # WAT:   met test-DB:
 #        (1) acht runs die tegelijk dezelfde bevinding (licht andere titel, dus een

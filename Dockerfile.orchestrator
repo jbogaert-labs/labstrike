@@ -34,7 +34,7 @@ RUN apt-get update \
 # Eerst alleen requirements kopiëren -> betere build-cache bij codewijzigingen.
 COPY backend/requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r /app/requirements.txt
-# Rooktest bij het bouwen (backlog D6): kan WeasyPrint in DEZE image een PDF maken?
+# Rooktest bij het bouwen: kan WeasyPrint in DEZE image een PDF maken?
 # WAAROM: een upgrade van WeasyPrint/Pango breekt anders pas op de box, bij het eerste
 # klantrapport. Nu faalt de image-build (ook in de CI) meteen.
 RUN python -c "from weasyprint import HTML; assert HTML(string='<p>é ë €</p>').write_pdf()[:4] == b'%PDF'"

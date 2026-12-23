@@ -125,7 +125,7 @@ def versies_uit_xml(xml_text: str) -> list[dict]:
     if not xml_text or not xml_text.strip():
         return uit
     try:
-        # Backlog M1: zelfde veilige parse als de bevindingen-parser (geen DTD/entiteiten).
+        # Zelfde veilige parse als de bevindingen-parser (geen DTD/entiteiten).
         from .findings import veilig_xml
         root = veilig_xml(xml_text)
     except ET.ParseError:
@@ -335,7 +335,7 @@ class _Extern:
                 c = parse_nvd_cve(item)
                 if c:
                     cves.append(c)
-            # Backlog J10: zonder (of met 0 als) resultsPerPage bleef startIndex
+            # Zonder (of met 0 als) resultsPerPage bleef startIndex
             # staan; dan vroegen we dezelfde pagina tot _NVD_MAX_PAGINAS keer opnieuw
             # en kwam elke CVE dubbel in de cache. Val terug op wat er echt kwam.
             stap = int(data.get("resultsPerPage") or 0) or len(data.get("vulnerabilities") or [])
@@ -526,7 +526,7 @@ def start() -> None:
     staat (CVE_ENRICH_ENABLED=false of interval 0)."""
     global _thread
     if not config.CVE_ENRICH_ENABLED or config.CVE_ENRICH_INTERVAL_MIN <= 0:
-        _log.info("CVE-verrijking staat uit")
+        _log.info("CVE lookup is off")
         return
     if _thread and _thread.is_alive():
         return
@@ -534,9 +534,9 @@ def start() -> None:
     interval = max(config.CVE_ENRICH_INTERVAL_MIN, 5)   # nooit vaker dan elke 5 min
     _thread = threading.Thread(target=_loop, args=(interval,), name="cve-verrijking", daemon=True)
     _thread.start()
-    _log.info("CVE-verrijking gestart (elke %s min, cache %s u, %s)", interval,
+    _log.info("CVE lookup started (every %s min, cache %s h, %s)", interval,
               config.CVE_CACHE_TTL_UUR,
-              "met NVD-sleutel" if _nvd_sleutel() else "zonder NVD-sleutel")
+              "with an NVD key" if _nvd_sleutel() else "without an NVD key")
 
 
 def stop() -> None:
@@ -617,7 +617,7 @@ def voor_target(target_id: int, top: int = 10) -> list[dict]:
 
 
 # =============================================================================
-# 5) CVE's per BEVINDING (backlog A3)
+# 5) CVE's per BEVINDING
 # =============================================================================
 # WAT:   Koppelt een bevinding aan de softwareversie die op dezelfde host+poort+proto
 #        gezien is, en vat de CVE's van die versie samen (aantal, hoogste CVSS,

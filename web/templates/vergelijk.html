@@ -2,29 +2,29 @@
 {#
   web/templates/vergelijk.html  -  Twee runs, of een doel op twee data, vergelijken
   WAT:   nieuw / opgelost / erger / beter / ongewijzigd tussen twee momenten.
-  WAAROM: backlog A2. "Opgelost" is enkel zeker als de latere run het doel kon
+  WAAROM: "Opgelost" is enkel zeker als de latere run het doel kon
          bereiken; anders staat er "niet meer gezien (onzeker)". Enkel lezen.
 #}
-<html lang="{{ ui_taal() }}">
+<html lang="{{ ui_taal() }}" data-thema="{{ ui_thema() }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ _t('verg.titel') }} · {{ doel.ip }} · LabStrike</title>
+  {{ thema_kop() }}
   <style>
-    :root { color-scheme: dark; }
-    body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: var(--pagina); color: var(--tekst); }
     main { max-width: 1000px; margin: 0 auto; padding: 16px; }
-    a { color: #9ecbff; }
-    .muted { color: #9aa4b2; font-size: 13px; }
-    .warn { color: #e3b341; } .ok { color: #3fb950; } .bad { color: #ff7b72; }
+    a { color: var(--link); }
+    .muted { color: var(--gedempt); font-size: 13px; }
+    .warn { color: var(--geel-tekst); } .ok { color: var(--groen-tekst); } .bad { color: var(--rood-tekst-2); }
     table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 6px 0 14px; }
-    th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #2a2f3a; vertical-align: top; }
+    th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--rand); vertical-align: top; }
     .kpi { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
-    .kpi div { border: 1px solid #2a2f3a; border-radius: 8px; padding: 6px 12px; min-width: 90px; }
+    .kpi div { border: 1px solid var(--rand); border-radius: 8px; padding: 6px 12px; min-width: 90px; }
     .kpi b { display: block; font-size: 20px; }
     h2 { font-size: 15px; margin-top: 18px; }
     form { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; }
-    input, select, button { background: #161a22; color: #e6e6e6; border: 1px solid #2a2f3a; border-radius: 6px; padding: 4px 8px; }
+    input, select, button { background: var(--kaart); color: var(--tekst); border: 1px solid var(--rand); border-radius: 6px; padding: 4px 8px; }
   </style>
 </head>
 <body>

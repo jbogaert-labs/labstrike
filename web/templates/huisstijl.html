@@ -1,0 +1,75 @@
+<!doctype html>
+{# web/templates/huisstijl.html  -  Beheer > Huisstijl: accentkleur, achtergrond en logo van de app.
+   De huisstijl van een klantrapport staat bij de opdracht zelf. #}
+<html lang="{{ ui_taal() }}" data-thema="{{ ui_thema() }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ _t('stijl.kop') }} · LabStrike</title>
+  {{ thema_kop() }}
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background: var(--pagina); color: var(--tekst); }
+    main { max-width: 900px; margin: 0 auto; padding: 16px; }
+    a { color: var(--link); }
+    h2 { font-size: 16px; margin: 0 0 8px; }
+    section { background: var(--kaart); border: 1px solid var(--rand); border-radius: 8px; padding: 14px 16px; margin: 14px 0; }
+    .muted { color: var(--gedempt); font-size: 13px; }
+    .rij { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 8px 0; }
+    label { font-size: 13px; color: var(--gedempt); }
+    input, button { font: inherit; padding: 6px 10px; background: var(--pagina); color: var(--tekst); border: 1px solid var(--rand); border-radius: 6px; max-width: 100%; box-sizing: border-box; }
+    input[type="color"] { width: 56px; height: 36px; padding: 2px; }
+    input[type="number"] { width: 76px; } #kleur-hex { width: 104px; }
+    button { cursor: pointer; }
+    button.primair { background: var(--accent); border-color: var(--accent-rand); color: var(--accent-op); }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    .banner { padding: 8px 12px; border-radius: 6px; font-size: 14px; border: 1px solid; }
+    .ok { background: var(--groen-vlak-3); color: var(--groen-tekst-4); border-color: var(--groen-rand); }
+    .fout { background: var(--rood-vlak-3); color: var(--rood-tekst-4); border-color: var(--rood-rand-2); }
+    .beeld { max-width: 100%; max-height: 140px; border: 1px solid var(--rand); border-radius: 6px; display: block; }
+  </style>
+</head>
+<body>
+<main>
+  {% include "_gebruiker.html" %}
+  {% set beheer_actief = 'stijl' %}{% include "_beheer_nav.html" %}
+  <h1>{{ _t('stijl.kop') }}</h1>
+  <p class="muted">{{ _t('stijl.uitleg') }}</p>
+  {% if melding %}<p class="banner {{ 'ok' if melding_ok else 'fout' }}" role="status">{{ _t(melding) }}</p>{% endif %}
+  {% if not mag_wijzigen %}<p class="muted">{{ _t('stijl.enkel_beheer') }}</p>{% endif %}
+  <fieldset {% if not mag_wijzigen %}disabled{% endif %} style="border:0;padding:0;margin:0;min-width:0">
+
+  <section>
+    <h2>{{ _t('stijl.accent') }}</h2>
+    <p class="muted">{{ _t('stijl.accent_uitleg') }}</p>
+    <form method="post" action="/beheer/huisstijl/accent" class="rij" data-kleurkiezer>
+      <input type="color" id="kleur" name="kleur" value="{{ accent }}" aria-label="{{ _t('stijl.accent') }}">
+      <label>Hex <input id="kleur-hex" value="{{ accent }}" maxlength="7" pattern="#[0-9a-fA-F]{6}" autocomplete="off"></label>
+      {% for k, n in (('r', 'R'), ('g', 'G'), ('b', 'B')) %}<label>{{ n }} <input type="number" min="0" max="255" data-kanaal="{{ loop.index0 }}"></label>
+      {% endfor %}
+      <button type="submit" class="primair">{{ _t('stijl.bewaar') }}</button>
+    </form>
+    {% if s.accent %}<form method="post" action="/beheer/huisstijl/standaard/accent"><button type="submit">{{ _t('stijl.standaard') }}</button></form>{% endif %}
+  </section>
+
+  {% for deel, hash in (('achtergrond', s.achtergrond), ('logo', s.logo)) %}
+  <section>
+    <h2>{{ _t('stijl.' ~ deel) }}</h2>
+    <p class="muted">{{ _t('stijl.' ~ deel ~ '_uitleg') }}</p>
+    {% if hash %}<img class="beeld" src="/huisstijl/{{ deel }}?v={{ hash }}" alt="{{ _t('stijl.' ~ deel) }}">{% endif %}
+    <form method="post" action="/beheer/huisstijl/beeld/{{ deel }}" enctype="multipart/form-data" class="rij">
+      <input type="file" name="bestand" accept="image/png,image/jpeg,image/webp" required aria-label="{{ _t('stijl.' ~ deel) }}">
+      <button type="submit" class="primair">{{ _t('stijl.upload') }}</button>
+    </form>
+    {% if hash %}<div class="rij">
+      {% if deel == 'achtergrond' %}<form method="post" action="/beheer/huisstijl/achtergrond-stand">
+        <input type="hidden" name="aan" value="{{ '0' if s.achtergrond_aan else '1' }}">
+        <button type="submit">{{ _t('stijl.zet_uit' if s.achtergrond_aan else 'stijl.zet_aan') }}</button></form>{% endif %}
+      <form method="post" action="/beheer/huisstijl/standaard/{{ deel }}" data-bevestig="{{ _t('stijl.weg_bev') }}"><button type="submit">{{ _t('stijl.standaard') }}</button></form>
+    </div>{% endif %}
+  </section>
+  {% endfor %}
+  </fieldset>
+</main>
+<script src="/static/app.js" defer></script>
+</body>
+</html>

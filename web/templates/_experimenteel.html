@@ -1,6 +1,6 @@
 {#
   web/templates/_experimenteel.html  -  label 'Experimental' naast een niet-stabiele plugin
   WAT:   klein oranje label met uitleg in de tooltip; tekst via _t (EN/NL).
-  WAAROM: Jonas 14-12: plugins die nog niet stabiel zijn, krijgen in de app het label
+  WAAROM: plugins die nog niet stabiel zijn, krijgen in de app het label
          'Experimental'. Welke dat zijn, staat op één plek: backend/stabiliteit.py.
-#}<span class="exp-label" title="{{ _t('over.experimenteel_uitleg') }}" style="display:inline-block;font-size:11px;font-weight:600;line-height:1.4;color:#e3b341;border:1px solid #a8862b;background:#2a2210;border-radius:10px;padding:0 7px;margin-left:6px;vertical-align:middle;">{{ _t('over.experimenteel') }}</span>
+#}<span class="exp-label" title="{{ _t('over.experimenteel_uitleg') }}" style="display:inline-block;font-size:11px;font-weight:600;line-height:1.4;color:var(--geel-tekst);border:1px solid var(--geel-rand);background:var(--geel-vlak);border-radius:10px;padding:0 7px;margin-left:6px;vertical-align:middle;">{{ _t('over.experimenteel') }}</span>

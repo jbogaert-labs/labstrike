@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/ui/test_rooktest.py  -  UI-rooktest in een echte browser (backlog B10)
+# tests/ui/test_rooktest.py  -  UI-rooktest in een echte browser
 # =============================================================================
 # WAT:   start de orchestrator (uvicorn) in de STANDAARD login-stand (auto, zonder
 #        Authentik-config) met één lokaal account, en klikt met Playwright/Chromium
@@ -139,7 +139,7 @@ def test_elke_tab_toont_zijn_paneel(basis, pagina):
 
 
 def test_kpi_tegel_wisselt_van_tab(basis, pagina):
-    # Backlog D3: een KPI-tegel linkt naar een tab (via hashchange in app.js).
+    # Een KPI-tegel linkt naar een tab (via hashchange in app.js).
     pagina.goto(basis + "/#runs")
     pagina.click(".kpi a.tegel >> nth=0")
     zichtbaar = pagina.eval_on_selector_all(

@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_cfpatch.py  -  CF-patchstatus per bevinding (backlog D10)
+# tests/test_cfpatch.py  -  CF-patchstatus per bevinding
 # =============================================================================
 # WAT:   koppel(): strenge koppeling van CF-items aan bevindingen (host, poort,
 #        titel/CVE), en dat een vaag item niets kleurt. Met test-DB: haal_op()

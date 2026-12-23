@@ -6,13 +6,13 @@
 #                               [--doel <naam>] [--alleen-achterstallig]
 #        python -m backend.scan --status
 #        Op de box: docker compose exec orchestrator python -m backend.scan --licht --module alle
-# WAAROM: Jonas (13-12): zonder dashboardlogin weigert de UI elke POST, en de Kali-pc /
-#        RC-sessie valt weg. Deze CLI draait in de orchestrator-container en gebruikt
+# WAAROM: zonder dashboardlogin weigert de UI elke POST, en de Kali-pc /
+#        Kali-pc valt weg. Deze CLI draait in de orchestrator-container en gebruikt
 #        EXACT dezelfde code als de autonome lus (backend/lichtescans.py), dus dezelfde
 #        scope-poort, SCOPE_NEVER_TOUCH, AI-box-blokkade en kill-switch.
 # VEILIG: enkel het LICHTE profiel. '--zwaar' bestaat bewust niet: zware en
-#        destructieve checks blijven in de UI met Jonas' bevestiging per run. Geen
-#        venster (het is Jonas' eigen commando), wel één scan tegelijk (bestandslot).
+#        destructieve checks blijven in de UI met jouw bevestiging per run. Geen
+#        venster (het is je eigen commando), wel één scan tegelijk (bestandslot).
 # EXIT:  0 = alles klaar (of niets te doen), 1 = minstens één scan mislukt/geweigerd/
 #        gestopt/overgeslagen, 2 = ongeldige aanroep of er loopt al iets.
 # =============================================================================

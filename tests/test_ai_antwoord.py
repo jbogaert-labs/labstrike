@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_ai_antwoord.py  -  Rare antwoorden van het model (backlog L2)
+# tests/test_ai_antwoord.py  -  Rare antwoorden van het model
 # =============================================================================
 # WAT:   (1) een envelope of modelantwoord dat geldige JSON maar geen object is
 #            ("[]", "7", '"ja"') wordt een AIError en dus een zachte fout per

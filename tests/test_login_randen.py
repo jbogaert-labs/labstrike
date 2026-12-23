@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_login_randen.py  -  Randen van de Authentik-login (backlog J5)
+# tests/test_login_randen.py  -  Randen van de Authentik-login
 # =============================================================================
 # WAT:   met dezelfde nep-Authentik als test_oidc_verloop.py (geen netwerk):
 #        (1) Authentik onbereikbaar of fout ingesteld (issuer klopt niet, veld
@@ -136,7 +136,7 @@ def test_intrekken_als_actielog_faalt(monkeypatch, caplog):
         raise RuntimeError("logboek weg")
     monkeypatch.setattr(actielog, "log_actie", stuk)
     monkeypatch.setattr(auth, "_sv_cache", (0.0, None))
-    assert auth.trek_sessies_in("jonas") == 4
+    assert auth.trek_sessies_in("alice") == 4
     assert "niet in actielog" in caplog.text
     assert auth._sv_cache[1] == 4
 
@@ -154,13 +154,18 @@ def _opstart(monkeypatch, caplog, **kw):
 
 
 def test_opstartmelding(monkeypatch, caplog):
-    assert "LOGIN STAAT UIT" in _opstart(monkeypatch, caplog, AUTH_ENABLED=False)
+    assert "SIGN-IN IS OFF" in _opstart(monkeypatch, caplog, AUTH_ENABLED=False)
 
     monkeypatch.setattr(auth, "ontbrekende_config", lambda: [])
     t = _opstart(monkeypatch, caplog, AUTH_PROXY_IPS=["172.16.0.0/12", "rommel", "10.0.10.20"])
-    assert "Docker-netwerk" in t and "ongeldige waarde 'rommel'" in t
-    assert "login via Authentik actief" in t
+    assert "Docker network" in t and "invalid value 'rommel'" in t
+    assert "sign-in through Authentik active" in t
 
     monkeypatch.setattr(auth, "ontbrekende_config", lambda: ["AUTH_OIDC_ISSUER"])
-    assert "VERGRENDELD" in _opstart(monkeypatch, caplog, AUTH_MODUS="auto")
+    # Vergrendeld enkel zonder lokaal account: met een account werkt aanmelden gewoon.
+    monkeypatch.setattr(auth, "lokaal_mogelijk", lambda: False)
+    assert "LOCKED" in _opstart(monkeypatch, caplog, AUTH_MODUS="auto")
+    monkeypatch.setattr(auth, "lokaal_mogelijk", lambda: True)
+    t = _opstart(monkeypatch, caplog, AUTH_MODUS="auto")
+    assert "LOCKED" not in t and "local accounts" in t
     assert "(503)" in _opstart(monkeypatch, caplog, AUTH_MODUS="aan")

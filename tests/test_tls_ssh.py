@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_tls_ssh.py  -  TLS/SSH-hardeningregels (backlog B3), zonder DB
+# tests/test_tls_ssh.py  -  TLS/SSH-hardeningregels, zonder DB
 # =============================================================================
 # WAT:   nmap-XML met ssl-enum-ciphers, ssl-cert, ssh2-enum-algos en
 #        ssh-auth-methods -> de juiste bevindingen; een goed geconfigureerde dienst

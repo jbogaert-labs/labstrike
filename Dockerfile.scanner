@@ -3,7 +3,7 @@
 # =============================================================================
 # WAT:   nmap, testssl.sh, nuclei (+ vaste nuclei-templates), dig en whatweb. De orchestrator voert
 #        hierin via 'docker exec' enkel de commando's uit backend/scanner.py uit.
-# WAAROM geen Kali: Jonas (logreview 13-12) wil dieper scannen zonder Kali-image. Een
+# WAAROM geen Kali: De beheerder wil dieper scannen zonder Kali-image. Een
 #        Debian-slim met enkel deze drie tools is klein, heeft geen exploit-tooling aan
 #        boord en draait als niet-root zonder extra capabilities (nmap -sT, connect-scan).
 # INTEGRITEIT: nuclei en de templates komen via de Go-moduleproxy; 'go install' en

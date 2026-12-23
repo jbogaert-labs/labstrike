@@ -1,5 +1,5 @@
 # Documentatiesite (MkDocs Material + mkdocs-static-i18n), vaste regel publieke release
-# (Jonas 14-12): Engels = pagina.md, Nederlands = pagina.nl.md in docs/. Publiceren naar
+# (14-12): Engels = pagina.md, Nederlands = pagina.nl.md in docs/. Publiceren naar
 # Pages gebeurt centraal via de org-workflow; deze repo bouwt enkel (mkdocs build --strict).
 # De overige docs/*.md zijn voor ontwikkelaars: niet op de site (zie exclude_docs).
 site_name: LabStrike

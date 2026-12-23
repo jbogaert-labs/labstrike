@@ -25,6 +25,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from . import auth, i18n, over
 from .config import config
+from .uiterlijk_web import eigen_pad
 
 router = APIRouter()
 _log = logging.getLogger("orchestrator.over")
@@ -71,7 +72,7 @@ def over_pagina(request: Request, m: str = "", ok: str = "1"):
         "reden": reden,
         "releases_url": over.veilige_url(config.UPDATE_RELEASES_URL) or "",
         "koffie": over.koffie_url(),
-        # Sponsorknop (Jonas 14-12): enkel uit de omgeving (SPONSOR_URL), enkel https.
+        # Sponsorknop (14-12): enkel uit de omgeving (SPONSOR_URL), enkel https.
         "sponsor": over.sponsor_url(),
         "updatelog": over.update_log(),
         "docs": over.docs_url(),
@@ -160,8 +161,7 @@ def over_instellingen(request: Request, koffie_url: str = Form(""), sponsor_url:
 def kies_taal(taal: str = Form(""), terug: str = Form("/")):
     """Eigen taal kiezen. Bewaard in een cookie (per gebruiker/browser, 1 jaar).
     'terug' moet een eigen pad zijn (geen open redirect naar een andere site)."""
-    pad = terug if terug.startswith("/") and not terug.startswith("//") and "\\" not in terug else "/"
-    r = RedirectResponse(pad, status_code=303)
+    r = RedirectResponse(eigen_pad(terug), status_code=303)
     code = i18n.geldig(taal)
     if code:
         r.set_cookie(i18n.COOKIE, code, max_age=365 * 24 * 3600, httponly=True, samesite="lax",

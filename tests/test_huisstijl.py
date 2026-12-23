@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_huisstijl.py  -  Rapport in klantstijl (backlog A1), zonder DB
+# tests/test_huisstijl.py  -  Rapport in klantstijl, zonder DB
 # =============================================================================
 # WAT:   kleur enkel #rrggbb, logo enkel PNG/JPEG (op inhoud, niet op naam), label
 #        zonder CSS-tekens, en het rapport toont kleur/label/opsteller/logo als
@@ -64,12 +64,12 @@ def test_rapport_toont_stijl_zonder_logopad(tmp_path):
     logo = tmp_path / "logo-abc.png"
     logo.write_bytes(PNG)
     o = rapport.normaliseer_opdracht({"id": 3, "naam": "Klant Y", "rapport_kleur": "#0a7f3f",
-                                      "rapport_label": "TLP:AMBER", "rapport_opsteller": "Jonas",
+                                      "rapport_label": "TLP:AMBER", "rapport_opsteller": "Alice",
                                       "rapport_logo": str(logo)})
     ctx = rapport.bouw_context(o, {"doelen": [], "bevindingen": [], "fixes": [], "hertests": [],
                                    "stats": {}}, "nl", NU)
     html = rapport.render_html(ctx)
-    assert "--accent: #0a7f3f" in html and "TLP:AMBER" in html and "Jonas" in html
+    assert "--accent: #0a7f3f" in html and "TLP:AMBER" in html and "Alice" in html
     assert "data:image/png;base64," in html
     assert str(tmp_path) not in html
 

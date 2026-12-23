@@ -28,7 +28,7 @@ def test_alle_pagina_zonder_sjabloon(taal):
     }
     for naam, r in paginas.items():
         tekst = r.body.decode()
-        assert VIEWPORT in tekst and f'<html lang="{taal}">' in tekst, naam
+        assert VIEWPORT in tekst and f'<html lang="{taal}" ' in tekst, naam
         assert "input,select,button{font:inherit;font-size:16px" in tekst, naam
     fout = paginas["fout"].body.decode()
     assert paginas["fout"].status_code == 400 and "&lt;b&gt;x" in fout and "<b>x" not in fout

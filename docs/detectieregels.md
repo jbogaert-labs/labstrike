@@ -2,7 +2,7 @@
 WAT:    Overzicht van elke detectieregel: wanneer nmap-uitvoer een bevinding wordt.
 WAAROM: zodat operator en klant kunnen nalezen waarom iets een bevinding werd.
         GEGENEREERD door scripts/detectieregels.py uit backend/findings.py: niet
-        met de hand aanpassen (CI controleert het). Backlog K9.
+        met de hand aanpassen (CI controleert het).
 -->
 # Detectieregels
 

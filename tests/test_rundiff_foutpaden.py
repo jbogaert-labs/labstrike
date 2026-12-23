@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_rundiff_foutpaden.py  -  Run-vergelijking: foutpaden (backlog N5)
+# tests/test_rundiff_foutpaden.py  -  Run-vergelijking: foutpaden
 # =============================================================================
 # WAT:   (1) een vorige run zonder bevindingen: alles is 'nieuw', niets 'weg';
 #        (2) een fout in de ntfy-melding die geen NtfyError is (bv. een kapotte

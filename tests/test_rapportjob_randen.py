@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_rapportjob_randen.py  -  Rapportjob-foutpaden (backlog P7)
+# tests/test_rapportjob_randen.py  -  Rapportjob-foutpaden
 # =============================================================================
 # WAT:   (1) een vastgelopen render blokkeert niet langer 24 uur: na MAX_BEZIG_SEC
 #            wordt de job 'fout', een nieuwe aanvraag krijgt een nieuwe job en een

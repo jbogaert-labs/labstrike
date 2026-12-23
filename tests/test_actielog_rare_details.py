@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_actielog_rare_details.py  -  Actielogboek met rare details (backlog Q2)
+# tests/test_actielog_rare_details.py  -  Actielogboek met rare details
 # =============================================================================
 # WAT:   (1) details met sleutels van gemengde types, een object dat naar zichzelf
 #            wijst, set/Decimal/datum/bytes: de regel wordt geschreven, nooit een

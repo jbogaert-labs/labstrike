@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_vergelijk.py  -  Runs en doel-over-tijd vergelijken (backlog A2)
+# tests/test_vergelijk.py  -  Runs en doel-over-tijd vergelijken
 # =============================================================================
 # WAT:   (1) de pure setvergelijking (nieuw/opgelost/erger/beter/ongewijzigd) en
 #        de "zeker opgelost"-regel; (2) tegen een wegwerp-DB: twee runs met

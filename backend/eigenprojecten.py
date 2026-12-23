@@ -1,7 +1,7 @@
 # =============================================================================
-# backend/eigenprojecten.py  -  Plugin: Jonas' eigen projecten als pentest-doelen
+# backend/eigenprojecten.py  -  Plugin: je eigen projecten als pentest-doelen
 # =============================================================================
-# WAT:   Leest het manifest config/eigen-projecten.json (Jonas' eigen software-
+# WAT:   Leest het manifest config/eigen-projecten.json (je eigen software-
 #        projecten: media-platform, homepage, vaultx, cssthema, clusterforge,
 #        aiverslag) en
 #        doet er twee dingen mee:
@@ -11,8 +11,8 @@
 #             die op een productie-doel (enkel read-only) of pas op een wegwerp-
 #             kloon (met snapshot) mag draaien.
 #          2. registreer_doel(slug, ip, ...): registreert een project fail-safe als
-#             target zodra Jonas een host/IP opgeeft.
-# WAAROM: Jonas wilde "een plugin om al zijn eigen projecten te pentesten + de
+#             target zodra de beheerder een host/IP opgeeft.
+# WAAROM: De beheerder wilde "een plugin om al zijn eigen projecten te pentesten + de
 #        aanvallen voorbereiden". Dit project bouwt PLATFORM/INTEGRATIE; het
 #        uitvoeren van echte aanvallen gebeurt elders (rolscheiding). Deze module
 #        bereidt dus alleen voor: ze kiest NOOIT zelf doelen aan en start NOOIT een
@@ -22,7 +22,7 @@
 #   - Registratie is ALTIJD fail-safe: doeltype 'productie' (enkel read-only scans),
 #     in_scope = FALSE (nooit automatisch live), pentest_allowed/rollback_allowed =
 #     FALSE. Dit manifest kan een doel dus NOOIT destructief-aanvalbaar maken; dat
-#     blijft Jonas' handmatige keuze op een wegwerp-kloon met snapshot.
+#     blijft jouw handmatige keuze op een wegwerp-kloon met snapshot.
 #   - De globale scope-poort (scope.waarom_geblokkeerd) wordt vóór elke registratie
 #     toegepast: een IP op de nooit-aanraken-lijst (o.a. de AI-box de AI-server) of buiten
 #     de toegestane subnetten wordt geweigerd - nog vóór het in de DB komt.

@@ -41,7 +41,7 @@ __pycache__/
 backup/
 *.dump
 
-# Dekkingsmeting (backlog D7), lokaal en in de CI
+# Dekkingsmeting, lokaal en in de CI
 .coverage
 coverage.xml
 htmlcov/

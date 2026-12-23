@@ -8,7 +8,7 @@
 #            login, niet naar Authentik;
 #        (3) de gebruikersbalk toont dat je met een lokaal account werkt;
 #        (4) een SSO-gebruiker gaat zoals vroeger langs Authentik's end-session.
-# WAAROM: principe Jonas (1-12): lokale login hoort niet af te hangen van Authentik,
+# WAAROM: principe 1-12: lokale login hoort niet af te hangen van Authentik,
 #        ook niet bij het uitloggen.
 # =============================================================================
 import os

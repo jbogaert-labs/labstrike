@@ -9,7 +9,7 @@
 #        (4) check_diep: verse scope-controle vóór elke tool, notitie i.p.v. mislukte
 #            run als een tool niet kan draaien, STOP -> 'gestopt';
 #        (5) start/DB: diep vraagt extra bevestiging (code én DB-CHECK).
-# WAAROM: Jonas (logreview 13-12): dieper scannen, maar niets kapot en geen Kali. De
+# WAAROM: dieper scannen, maar niets kapot en geen Kali. De
 #        tests vallen om zodra een veiligheidsgrens lekt.
 # =============================================================================
 import json

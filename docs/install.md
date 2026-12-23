@@ -49,7 +49,7 @@ Point `OLLAMA_URL` in `.env` to it and set `AI_ENABLED=true`.
 ## First steps
 
 1. Open `http://<host>:8090`. Create the first local account (with MFA) in the install folder:
-   `docker compose exec orchestrator python -m backend.lokale_accounts aanmaken <name>`.
+   `docker compose exec orchestrator python -m backend.lokale_accounts create <name>`.
 2. **Tell it what is yours.** Edit `/opt/pentest/.env` and add
    `WEBPENTEST_ALLOWLIST=app.example.com` (your own host names, comma-separated). For an app on a
    LAN address use `WEBPENTEST_LAN_VIPS=10.0.0.5`. Apply with `docker compose up -d`.

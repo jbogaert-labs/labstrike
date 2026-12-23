@@ -7,7 +7,7 @@
 #            en open inschrijving gemeld, enkel met GET;
 #        (3) lichte scans: extra web-doelen buiten het manifest (bv. de ntfy-server);
 #        (4) whitelist-advies (CrowdSec/fail2ban) naast elke zware/diepe bevestiging.
-# WAAROM: Jonas' logreview 13-12: Zabbix/ntfy ontbraken in de lijsten, de ntfy-VIP
+# WAAROM: jouw logreview 13-12: Zabbix/ntfy ontbraken in de lijsten, de ntfy-VIP
 #        stond in geen enkele inventaris, en een zware run liep vast op een ban.
 # =============================================================================
 import os

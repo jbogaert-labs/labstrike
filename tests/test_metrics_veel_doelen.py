@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_metrics_veel_doelen.py  -  /metrics met veel doelen (backlog T5)
+# tests/test_metrics_veel_doelen.py  -  /metrics met veel doelen
 # =============================================================================
 # WAT:   /metrics doet evenveel DB-verbindingen met 1 extra doel als met 200
 #        extra doelen (elk met bevindingen), en de tellers kloppen: de open

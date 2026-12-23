@@ -49,11 +49,11 @@ def test_nu_berekenen_houdt_de_maandagmelding_niet_tegen(monkeypatch):
     db.execute("DELETE FROM weekoverzichten WHERE week_start = %s", (WEEK,))
     try:
         W.maak(WEEK, melden=False)                                 # de knop, om 07:30
-        _een_ronde(monkeypatch, datetime(2026, 12, 7, 8, 15, tzinfo=W._BE_TZ))
+        _een_ronde(monkeypatch, datetime(2026, 12, 7, 8, 15, tzinfo=W._TZ))
         assert len(verstuurd) == 1
         rij = db.query("SELECT gemeld, melding_info FROM weekoverzichten WHERE week_start = %s", (WEEK,))
         assert rij == [{"gemeld": True, "melding_info": "verstuurd"}]
-        _een_ronde(monkeypatch, datetime(2026, 12, 7, 8, 30, tzinfo=W._BE_TZ))
+        _een_ronde(monkeypatch, datetime(2026, 12, 7, 8, 30, tzinfo=W._TZ))
         assert len(verstuurd) == 1                                 # geen tweede melding
     finally:
         db.execute("DELETE FROM weekoverzichten WHERE week_start = %s", (WEEK,))
@@ -82,7 +82,7 @@ def test_lus_overleeft_fout(monkeypatch):
     def boem(*a, **k):
         raise RuntimeError("DB weg")
     monkeypatch.setattr(W.db, "query", boem)
-    _een_ronde(monkeypatch, datetime(2026, 12, 7, 9, 0, tzinfo=W._BE_TZ))   # geen uitzondering
+    _een_ronde(monkeypatch, datetime(2026, 12, 7, 9, 0, tzinfo=W._TZ))   # geen uitzondering
 
 
 def test_start_enkel_als_aan(monkeypatch):

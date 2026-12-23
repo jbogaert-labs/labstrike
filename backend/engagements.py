@@ -29,16 +29,15 @@ import ipaddress
 import os
 import re
 from datetime import datetime, time, timedelta, timezone
-from zoneinfo import ZoneInfo
 
-from . import db
+from . import db, tijdzone
 from .config import config
 from .logging_setup import log
 from .scope import ScopeError
 
 _log = log("opdrachten")
 
-_BE_TZ = ZoneInfo("Europe/Brussels")  # dagvensters en invoer zijn in Brusselse tijd
+_TZ = tijdzone.ZONE      # ingestelde tijdzone (TIMEZONE)
 
 # Volgorde van destructiviteit (gelijk aan de enum-volgorde in schema.sql).
 DESTRUCTIVITEIT = ["read-only", "intrusive", "exploit"]
@@ -49,7 +48,7 @@ DESTRUCTIVITEIT = ["read-only", "intrusive", "exploit"]
 TOEGESTANE_EXT = {".pdf", ".png", ".jpg", ".jpeg", ".txt", ".docx", ".eml", ".msg"}
 MAX_DOC_BYTES = 20 * 1024 * 1024  # 20 MB is ruim genoeg voor een getekende PDF
 
-# Backlog F6: de INHOUD moet bij de extensie passen. WAT: per binair formaat de
+# De INHOUD moet bij de extensie passen. WAT: per binair formaat de
 # vaste beginbytes ("magic"); tekstformaten (.txt/.eml) mogen geen NUL-bytes
 # bevatten. WAAROM: de extensie alleen zegt niets; een hernoemde .exe of HTML als
 # ".pdf" kwam er tot nu toe door. Het document is juridisch bewijs, dus liever een
@@ -146,13 +145,13 @@ def toestemming_ok(e: dict) -> bool:
 
 
 def in_dagvenster(e: dict, nu: datetime) -> bool:
-    """Valt 'nu' binnen het dagvenster (Brusselse tijd)? Geen dagvenster = altijd.
+    """Valt 'nu' binnen het dagvenster (in de ingestelde tijdzone)? Geen dagvenster = altijd.
     Ondersteunt vensters over middernacht (bv. 22:00-06:00). Begin = einde = leeg
     venster = nooit (fail-closed; opslaan weigert dat sinds P6)."""
     start, eind = e.get("dag_start"), e.get("dag_eind")
     if not start or not eind:
         return True
-    t = nu.astimezone(_BE_TZ).time()
+    t = nu.astimezone(_TZ).time()
     if start <= eind:
         return start <= t < eind
     return t >= start or t < eind
@@ -176,7 +175,7 @@ def waarom_niet(e: dict | None, target: dict, destructiveness: str,
         return f"opdracht '{naam}' is verlopen (einde {e['venster_eind']:%Y-%m-%d %H:%M} UTC)"
     if not in_dagvenster(e, nu):
         return (f"buiten het dagvenster van opdracht '{naam}' "
-                f"({e['dag_start']:%H:%M}-{e['dag_eind']:%H:%M} Brusselse tijd)")
+                f"({e['dag_start']:%H:%M}-{e['dag_eind']:%H:%M}, tijdzone {tijdzone.naam()})")
     # Het doel moet bij DEZE opdracht horen. WAAROM naast de subnet-check: privé-
     # ranges overlappen tussen klanten; een doel van een vorige opdracht mag niet
     # mee 'omdat het IP toevallig past'.
@@ -198,7 +197,7 @@ def waarom_niet(e: dict | None, target: dict, destructiveness: str,
 
 
 def nu_open(e: dict | None, nu: datetime | None = None) -> dict:
-    """Backlog F8: mag er NU iets draaien binnen deze opdracht, los van het doel?
+    """Mag er NU iets draaien binnen deze opdracht, los van het doel?
     Geeft {open: bool, reden: str|None, opent_om: datetime|None}. 'opent_om' is
     het eerstvolgende moment (UTC) waarop tijd- en dagvenster samen open zijn, of
     None als dat nooit meer gebeurt (verlopen) of niet van de tijd afhangt (geen
@@ -218,12 +217,12 @@ def nu_open(e: dict | None, nu: datetime | None = None) -> dict:
         return {"open": False, "reden": "dagvenster is leeg (begin = einde)", "opent_om": None}
     start = e.get("venster_start")
     kandidaat = max(nu, start) if start else nu
-    # Eerstvolgend moment binnen het dagvenster vanaf 'kandidaat' (Brusselse tijd).
+    # Eerstvolgend moment binnen het dagvenster vanaf 'kandidaat' (in de ingestelde tijdzone).
     if not in_dagvenster(e, kandidaat):
-        lokaal = kandidaat.astimezone(_BE_TZ)
-        opening = datetime.combine(lokaal.date(), e["dag_start"], tzinfo=_BE_TZ)
+        lokaal = kandidaat.astimezone(_TZ)
+        opening = datetime.combine(lokaal.date(), e["dag_start"], tzinfo=_TZ)
         if opening <= lokaal:
-            opening = datetime.combine(lokaal.date() + timedelta(days=1), e["dag_start"], tzinfo=_BE_TZ)
+            opening = datetime.combine(lokaal.date() + timedelta(days=1), e["dag_start"], tzinfo=_TZ)
         kandidaat = opening.astimezone(timezone.utc)
     if eind and kandidaat >= eind:
         return {"open": False, "reden": "het dagvenster gaat niet meer open vóór het einde",
@@ -283,21 +282,21 @@ def _tijd(waarde: str) -> time | None:
     if not waarde:
         return None
     t = time.fromisoformat(waarde)
-    # P6: het dagvenster is altijd Brusselse tijd. WAAROM: '08:00+05:00' werd stil
+    # P6: het dagvenster geldt altijd in de ingestelde tijdzone. WAAROM: '08:00+05:00' werd stil
     # opgeslagen als 08:00 (de kolom is TIME zonder zone): je dacht 04:00 Brussel en
     # kreeg 08:00. Liever een duidelijke weigering.
     if t.tzinfo is not None:
-        raise ValueError("geef het dagvenster zonder tijdzone (het is altijd Brusselse tijd)")
+        raise ValueError("geef het dagvenster zonder tijdzone (het geldt altijd in de tijdzone van de app)")
     return t
 
 
 def _datumtijd(waarde: str) -> datetime | None:
-    """'2026-12-01T09:00' uit een datetime-local-veld = Brusselse tijd."""
+    """'2026-12-01T09:00' uit een datetime-local-veld = tijd in de ingestelde tijdzone."""
     waarde = (waarde or "").strip()
     if not waarde:
         return None
     dt = datetime.fromisoformat(waarde)
-    return dt.replace(tzinfo=_BE_TZ) if dt.tzinfo is None else dt
+    return dt.replace(tzinfo=_TZ) if dt.tzinfo is None else dt
 
 
 def opslaan(velden: dict, eid: int | None = None, door: str = "ui") -> int:
@@ -433,7 +432,7 @@ def _opslagmap(eid: int) -> str:
 
 
 def beveilig_opslag() -> dict:
-    """Backlog G3: zet bij het opstarten alles onder RESULTS_DIR/opdrachten/ op map
+    """Zet bij het opstarten alles onder RESULTS_DIR/opdrachten/ op map
     700 en bestand 600 (toestemmingsdocumenten en huisstijl-logo's). WAAROM: sinds
     F6 (#97) schrijven we zo, maar bestanden van daarvoor hielden hun oude rechten
     en vroegen een handmatige chmod op de box. Idempotent en niet-fataal; volgt geen
@@ -464,13 +463,13 @@ def beveilig_opslag() -> dict:
             if not os.path.islink(p):
                 zet(p, 0o600, "bestanden")
     if uit["mappen"] or uit["bestanden"]:
-        _log.warning("opdracht-opslag dichtgezet: %s map(pen) -> 700, %s bestand(en) -> 600",
+        _log.warning("engagement storage closed off: %s folder(s) -> 700, %s file(s) -> 600",
                      uit["mappen"], uit["bestanden"])
     return uit
 
 
 def veilige_bestandsnaam(naam: str | None, standaard: str = "toestemming") -> str:
-    """Originele bestandsnaam zonder pad en met enkel veilige tekens (backlog I7).
+    """Originele bestandsnaam zonder pad en met enkel veilige tekens.
     WAT:   alles na de laatste '/' of '\\', andere tekens dan letters, cijfers, spatie,
            '.', '-' en '_' worden '_', geen punt vooraan, max 200 tekens.
     WAAROM: de naam komt van de browser van wie uploadt. os.path.basename op Linux

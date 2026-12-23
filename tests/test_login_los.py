@@ -10,7 +10,7 @@
 #        (3) /auth/login zonder config stuurt naar de keuzepagina; Authentik plat
 #            (502) toont "Lokaal inloggen" als uitweg;
 #        (4) STOP werkt in elke stand; aantal_actief bij DB-fout = 0 (veilige stand).
-# WAAROM: principe Jonas (1-12): SSO is een toevoeging; als Authentik of nginx plat
+# WAAROM: principe 1-12: SSO is een toevoeging; als Authentik of nginx plat
 #        ligt, moet een beheerder nog altijd binnen kunnen.
 # VEILIG: geen DB nodig (aantal lokale accounts nagebootst), geen netwerk.
 # =============================================================================

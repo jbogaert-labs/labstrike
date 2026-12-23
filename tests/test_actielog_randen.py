@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_actielog_randen.py  -  Randen van het actielogboek (backlog J6)
+# tests/test_actielog_randen.py  -  Randen van het actielogboek
 # =============================================================================
 # WAT:   zonder DB (nep-db, nep-app):
 #        (1) schrijven: DB weg -> streng = ActielogFout (handeling geweigerd),
@@ -128,14 +128,14 @@ def test_db_fout_tijdens_controle(monkeypatch):
 def test_recent_filters_als_parameters(monkeypatch):
     gezien = []
     monkeypatch.setattr(actielog.db, "query", lambda sql, p: gezien.append((sql, p)) or [])
-    actielog.recent(5000, voor_id=10, target_id=2, run_id=3, actie="aanval%", actor="ui:%jonas",
+    actielog.recent(5000, voor_id=10, target_id=2, run_id=3, actie="aanval%", actor="ui:%alice",
                     opdracht_id=4)
     sql, p = gezien[0]
     assert "engagement_id" in sql and "id < %s" in sql and "LIKE %s" in sql
     # Geen eigen jokers: sinds O9 wordt '%' letterlijk gezocht (ge-escaped) in plaats
     # van weggelaten; enkel de afsluitende '%' is een joker. Limiet begrensd op 1000.
     assert "ESCAPE" in sql
-    assert p == (4, 4, 10, 2, 3, "aanval\\%%", "ui:\\%jonas%", 1000)
+    assert p == (4, 4, 10, 2, 3, "aanval\\%%", "ui:\\%alice%", 1000)
     actielog.recent(0)
     assert gezien[1] == ("SELECT * FROM action_log ORDER BY id DESC LIMIT %s", (1,))
 
@@ -211,9 +211,9 @@ def test_actor_terugval_als_auth_faalt(monkeypatch):
     from backend import auth
     monkeypatch.setattr(auth, "actor_uit_scope", _weg)
     monkeypatch.setattr(actielog.config, "ACTIELOG_PROXY_HEADERS", True)
-    assert actielog._actor_uit_scope({}, {"remote-user": "jonas"}) == "ui:jonas"
+    assert actielog._actor_uit_scope({}, {"remote-user": "alice"}) == "ui:alice"
     monkeypatch.setattr(actielog.config, "ACTIELOG_PROXY_HEADERS", False)
-    assert actielog._actor_uit_scope({}, {"remote-user": "jonas"}) == "ui"
+    assert actielog._actor_uit_scope({}, {"remote-user": "alice"}) == "ui"
 
 
 # ---------------------------------------------------------------- (5) Nederlands
@@ -227,5 +227,5 @@ def test_actor_terugval_als_auth_faalt(monkeypatch):
     ("geheim_pad=/run/secrets/a", "geheim_pad=/run/secrets/a"),
 ])
 def test_nederlandse_geheime_sleutels(tekst, verwacht):
-    # Backlog J6: 'wachtwoord' werd niet als geheime sleutel herkend.
+    # 'wachtwoord' werd niet als geheime sleutel herkend.
     assert actielog.redigeer(tekst) == verwacht

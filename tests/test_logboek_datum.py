@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_logboek_datum.py  -  Logboek filteren op datum (backlog T6)
+# tests/test_logboek_datum.py  -  Logboek filteren op datum
 # =============================================================================
 # WAT:   (1) _logboek_dag: 'JJJJ-MM-DD' -> begin van die Brusselse dag (of van de
 #            dag erna voor 'tot'); rommel, andere cijfers, te lang of jaar 0 -> None;

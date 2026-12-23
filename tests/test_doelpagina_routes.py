@@ -9,7 +9,7 @@
 #        (2) met test-DB: onbekend doel = terug naar het dashboard; een bestaand doel
 #            laadt.
 # WAAROM: dit zijn de knoppen op de doelpagina. Een knop die een 500 geeft of de
-#        verkeerde melding toont, laat Jonas denken dat iets gelukt is.
+#        verkeerde melding toont, laat de beheerder denken dat iets gelukt is.
 #        main.py stond op 76 %.
 # =============================================================================
 import os

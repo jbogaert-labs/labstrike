@@ -36,10 +36,10 @@ def _cfg(monkeypatch, tmp_path):
 
 API = {
     "/version": {"version": "8.4.1"},
-    "/access/tfa": [{"userid": "jonas@pve", "entries": [{"type": "totp"}]}, {"userid": "oud@pve", "entries": []}],
+    "/access/tfa": [{"userid": "alice@pve", "entries": [{"type": "totp"}]}, {"userid": "oud@pve", "entries": []}],
     "/access/users?full=1": [
         {"userid": "root@pam", "enable": 1, "tokens": [{"tokenid": "ci", "privsep": 0, "expire": 0}]},
-        {"userid": "jonas@pve", "enable": 1, "tokens": [{"tokenid": "lezen", "privsep": 1, "expire": 1900000000}]},
+        {"userid": "alice@pve", "enable": 1, "tokens": [{"tokenid": "lezen", "privsep": 1, "expire": 1900000000}]},
         {"userid": "oud@pve", "enable": 1},
         {"userid": "weg@pve", "enable": 0},
         {"userid": "sso@authentik", "enable": 1},
@@ -47,7 +47,7 @@ API = {
     ],
     "/access/acl": [
         {"path": "/", "ugid": "root@pam", "roleid": "Administrator", "type": "user"},
-        {"path": "/", "ugid": "jonas@pve", "roleid": "Administrator", "type": "user"},
+        {"path": "/", "ugid": "alice@pve", "roleid": "Administrator", "type": "user"},
         {"path": "/", "ugid": "audit@pve!lezen", "roleid": "PVEAuditor", "type": "token"},
         {"path": "/storage/pbs1", "ugid": "backup@pve", "roleid": "PVEDatastoreAdmin", "type": "user"},
         {"path": "/storage/pbs1", "ugid": "lezer@pve", "roleid": "PVEDatastoreUser", "type": "user"},
@@ -122,10 +122,10 @@ def test_licht_volledig():
     ids = _ids(r)
     assert ("pve-eol", "versie") in ids                         # 8.x na 31-08-2026
     assert ("root-zonder-2fa", "root@pam") in ids and ("gebruiker-zonder-2fa", "oud@pve") in ids
-    assert not any(o in ("jonas@pve", "weg@pve", "sso@authentik") for c, o in ids if "2fa" in c)
+    assert not any(o in ("alice@pve", "weg@pve", "sso@authentik") for c, o in ids if "2fa" in c)
     assert ("token-zonder-privsep", "root@pam!ci") in ids and ("token-verloopt-niet", "root@pam!ci") in ids
-    assert ("token-verloopt-niet", "jonas@pve!lezen") not in ids
-    assert ("admin-acl", "jonas@pve") in ids and ("admin-acl", "root@pam") not in ids
+    assert ("token-verloopt-niet", "alice@pve!lezen") not in ids
+    assert ("admin-acl", "alice@pve") in ids and ("admin-acl", "root@pam") not in ids
     assert ("opslag-acl-breed", "backup@pve /storage/pbs1") in ids
     assert not any(c == "opslag-acl-breed" and "lezer" in o for c, o in ids)
     assert ("cluster-firewall-uit", "cluster") in ids

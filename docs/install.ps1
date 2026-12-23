@@ -165,6 +165,8 @@ function Install-Pentesting {
             "PORT=$port",
             'BIND_ADDRESS=0.0.0.0',
             "APP_TAAL=$lang",
+            '# Time zone for times, daily windows and deadlines, e.g. Europe/Paris. Empty = UTC.',
+            'TIMEZONE=',
             '',
             '# Scope: empty = nothing in scope. Comma-separated CIDRs.',
             '# SCOPE_HOST_ADDRESSES: LAN addresses of this PC, never a target.',
@@ -225,7 +227,7 @@ function Install-Pentesting {
     Write-Host "  Web UI:         $url"
     Write-Host "  Documentation:  $DocsUrl"
     Write-Host "  Folder:         $InstallDir (settings in .env)"
-    Write-Host "  First account:  cd `"$InstallDir`"; docker compose exec orchestrator python -m backend.lokale_accounts aanmaken <name>"
+    Write-Host "  First account:  cd `"$InstallDir`"; docker compose exec orchestrator python -m backend.lokale_accounts create <name>"
     Write-Host '  Update later:   run the same install command again.'
     Write-Host ''
     Write-Host 'Only scan systems you own, or whose owner gave you written permission.' -ForegroundColor Yellow

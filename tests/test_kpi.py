@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_kpi.py  -  KPI-kop van het dashboard (backlog D3)
+# tests/test_kpi.py  -  KPI-kop van het dashboard
 # =============================================================================
 # WAT:   tellingen per ernst, nieuw in 7 dagen, gemiddelde score enkel over doelen
 #        in de lijst met voldoende dekking, laatste cyclus; en de kop op het

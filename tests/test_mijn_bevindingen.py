@@ -1,5 +1,5 @@
 # =============================================================================
-# tests/test_mijn_bevindingen.py  -  "Mijn bevindingen" (backlog E9)
+# tests/test_mijn_bevindingen.py  -  "Mijn bevindingen"
 # =============================================================================
 # WAT:   welke namen tellen als "jij" (gebruikersnaam, e-mail, deel vóór de @, naam,
 #        actor-vorm), hoofdletterongevoelig; en met test-DB dat /?mijn=1 enkel jouw
@@ -14,15 +14,15 @@ import pytest
 from backend import auth
 from backend.config import config
 
-JONAS = {"gebruikersnaam": "jonas", "email": "Jonas.B@voorbeeld.test", "naam": "Jonas B", "sub": "abc"}
+ALICE = {"gebruikersnaam": "alice", "email": "Alice.B@voorbeeld.test", "naam": "Alice B", "sub": "abc"}
 
 
 def test_eigen_namen():
-    assert auth.eigen_namen(JONAS) == {"jonas", "jonas.b@voorbeeld.test", "jonas.b", "jonas b", "ui:jonas"}
+    assert auth.eigen_namen(ALICE) == {"alice", "alice.b@voorbeeld.test", "alice.b", "alice b", "ui:alice"}
     assert auth.eigen_namen(None) == set()
-    namen = auth.eigen_namen(JONAS)
-    assert auth.is_van(" JONAS ", namen) and auth.is_van("Jonas B", namen) and auth.is_van("ui:jonas", namen)
-    assert not auth.is_van("jonas2", namen) and not auth.is_van("", namen) and not auth.is_van(None, namen)
+    namen = auth.eigen_namen(ALICE)
+    assert auth.is_van(" ALICE ", namen) and auth.is_van("Alice B", namen) and auth.is_van("ui:alice", namen)
+    assert not auth.is_van("alice2", namen) and not auth.is_van("", namen) and not auth.is_van(None, namen)
 
 
 @pytest.mark.skipif(os.environ.get("ORCH_TEST_DB") != "1", reason="test-DB nodig")
@@ -32,8 +32,8 @@ def test_dashboard_filter(monkeypatch):
     from backend.main import app
     tid = db.execute("INSERT INTO targets (ip, hostname, in_scope) VALUES ('10.0.250.144', 'mijn-test', TRUE) "
                      "ON CONFLICT (ip) DO UPDATE SET in_scope = TRUE RETURNING id")["id"]
-    for fid, eigenaar, titel in (("F-mijn01", "Jonas", "MIJN-EERSTE"), ("F-mijn02", "piet", "ANDERS-TWEEDE"),
-                                 ("F-mijn03", "jonas.b@voorbeeld.test", "MIJN-DERDE")):
+    for fid, eigenaar, titel in (("F-mijn01", "Alice", "MIJN-EERSTE"), ("F-mijn02", "piet", "ANDERS-TWEEDE"),
+                                 ("F-mijn03", "alice.b@voorbeeld.test", "MIJN-DERDE")):
         db.execute("INSERT INTO findings (id, target_id, host, title, status, eigenaar) "
                    "VALUES (%s, %s, '10.0.250.144', %s, 'Bevestigd', %s) "
                    "ON CONFLICT (id) DO UPDATE SET eigenaar = EXCLUDED.eigenaar, status = 'Bevestigd' "
@@ -45,7 +45,7 @@ def test_dashboard_filter(monkeypatch):
     zonder = c.get("/?mijn=1").text
     assert "ANDERS-TWEEDE" in zonder and "werkt enkel met login" in zonder
 
-    monkeypatch.setattr(auth, "huidige_gebruiker", lambda request: JONAS)
+    monkeypatch.setattr(auth, "huidige_gebruiker", lambda request: ALICE)
     alles = c.get("/").text
     assert "Mijn bevindingen (2)" in alles and "ANDERS-TWEEDE" in alles
     mijn = c.get("/?mijn=1").text

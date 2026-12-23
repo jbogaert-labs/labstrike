@@ -18,7 +18,7 @@ set -euo pipefail
 STACK_DIR="${STACK_DIR:-/root/orchestrator-stack}"
 BACKUP_DIR="${BACKUP_DIR:-$STACK_DIR/backup}"
 BEWAAR="${BACKUP_BEWAAR_DAGEN:-14}"
-# Backlog M3: een niet-numerieke termijn (tikfout in de timer) liet 'find' falen ná een
+# Een niet-numerieke termijn (tikfout in de timer) liet 'find' falen ná een
 # geslaagde dump; dan liep de map stilaan vol. Terug naar de standaard, met een melding.
 BEWAAR_FOUT=""
 if ! [[ "$BEWAAR" =~ ^[0-9]+$ ]]; then BEWAAR_FOUT="$BEWAAR"; BEWAAR=14; fi
@@ -45,7 +45,7 @@ chmod 700 "$BACKUP_DIR"
 
 doel="$BACKUP_DIR/orchestrator-$(date +%F_%H%M).dump"
 tmp="$doel.tmp"
-# Backlog M3: faalt pg_dump zelf (DB-container weg, schijf vol), dan stopt set -e het
+# Faalt pg_dump zelf (DB-container weg, schijf vol), dan stopt set -e het
 # script vóór de 'rm' hieronder en bleef een half .tmp-bestand achter. Die vallen
 # buiten de bewaartermijn (enkel *.dump) en stapelden zich op. Nu ruimt een
 # EXIT-trap het halve bestand altijd op; ook oude .tmp-resten van vroeger.

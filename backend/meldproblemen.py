@@ -11,7 +11,7 @@
 #          - pentest-doel-<id>     : nieuwe/ergere bevindingen op één doel;
 #          - pentest-run-mislukt   : scans/runs die mislukten (alle doelen samen),
 #                                    opgelost zodra elke mislukte scan weer slaagde.
-# WAAROM: centraal meldingsysteem (plan goedgekeurd door Jonas 8/12/2026):
+# WAAROM: centraal meldingsysteem (plan goedgekeurd 8/12/2026):
 #        (1) elke melding heeft een vaste probleem-ID en "Opgelost" met dezelfde ID
 #            sluit hem; (2) herhalingen bundelen; (3) vaste prioriteitentabel voor
 #            alle apps (zie ntfy.py). Infra (dienst down, schijf, back-ups ...) meldt

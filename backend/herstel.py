@@ -1,5 +1,5 @@
 # =============================================================================
-# backend/herstel.py  -  Herstelvoorstel + prioriteit per bevinding (backlog A3)
+# backend/herstel.py  -  Herstelvoorstel + prioriteit per bevinding
 # =============================================================================
 # WAT:   Maakt per bevinding één concreet herstelvoorstel: het bestaande advies per
 #        aanvalsmodule/categorie (rapport_teksten), aangevuld met "werk <product>
@@ -7,7 +7,7 @@
 #          nu        = CVE in CISA-KEV (bewezen misbruik) of CVSS >= 9
 #          deze week = CVSS >= 7 of EPSS >= 10 % of ernst KRITIEK/HOOG
 #          gepland   = de rest
-# WAAROM: Jonas (30-11): "bevindingen koppelen aan CVE/CVSS met een herstelvoorstel
+# WAAROM: "bevindingen koppelen aan CVE/CVSS met een herstelvoorstel
 #        per bevinding". Zo weet de lezer niet enkel WAT er mis is, maar ook wat hij
 #        eerst moet doen. Pure functies: geen DB, geen internet (CVE-data komt uit
 #        cve.voor_bevindingen), dus overal bruikbaar (UI, rapport, tests).
