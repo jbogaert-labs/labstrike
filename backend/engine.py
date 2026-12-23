@@ -158,7 +158,8 @@ def run_attack(ip: str, port, tool_template: str, *, target_id: int | None = Non
     # één traag toestel de boel niet laat vastlopen.
     # max_sec: de autonome scheduler geeft de resterende venstertijd mee, zodat een
     # run nooit voorbij :00 doorloopt (nooit langer dan ATTACK_TIMEOUT, min. 30 s).
-    limiet = config.ATTACK_TIMEOUT if not max_sec else max(30, min(config.ATTACK_TIMEOUT, int(max_sec)))
+    # 0 = het venster is net dicht: dat is de kortste limiet, niet "geen limiet".
+    limiet = config.ATTACK_TIMEOUT if max_sec is None else max(30, min(config.ATTACK_TIMEOUT, int(max_sec)))
     # -k 10: wie STOP of de tijdslimiet negeert, wordt 10 s later hard gestopt.
     volledig = f"timeout -k 10 {limiet} {commando_run}"
     # PT-04: de shell schrijft zijn pid weg en vervangt zich dan (exec) door 'timeout',

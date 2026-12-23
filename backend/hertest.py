@@ -22,6 +22,7 @@ from . import cfpatch
 from . import runner
 from . import rundiff
 from . import findings as findings_mod
+from .config import config
 from .logging_setup import log
 
 _log = log("hertest")
@@ -137,8 +138,18 @@ def hertest_target(target_id: int, *, lees_cf: bool = True, enkel: set[str] | No
                                    "reden_code": "venster",
                                    "run_id": None, "opgelost": []})
                 continue
+            # Autonoom: vóór elke check opnieuw kijken, met dezelfde grens als de gewone lus.
+            # WAAROM: de planner kijkt maar één keer per doel; met veel open bevindingen
+            # startten er anders nog checks nadat het venster dicht was.
+            rest = max_sec() if max_sec else None
+            if rest is not None and rest < config.SCHEDULER_MIN_REST_MIN * 60:
+                resultaten.append({"exploit_id": eid, "status": "overgeslagen",
+                                   "reden": "te weinig tijd over in het pentest-venster",
+                                   "reden_code": "venster",
+                                   "run_id": None, "opgelost": []})
+                continue
             res = runner.execute_run(target, exploit[0], is_hertest=True,
-                                     **({"max_sec": max_sec()} if max_sec else {}))
+                                     **({} if rest is None else {"max_sec": rest}))
             resultaten.append({"exploit_id": eid, "status": res["status"],
                                "run_id": res["run_id"], "opgelost": res["opgeloste_findings"]})
             opgelost_totaal.extend(res["opgeloste_findings"])

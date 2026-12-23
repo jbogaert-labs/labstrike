@@ -399,6 +399,9 @@ def ronde(extern: _Extern | None = None) -> dict:
                 -- Database-pentest (13-12): idem voor dbpentest_runs.software.
                 UNION
                 SELECT ds.v->>'cpe' FROM dbpentest_runs d, jsonb_array_elements(d.software) AS ds(v)
+                -- Infra-scans (SSH, Docker, NPM, ...): idem voor infra_runs.software.
+                UNION
+                SELECT xs.v->>'cpe' FROM infra_runs i, jsonb_array_elements(i.software) AS xs(v)
             )
             SELECT c.cpe, c.fouten FROM cve_cache c
             WHERE c.volgende_poging_at <= now()
