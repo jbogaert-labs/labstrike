@@ -19,6 +19,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import os
+import time
 import re
 from contextlib import contextmanager
 
@@ -103,13 +104,22 @@ def bewaar(eid: int, *, kleur: str = "", label: str = "", opsteller: str = "",
                        f"logo={'nieuw' if pad else ('weg' if logo_weg else 'ongewijzigd')}", door)
 
 
+SLOT_WACHT_S = 5.0
+
+
 @contextmanager
 def _slot(eid: int):
     """Q9: één huisstijl-wijziging tegelijk per opdracht (ook over workers heen), via
     een PostgreSQL advisory lock op een eigen verbinding. Sluiten van de verbinding
-    geeft het slot altijd vrij, ook na een fout."""
+    geeft het slot altijd vrij, ook na een fout. Hoogstens SLOT_WACHT_S wachten: hangt een
+    andere wijziging, dan houdt niet elke volgende poging een verbinding bezet."""
     with db.connect() as conn:
-        conn.execute("SELECT pg_advisory_lock(hashtextextended(%s, 0))", (f"huisstijl|{int(eid)}",))
+        einde = time.monotonic() + SLOT_WACHT_S
+        while not conn.execute("SELECT pg_try_advisory_lock(hashtextextended(%s, 0)) AS ok",
+                               (f"huisstijl|{int(eid)}",)).fetchone()["ok"]:
+            if time.monotonic() >= einde:
+                raise ValueError("er loopt al een wijziging van deze huisstijl; probeer het zo opnieuw")
+            time.sleep(0.1)
         try:
             yield
         finally:

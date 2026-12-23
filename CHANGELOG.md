@@ -118,6 +118,10 @@ as release notes; the app shows them on *About & updates*.
 
 ### Fixed
 
+- **Changes and their record are saved together**: an engagement with its history, a resolved finding
+  with its confirmation, and an action log line with its seal. The weekly notification is tried again
+  when the app stopped while sending it, and the check of the action log at start-up no longer delays
+  the first page.
 - **Database connections are limited.** A very busy app opened connections until PostgreSQL refused
   everyone; it now uses 30 at most and says that the database is busy.
 - **Sending a notification** no longer keeps a database row locked, and a notification that was being

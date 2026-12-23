@@ -172,6 +172,10 @@ def melding(inhoud: dict) -> tuple[str, str]:
     return z("Weekoverzicht hardening {van} – {tot}", van=p[0], tot=p[1]), "\n".join(regels)
 
 
+# Zonder tijdstip (een claim van vóór deze kolom) telt wanneer de rij gemaakt werd.
+_CLAIM_OUD = "(COALESCE(melding_sinds, created_at) < now() - interval '10 minutes')"
+
+
 def maak(ws: date | None = None, *, melden: bool = True) -> dict:
     """Berekent en bewaart het overzicht van week ws (standaard: de huidige maandag).
     Idempotent: bestaat de week al, dan wordt ze herberekend maar niet opnieuw gemeld."""
@@ -186,10 +190,11 @@ def maak(ws: date | None = None, *, melden: bool = True) -> dict:
     # de lus) elk een melding sturen. Enkel wie de rij van leeg naar 'bezig' zet,
     # verstuurt. Een vorige poging (verstuurd, ntfy uit, ntfy-fout) telt als gedaan,
     # net als in de lus (I6); "Nu berekenen" (melden=False) claimt niets.
+    # Een claim ouder dan 10 minuten is van een app die onderweg stopte: opnieuw proberen.
     claim = melden and not (bestaand and bestaand[0]["gemeld"]) and db.execute(
-        """UPDATE weekoverzichten SET melding_info = 'bezig'
+        f"""UPDATE weekoverzichten SET melding_info = 'bezig', melding_sinds = now()
            WHERE week_start = %s AND NOT gemeld
-             AND (melding_info IS NULL OR melding_info <> 'bezig')
+             AND (melding_info IS NULL OR melding_info <> 'bezig' OR {_CLAIM_OUD})
            RETURNING week_start""", (ws,))
     if claim:
         info, gemeld = "ntfy staat uit", False
@@ -250,7 +255,8 @@ def _lus() -> None:
             # kwam de wekelijkse melding die week nooit. melding_info is gezet na elke
             # poging (ook "ntfy staat uit" of een ntfy-fout): geen herhaalde pogingen.
             al = db.query("SELECT 1 FROM weekoverzichten WHERE week_start = %s "
-                          "AND (gemeld OR melding_info IS NOT NULL)", (ws,))
+                          f"AND (gemeld OR melding_info <> 'bezig' OR (melding_info = 'bezig' AND NOT {_CLAIM_OUD}))",
+                          (ws,))
             if not al and (is_tijd(nu) or _gemist(nu, ws)):
                 maak(ws)
         except Exception as e:  # nooit de thread laten sterven

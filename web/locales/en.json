@@ -1823,6 +1823,7 @@
   "w.einde van het tijdvenster ligt vóór het begin": "end of the time window is before the start",
   "w.vul het dagvenster volledig in (begin én einde) of laat het leeg": "fill in the daily window completely (start and end) or leave it empty",
   "w.begin en einde van het dagvenster zijn gelijk; laat het leeg voor de hele dag": "start and end of the daily window are equal; leave it empty for the whole day",
+  "w.er loopt al een wijziging van deze huisstijl; probeer het zo opnieuw": "another change to this report style is in progress; try again in a moment",
   "w.een actieve opdracht kan je niet wijzigen — zet ze eerst stop": "an active engagement cannot be changed — stop it first",
   "w.kan '{v0}' niet activeren: {v1}": "cannot activate '{v0}': {v1}",
   "w.zet de opdracht eerst stop om het document te vervangen": "stop the engagement first to replace the document",

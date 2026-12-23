@@ -1014,6 +1014,8 @@ CREATE TABLE IF NOT EXISTS weekoverzichten (
     melding_info TEXT,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- Sinds wanneer de melding 'bezig' is: stopte de app onderweg, dan probeert de lus opnieuw.
+ALTER TABLE weekoverzichten ADD COLUMN IF NOT EXISTS melding_sinds TIMESTAMPTZ;
 
 -- -----------------------------------------------------------------------------
 -- Doelen die ClusterForge niet meer kent. De inventaris-sync zet

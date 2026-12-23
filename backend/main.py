@@ -10,6 +10,7 @@
 import html
 import ipaddress
 import os
+import threading
 import time
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
@@ -333,7 +334,9 @@ def _startup():
     # Actielogboek: keten controleren en de kop (laatste id + hash) in de containerlog
     # zetten. WAAROM: de containerlog is een tweede, losse bewaarplek; staat daar een
     # kop-hash die later niet meer in de DB-keten voorkomt, dan is de keten herschreven.
-    _actielog_bij_start()
+    # In de achtergrond: de hele keten nalopen duurt langer naarmate het logboek groeit, en
+    # zolang antwoordde de app (ook /health) niet.
+    threading.Thread(target=_actielog_bij_start, name="actielog-controle", daemon=True).start()
     # Start de autonome scheduler (doet niets als SCHEDULER_ENABLED=false).
     scheduler.start()
     # Start de autonome LICHTE scans (web + infra, enkel lezen; LICHTE_SCANS_ENABLED).

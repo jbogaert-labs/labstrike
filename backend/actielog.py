@@ -321,9 +321,11 @@ def log_actie(actie: str, *, doel=None, target_id: int | None = None, run_id: in
                                        resultaat, details)
                VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id, hash""",
             rij,
+            # Regel en zegel in één transactie: een crash ertussen liet een regel zonder zegel.
+            daarna=_verzegel,
         )
         if r and r.get("hash"):
-            _verzegel(r["id"], r["hash"])
+            _onthoud_start(r["id"], r["hash"])
         return r["id"] if r else None
     except Exception as e:
         if streng and STRENG:
@@ -383,28 +385,39 @@ def _zegel_start_pad() -> str:
     return os.path.join(config.RESULTS_DIR, "logboek_zegel_start.json")
 
 
-def _verzegel(id_: int, hash_: str) -> None:
-    """Zegel bij één regel. Niet-fataal: zonder (goede) sleutel of tabel blijft de regel
-    gewoon in de keten staan, en toont het logboek dat ze geen zegel heeft."""
+def _verzegel(conn, r: dict | None) -> None:
+    """Zegel bij één regel, in de transactie van die regel. Niet-fataal (eigen savepoint):
+    zonder (goede) sleutel of tabel blijft de regel gewoon in de keten staan, en toont het
+    logboek dat ze geen zegel heeft."""
     global _zegel_gewaarschuwd
+    if not r or not r.get("hash"):
+        return
     try:
         sid, sleutel = _zegelsleutels()[0]
-        db.execute("INSERT INTO action_log_zegel (action_id, sleutel_id, hmac) VALUES (%s, %s, %s)",
-                   (id_, sid, _zegel(sleutel, id_, hash_)))
-        # Eerste verzegelde regel ook buiten de database onthouden: anders valt het niet op
-        # als iemand alle zegels wist en de keten herschrijft.
-        pad = _zegel_start_pad()
-        if not os.path.exists(pad):
-            os.makedirs(config.RESULTS_DIR, exist_ok=True)
-            with open(pad, "x", encoding="ascii") as fh:
-                json.dump({"id": id_, "hash": hash_}, fh)
+        with conn.transaction():
+            conn.execute("INSERT INTO action_log_zegel (action_id, sleutel_id, hmac) VALUES (%s, %s, %s)",
+                         (r["id"], sid, _zegel(sleutel, r["id"], r["hash"])))
         _zegel_gewaarschuwd = False
-    except FileExistsError:
-        pass
     except Exception as e:
         if not _zegel_gewaarschuwd:
-            _log.warning("actielog: regel #%s zonder zegel (%s)", id_, type(e).__name__)
+            _log.warning("actielog: regel #%s zonder zegel (%s)", r["id"], type(e).__name__)
             _zegel_gewaarschuwd = True
+
+
+def _onthoud_start(id_: int, hash_: str) -> None:
+    """Eerste verzegelde regel ook buiten de database onthouden: anders valt het niet op als
+    iemand alle zegels wist en de keten herschrijft. Niet-fataal."""
+    pad = _zegel_start_pad()
+    if _zegel_gewaarschuwd or os.path.exists(pad):
+        return
+    try:
+        os.makedirs(config.RESULTS_DIR, exist_ok=True)
+        with open(pad, "x", encoding="ascii") as fh:
+            json.dump({"id": id_, "hash": hash_}, fh)
+    except FileExistsError:
+        pass
+    except OSError as e:
+        _log.warning("actielog: zegelstart niet bewaard (%s)", type(e).__name__)
 
 
 def _zegel_start() -> dict | None:

@@ -947,22 +947,21 @@ def markeer_opgelost_indien_verdwenen(target_id: int, exploit_id: str,
         # WAAROM: tussen de SELECT hierboven en deze UPDATE kon een mens 'Vals positief'
         # zetten (werd overschreven), of een nieuwere run die later startte maar eerder
         # klaar was, had haar net nog gezien (dan is ze niet opgelost).
+        # Eén opdracht voor de status en de fix-bevestiging: samen of geen van beide.
         rij = db.execute(
-            """UPDATE findings SET status = 'Opgelost', updated_at = now()
-               WHERE id = %s AND status = ANY(%s)
-                 AND COALESCE(last_seen_run, 0) <= %s
-               RETURNING id""",
-            (fid, list(open_statussen), run_id),
+            """WITH weg AS (
+                   UPDATE findings SET status = 'Opgelost', updated_at = now()
+                   WHERE id = %s AND status = ANY(%s)
+                     AND COALESCE(last_seen_run, 0) <= %s
+                   RETURNING id)
+               INSERT INTO fixes (finding_id, beschrijving, verified_run_id, resultaat)
+               SELECT id, %s, %s, 'opgelost' FROM weg
+               RETURNING finding_id""",
+            (fid, list(open_statussen), run_id,
+             "Bevestigd door hertest: de aanval toont deze bevinding niet meer aan.", run_id),
         )
         if not rij:
             continue
-        db.execute(
-            """INSERT INTO fixes (finding_id, beschrijving, verified_run_id, resultaat)
-               VALUES (%s, %s, %s, 'opgelost')""",
-            (fid,
-             "Bevestigd door hertest: de aanval toont deze bevinding niet meer aan.",
-             run_id),
-        )
         opgelost.append(fid)
     return opgelost
 
