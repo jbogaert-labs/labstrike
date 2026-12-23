@@ -1844,6 +1844,7 @@
   "w.onbekende bevinding": "unknown finding",
   "w.reden verplicht voor '{v0}'": "reason required for '{v0}'",
   "w.geen bevindingen geselecteerd": "no findings selected",
+  "w.de database heeft het te druk; probeer het zo opnieuw": "the database is too busy; try again in a moment",
   "w.te veel bevindingen tegelijk (max {v0})": "too many findings at once (max {v0})",
   "w.onbekende bevinding(en): {v0}": "unknown finding(s): {v0}",
   "w.deadline moet JJJJ-MM-DD zijn": "deadline must be YYYY-MM-DD",

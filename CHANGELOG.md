@@ -56,6 +56,10 @@ as release notes; the app shows them on *About & updates*.
   check it. *About & updates* shows the date of the last backup. **One-line install: run the install
   command again to get the new scripts.**
 
+- `DB_HOST` accepts several hosts, separated by commas: the app looks for the node that accepts writes,
+  and reconnects within about a minute when a node disappears. `DB_STATEMENT_TIMEOUT` (default 120
+  seconds) ends a database query that hangs.
+
 ### Changed
 
 - **The app is now called LabStrike.** Only the visible name changes: the repository, images, paths,
@@ -114,6 +118,10 @@ as release notes; the app shows them on *About & updates*.
 
 ### Fixed
 
+- **Database connections are limited.** A very busy app opened connections until PostgreSQL refused
+  everyone; it now uses 30 at most and says that the database is busy.
+- **Sending a notification** no longer keeps a database row locked, and a notification that was being
+  sent when the app stopped is sent again later.
 - **Loading the database schema** during an update no longer removes and re-creates the triggers that
   guard destructive runs, waits at most five seconds for a table that is in use (then lets go and tries
   again) so the app keeps answering, and runs one at a time when two services start together.

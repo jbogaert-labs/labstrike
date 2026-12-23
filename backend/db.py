@@ -20,6 +20,8 @@ from .config import config
 
 POOL_MAX = 10           # PostgreSQL staat standaard 100 verbindingen toe
 POOL_WACHT_S = 2.0      # zo lang wachten op een vrije verbinding, dan een losse
+LOS_MAX = 20            # hoogstens zoveel losse: anders neemt één drukke app alle 100 in
+_los = threading.BoundedSemaphore(LOS_MAX)
 _pools: dict = {}       # dsn -> pool (de tests wisselen van database)
 _pool_slot = threading.Lock()
 STORING_S = 5.0         # na een mislukte verbinding: zo lang niet op de voorraad wachten
@@ -55,6 +57,29 @@ def sluit_pools() -> None:
 atexit.register(sluit_pools)      # scripts en tests sluiten de app niet af via main.py
 
 
+class TeDruk(psycopg.OperationalError):
+    """Alle verbindingen zijn bezet, de voorraad en de losse."""
+
+
+@contextmanager
+def _losse():
+    """Een verbinding buiten de voorraad, begrensd op LOS_MAX tegelijk."""
+    slot = _los
+    if not slot.acquire(timeout=POOL_WACHT_S):
+        raise TeDruk("de database heeft het te druk; probeer het zo opnieuw")
+    try:
+        try:
+            los = psycopg.connect(config.dsn(), row_factory=dict_row)
+        except psycopg.OperationalError:
+            _storing_tot["t"] = time.monotonic() + STORING_S
+            raise
+        _storing_tot["t"] = 0.0
+        with los:
+            yield los
+    finally:
+        slot.release()
+
+
 @contextmanager
 def connect():
     """Verbinding die rijen als dict teruggeeft (makkelijk in templates). Gebruik altijd
@@ -63,7 +88,8 @@ def connect():
     Komt er binnen POOL_WACHT_S niets vrij, dan opent deze functie een losse verbinding.
     WAAROM: een vraag binnen een ander 'with connect()'-blok heeft er een tweede nodig;
     met een volle voorraad zouden zulke blokken eeuwig op elkaar wachten. En ligt
-    PostgreSQL plat, dan komt hier de echte foutmelding uit."""
+    PostgreSQL plat, dan komt hier de echte foutmelding uit. Ook losse verbindingen zijn
+    begrensd (LOS_MAX); daarna volgt TeDruk."""
     from psycopg_pool import PoolClosed, PoolTimeout
     pool = _pool()
     try:
@@ -73,13 +99,7 @@ def connect():
             raise PoolTimeout("storing")
         conn = pool.getconn(timeout=POOL_WACHT_S)
     except (PoolTimeout, PoolClosed):
-        try:
-            los = psycopg.connect(config.dsn(), row_factory=dict_row)
-        except psycopg.OperationalError:
-            _storing_tot["t"] = time.monotonic() + STORING_S
-            raise
-        _storing_tot["t"] = 0.0
-        with los:
+        with _losse() as los:
             yield los
         return
     try:
