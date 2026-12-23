@@ -43,3 +43,13 @@ def pagina(titel: str, body: str, status: int, taal: str = "en") -> HTMLResponse
         titel=escape(titel), body=body, taal=escape(taal), thema=escape(thema), kop=kop,
         schema="" if kop else ":root{color-scheme:dark}",
         logo=f'<img class="logo" src="{escape(logo)}" alt="">' if logo else ""), status_code=status)
+
+
+def niet_gevonden(request, reden: str) -> HTMLResponse:
+    """404 for a page whose run or module does not exist. 'reden' is the Dutch key text
+    (w.<reden> in web/locales)."""
+    from . import i18n
+    taal = i18n.taal_van(request)
+    return pagina(i18n.t("fout.niet_gevonden.titel", taal),
+                  f"<p>{escape(i18n.waarde(reden, taal))}</p>"
+                  f"<p><a href='/'>{escape(i18n.t('fout.naar_dashboard', taal))}</a></p>", 404, taal)

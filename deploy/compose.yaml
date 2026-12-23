@@ -98,7 +98,7 @@ services:
     mem_limit: ${ORCH_MEM_LIMIT:-2g}
     pids_limit: ${ORCH_PIDS_LIMIT:-512}
     ulimits: *ulimits
-    command: ["sh", "-c", "exec uvicorn backend.main:app --host 0.0.0.0 --port 8000 --no-proxy-headers"]
+    command: ["sh", "-c", "exec uvicorn backend.main:app --host 0.0.0.0 --port 8000 --no-proxy-headers --no-server-header --timeout-keep-alive 75 --timeout-graceful-shutdown 5"]
     # Gepubliceerde poort: BIND_ADDRESS=127.0.0.1 in .env houdt de UI lokaal (bv. achter
     # een eigen reverse proxy). Standaard 8090, gelijk aan .env.example (WEB_PORT) van de
     # git-stack; enkel de Lokale-AI-plugin wijkt uit naar 8091 (draait naast die stack).

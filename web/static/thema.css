@@ -277,3 +277,10 @@
     --roze-rand: #d685b0;
   }
 }
+
+/* Een formulier dat al onderweg is (app.js, 11) en de melding dat de verbinding weg is (12). */
+[aria-busy="true"] { opacity: .6; cursor: progress; }
+#verbinding { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; padding: 10px 16px;
+  background: var(--geel-vlak-2); color: var(--geel-tekst-3); border-top: 1px solid var(--geel-rand);
+  font: 14px/1.4 system-ui, sans-serif; }
+#verbinding a { color: inherit; }

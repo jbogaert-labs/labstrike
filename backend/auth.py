@@ -777,6 +777,15 @@ def _sessie_getal(waarde) -> float:
     return g if math.isfinite(g) else -1.0
 
 
+async def _stuur_pagina(scope, receive, send, *args) -> None:
+    """_pagina() opbouwen in een thread en versturen. WAAROM: de pagina leest de
+    huisstijl uit de database, en op de event-loop staat bij een trage database dan de
+    hele app stil, STOP inbegrepen."""
+    from starlette.concurrency import run_in_threadpool
+    pagina = await run_in_threadpool(_pagina, *args)
+    await pagina(scope, receive, send)
+
+
 class AuthMiddleware:
     """Pure ASGI-middleware (geen BaseHTTPMiddleware: die is trager en kan
     achtergrondtaken/streaming verstoren). Moet BINNEN de SessionMiddleware
@@ -846,8 +855,8 @@ class AuthMiddleware:
                     await self.app(scope, receive, send)
                     return
                 taal = _taal_scope(scope)
-                await _pagina(_tt(taal, "auth.storing"), _tt(taal, "auth.storing_uitleg") + _STOP_FORM
-                              + _terug(taal, "/"), 503, taal)(scope, receive, send)
+                await _stuur_pagina(scope, receive, send, _tt(taal, "auth.storing"), _tt(taal, "auth.storing_uitleg") + _STOP_FORM
+                              + _terug(taal, "/"), 503, taal)
                 return
             if rol is None:
                 verlopen = True
@@ -862,8 +871,8 @@ class AuthMiddleware:
                 from starlette.concurrency import run_in_threadpool
                 await run_in_threadpool(_log_geweigerd, gebruiker, scope)
                 taal = _taal_scope(scope)
-                await _pagina(_tt(taal, "auth.alleen_lezen"), _tt(taal, "auth.alleen_lezen_uitleg")
-                              + _terug(taal), 403, taal)(scope, receive, send)
+                await _stuur_pagina(scope, receive, send, _tt(taal, "auth.alleen_lezen"), _tt(taal, "auth.alleen_lezen_uitleg")
+                              + _terug(taal), 403, taal)
                 return
             await self.app(scope, receive, send)
             return
@@ -887,7 +896,7 @@ class AuthMiddleware:
             body = (_tt(taal, "auth.config_onvolledig") + "<ul>"
                     + "".join(f"<li><code>{m}</code></li>" for m in mist)
                     + "</ul>" + _tt(taal, "auth.dicht_tot") + _STOP_FORM)
-            await _pagina(_tt(taal, "auth.niet_geconfigureerd"), body, 503, taal)(scope, receive, send)
+            await _stuur_pagina(scope, receive, send, _tt(taal, "auth.niet_geconfigureerd"), body, 503, taal)
             return
         if mist and not lokaal:
             # Stand auto zonder (volledige) login: VERGRENDELD.
@@ -906,12 +915,12 @@ class AuthMiddleware:
             taal = _taal_scope(scope)
             if methode in ("GET", "HEAD", "OPTIONS"):
                 # Lezen geeft niets prijs: geen log-rij (PT-14), enkel de uitleg.
-                await _pagina(_tt(taal, "auth.vergrendeld"), _tt(taal, "auth.vergrendeld_uitleg")
-                              + _STOP_FORM, 403, taal)(scope, receive, send)
+                await _stuur_pagina(scope, receive, send, _tt(taal, "auth.vergrendeld"), _tt(taal, "auth.vergrendeld_uitleg")
+                              + _STOP_FORM, 403, taal)
                 return
             await run_in_threadpool(_log_vergrendeld, scope)
-            await _pagina(_tt(taal, "auth.vergrendeld"), _tt(taal, "auth.vergrendeld_uitleg") + _STOP_FORM
-                          + _terug(taal), 403, taal)(scope, receive, send)
+            await _stuur_pagina(scope, receive, send, _tt(taal, "auth.vergrendeld"), _tt(taal, "auth.vergrendeld_uitleg") + _STOP_FORM
+                          + _terug(taal), 403, taal)
             return
 
         naar = "/auth/aanmelden" if mist else await run_in_threadpool(login_pad)
@@ -1206,18 +1215,18 @@ async def lokaal_login(request: Request):
                              str(form.get("wachtwoord") or "")[:1024],
                              str(form.get("mfa_token") or "")[:16])
     except TeVeelPogingen:
-        return _lokaal_pagina(bestemming, naam, _tt(taal, "auth.te_veel_pogingen"), 429, taal)
+        return await run_in_threadpool(_lokaal_pagina, bestemming, naam, _tt(taal, "auth.te_veel_pogingen"), 429, taal)
     except lokale_accounts.LoginBezet:
-        resp = _lokaal_pagina(bestemming, naam, _tt(taal, "auth.even_bezet"), 503, taal)
+        resp = await run_in_threadpool(_lokaal_pagina, bestemming, naam, _tt(taal, "auth.even_bezet"), 503, taal)
         resp.headers["Retry-After"] = "5"
         return resp
     except lokale_accounts.LoginFout:
         _log.warning("lokale login geweigerd: %s",
                      stuurtekens.zonder_stuurtekens(naam, een_regel=True)[:64])
-        return _lokaal_pagina(bestemming, naam, _tt(taal, "auth.fout_login"), 401, taal)
+        return await run_in_threadpool(_lokaal_pagina, bestemming, naam, _tt(taal, "auth.fout_login"), 401, taal)
     except Exception as e:  # DB weg e.d.: geen 500 met details
         _log.error("lokale login: %s", type(e).__name__)
-        return _lokaal_pagina(bestemming, naam, _tt(taal, "auth.fout_db"), 503, taal)
+        return await run_in_threadpool(_lokaal_pagina, bestemming, naam, _tt(taal, "auth.fout_db"), 503, taal)
     # Nieuwe sessie-inhoud (geen session fixation), zelfde vorm als na OIDC.
     request.session.clear()
     request.session["gebruiker"] = {
@@ -1333,7 +1342,7 @@ async def ik_token_maken(request: Request):
     body = (_tt(taal, "auth.token_nieuw") + "<p><code style=\"user-select:all;font-size:15px\">"
             + html.escape(info["token"]) + "</code></p>" + _tt(taal, "auth.token_gebruik")
             + _terug(taal, "/ik"))
-    resp = _pagina("API-token", body, 200, taal)
+    resp = await run_in_threadpool(_pagina, "API-token", body, 200, taal)
     resp.headers["Cache-Control"] = "no-store"
     return resp
 

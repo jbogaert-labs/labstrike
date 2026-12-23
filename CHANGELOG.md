@@ -123,6 +123,9 @@ as release notes; the app shows them on *About & updates*.
 - **Backups made by an update** no longer contain the vault and session keys.
 - **Deep profile**: ZAP gets a fixed amount of memory (`DIEP_ZAP_GEHEUGEN_MB`, default 1024) instead
   of a quarter of the host's.
+- Pages of a running scan update themselves and say so when the connection or the session is lost.
+- The web server keeps idle connections open longer, which avoids an occasional 502 behind a reverse
+  proxy, and shuts down within Docker's time limit.
 
 ### Fixed
 
@@ -205,6 +208,16 @@ as release notes; the app shows them on *About & updates*.
   window; they now take turns, wait for each other inside the window and still never run at the
   same time. The dashboard says so when a cycle is skipped twice or more in a row.
 - **Self-update: another tag that moved upstream no longer blocks the update.** `deploy/self-update.sh` now fetches only the requested tag. Before, Git refused to overwrite a local tag that had moved upstream ("would clobber existing tag"), so the update stopped with "git fetch failed".
+- The app keeps answering, the STOP button included, while an upload is saved or the database is slow.
+- An address that does not exist, or that only works through a form, shows a page in your own language
+  in the browser. Scripts and the API still get JSON.
+- After an update the browser no longer keeps using the old script.
+- Clicking a button twice on a slow connection no longer sends the form twice. Stop buttons always work.
+- Deleting a target, erasing a stored secret and aborting a run now really ask for confirmation.
+- Choosing a language or theme keeps the filters of the page.
+- Phone: *Runs*, *Engagements*, *Code scan*, infrastructure reports and the client report no longer
+  scroll sideways as a whole.
+- Every list and field on the dashboard has a name for screen readers, and links in text are underlined.
 
 ## [0.11.0] - 2026-12-21
 

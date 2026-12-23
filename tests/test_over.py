@@ -341,7 +341,8 @@ def test_sponsor_en_koffieknop_standaard(client, monkeypatch):
 
 def test_melding_enkel_bekende_sleutels(client):
     r = client.get("/beheer/over?m=<b>hack</b>")
-    assert "hack" not in r.text
+    # De taalkiezer onthoudt het volledige adres (ge-escapet); een melding wordt het nooit.
+    assert 'id="melding"' not in r.text and "<b>hack" not in r.text
     r = client.get("/beheer/over?m=over.melding.opgeslagen&ok=1")
     assert 'id="melding"' in r.text and "Saved." in r.text
 

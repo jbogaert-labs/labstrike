@@ -5,6 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Run #{{ run.id }} · LabStrike</title>
+  {% if run.status == 'bezig' %}<noscript><meta http-equiv="refresh" content="10"></noscript>{% endif %}
   {{ thema_kop() }}
   <style>
     body { font-family: system-ui, sans-serif; margin: 0; background: var(--pagina); color: var(--tekst); }
@@ -30,9 +31,9 @@
     </p>
     {# Watchdog: waarom deze run afgebroken werd (geen voortgang), voluit. #}
     {% if run.status == 'afgebroken' %}
-    <p style="color:var(--rood-tekst-2)"><b>⏹ {{ _t('run.afgebroken') }}:</b> {{ run.afbreek_reden or _t('run.geen_reden') }}</p>
-    {% elif run.status == 'bezig' and run.voortgang_fase %}
-    <p class="muted">{{ _t('run.laatste_stap') }}: {{ run.voortgang_fase|_w }}{% if run.laatste_voortgang %} ({{ run.laatste_voortgang | bt('%d-%m %H:%M:%S') }}){% endif %}</p>
+    <p style="color:var(--rood-tekst-2)"><b>⏹ {{ _t('run.afgebroken') }}:</b> {{ run.afbreek_reden|_w or _t('run.geen_reden') }}</p>
+    {% elif run.status == 'bezig' %}
+    <p class="muted" id="bezig" role="status" data-ververs="8">{{ _t('run.loopt') }}{% if run.voortgang_fase %} {{ _t('run.laatste_stap') }}: {{ run.voortgang_fase|_w }}{% if run.laatste_voortgang %} ({{ run.laatste_voortgang | bt('%d-%m %H:%M:%S') }}){% endif %}{% endif %}</p>
     {% endif %}
     {# PT-04: een lopende aanval stoppen (stopt het commando in de container). #}
     {% if run.status == 'bezig' and mag_beheren() %}

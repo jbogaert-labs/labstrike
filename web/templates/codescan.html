@@ -11,7 +11,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  {% if bezig %}<meta http-equiv="refresh" content="15">{% endif %}
+  {% if bezig %}<noscript><meta http-equiv="refresh" content="15"></noscript>{% endif %}
   <title>{{ _t('cs.kop') }} · LabStrike</title>
   {{ thema_kop() }}
   <style>
@@ -26,6 +26,8 @@
     button { background: var(--accent); color: var(--accent-op); border: 0; border-radius: 6px; padding: 6px 12px; font-weight: 600; }
     button.stop { background: var(--stop); color: var(--stop-op); }
     button[disabled] { background: var(--grijs-vlak); color: var(--gedempt); }
+    /* Phone: a wide table scrolls in its own box, the page does not. */
+    @media (max-width: 640px) { table { display: block; overflow-x: auto; } code { overflow-wrap: anywhere; } input, select { max-width: 100%; } }
   </style>
 </head>
 <body>
@@ -43,11 +45,11 @@
 
   {% if fout %}<p class="bad" id="fout">✗ {{ fout|_w }}</p>{% endif %}
   {% if ok %}<p class="ok" id="ok">✓ {{ ok|_w }}</p>{% endif %}
-  {% if bezig %}<form method="post" action="/codescan/stop"><p class="warn">{{ _t('cs.bezig') }} <button class="stop">{{ _t('cs.stop') }}</button></p></form>{% endif %}
+  {% if bezig %}<form method="post" action="/codescan/stop"><p class="warn"><span id="bezig" role="status" data-ververs="8">{{ _t('cs.bezig') }}</span> <button class="stop">{{ _t('cs.stop') }}</button></p></form>{% endif %}
 
   <h2>{{ _t('cs.projecten') }}</h2>
   <table id="projecten">
-    <tr><th>{{ _t('cs.project') }}</th><th>{{ _t('cs.doelen') }}</th><th>{{ _t('cs.laatste') }}</th><th>{{ _t('wp.bevindingen') }}</th><th></th></tr>
+    <tr><th>{{ _t('cs.project') }}</th><th>{{ _t('cs.doelen') }}</th><th>{{ _t('cs.laatste') }}</th><th>{{ _t('wp.bevindingen') }}</th><td></td></tr>
     {% for p in projecten %}
     <tr>
       <td><b>{{ p.naam }}</b><br><span class="muted">{{ p.slug }}</span></td>

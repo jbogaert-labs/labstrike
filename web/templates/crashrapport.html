@@ -83,7 +83,7 @@
     <p class="muted">{{ _t('crash.geen') }}</p>
   {% else %}
   <table id="crashes">
-    <tr><th>{{ _t('crash.kol_fout') }}</th><th>{{ _t('crash.kol_aantal') }}</th><th>{{ _t('crash.kol_laatst') }}</th><th></th></tr>
+    <tr><th>{{ _t('crash.kol_fout') }}</th><th>{{ _t('crash.kol_aantal') }}</th><th>{{ _t('crash.kol_laatst') }}</th><td></td></tr>
     {% for c in crashes %}
     <tr>
       <td><code>{{ c.soort }}</code> <span class="muted">[{{ c.id }}] · {{ c.bron }}{% if c.versie %} · v{{ c.versie }}{% endif %}</span><br>
@@ -102,6 +102,5 @@
   {% endif %}
   {% endif %}
 </main>
-<script src="/static/app.js" defer></script>
 </body>
 </html>

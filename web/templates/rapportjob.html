@@ -10,7 +10,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  {% if job.status in ('wachten', 'bezig') %}<meta http-equiv="refresh" content="3">{% endif %}
+  {% if job.status in ('wachten', 'bezig') %}<noscript><meta http-equiv="refresh" content="3"></noscript>{% endif %}
   <title>{{ _t('rjob.titel') }} · LabStrike</title>
   {{ thema_kop() }}
   <style>
@@ -28,9 +28,9 @@
   <p><a href="/opdrachten">{{ _t('rjob.terug') }}</a></p>
   <h1>{{ _t('rjob.kop', n=job.opdracht_id, taal=job.taal|upper) }}</h1>
   {% if job.status == 'wachten' %}
-    <p>{{ _t('rjob.wachtrij') }}{% if voor_jou %} ({{ _t('rjob.voor_jou', n=voor_jou) }}){% endif %}. {{ _t('rjob.ververst') }}</p>
+    <p id="bezig" role="status" data-ververs="3">{{ _t('rjob.wachtrij') }}{% if voor_jou %} ({{ _t('rjob.voor_jou', n=voor_jou) }}){% endif %}. {{ _t('rjob.ververst') }}</p>
   {% elif job.status == 'bezig' %}
-    <p>{{ _t('rjob.bezig', s=bezig_sec) }} {{ _t('rjob.ververst') }}</p>
+    <p id="bezig" role="status" data-ververs="3">{{ _t('rjob.bezig', s=bezig_sec) }} {{ _t('rjob.ververst') }}</p>
   {% elif job.status == 'klaar' %}
     <p class="ok">✓ {{ _t('rjob.klaar') }}</p>
     <p><a class="knop" href="/rapporten/{{ job.id }}/download">{{ _t('rjob.download', naam=job.naam) }}</a></p>

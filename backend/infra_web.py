@@ -20,10 +20,10 @@ from __future__ import annotations
 
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Form, Request
+from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 
-from . import auth, i18n, infrakern as k, webbeveiliging
+from . import auth, foutpagina, i18n, infrakern as k, webbeveiliging
 from . import infra_segmentatie  # noqa: F401  (registreert de module)
 from . import infra_docker  # noqa: F401  (registreert de module)
 from . import infra_ssh  # noqa: F401  (registreert de module)
@@ -83,7 +83,7 @@ def rapport_md(run_id: int, request: Request):
 def rapport(request: Request, run_id: int):
     run = k.get_run(run_id)
     if not run:
-        return HTMLResponse(i18n.waarde("onbekende run", i18n.taal_van(request)), status_code=404)
+        return foutpagina.niet_gevonden(request, "onbekende run")
     return TEMPLATES.TemplateResponse(request, "infra_run.html", {
         "request": request, "run": run, "m": k.MODULES.get(run["module"]), "ernsten": k.ERNSTEN})
 
@@ -93,11 +93,17 @@ def rapport(request: Request, run_id: int):
 MAX_VELD = 4 * 1024 * 1024
 
 
+async def _ruim_formulier(request: Request):
+    """Enkel het lezen van het formulier gebeurt op de event-loop; de route zelf is een
+    gewone functie en draait in een thread (database en controles)."""
+    return await request.form(max_part_size=MAX_VELD)
+
+
 @router.get("/infra/{slug}", response_class=HTMLResponse)
 def modulepagina(request: Request, slug: str, ok: str = "", fout: str = "", bewerk: int = 0):
     m = k.MODULES.get(slug)
     if m is None:
-        return HTMLResponse(i18n.waarde("onbekende module", i18n.taal_van(request)), status_code=404)
+        return foutpagina.niet_gevonden(request, "onbekende module")
     k.ruim_wezen_op()
     b = k.get_doel(bewerk) if bewerk else None
     return TEMPLATES.TemplateResponse(request, "infra_module.html", {
@@ -107,10 +113,9 @@ def modulepagina(request: Request, slug: str, ok: str = "", fout: str = "", bewe
 
 
 @router.post("/infra/{slug}/doelen")
-async def doel_opslaan(request: Request, slug: str):
+def doel_opslaan(request: Request, slug: str, form=Depends(_ruim_formulier)):
     if not _mag(request):
         return _terug(slug, fout="geen beheerrechten")
-    form = await request.form(max_part_size=MAX_VELD)
     try:
         m = k.module(slug)
         waarden = {v.sleutel: str(form.get(v.sleutel) or "") for v in m.velden}
@@ -192,13 +197,14 @@ def seg_plan(doel_id: int, zwaar: int = 0):
 
 
 @router.post("/infra/segmentatie/doelen/{doel_id}/meetpunt")
-def seg_meetpunt(request: Request, doel_id: int, resultaat: str = Form("")):
+def seg_meetpunt(request: Request, doel_id: int, form=Depends(_ruim_formulier)):
     if not _mag(request):
         return _terug("segmentatie", fout="geen beheerrechten")
     d, schoon = _seg_doel(doel_id)
     if schoon is None:
         return _terug("segmentatie", fout="onbekend of ongeldig doel")
     try:
+        resultaat = str(form.get("resultaat") or "")
         bron, r = infra_segmentatie.verwerk_extern(schoon, resultaat[:2_000_000])
     except k.InfraError as e:
         return _terug("segmentatie", fout=str(e))

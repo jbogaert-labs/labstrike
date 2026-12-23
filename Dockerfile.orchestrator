@@ -74,4 +74,8 @@ EXPOSE 8000
 # houdt de in-memory toestand simpel.
 # --no-proxy-headers: X-Forwarded-For verwerkt de app zelf (auth.client_adres), enkel van
 # de ingestelde proxy.
-CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers"]
+# --timeout-keep-alive 75: langer dan een reverse proxy een verbinding openhoudt (nginx 60 s).
+# Met de standaard van 5 s sluit de app hem net als de proxy hem hergebruikt: een losse 502.
+# --timeout-graceful-shutdown 5: Docker wacht 10 s; zo blijft er tijd om netjes af te sluiten.
+CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers", \
+     "--no-server-header", "--timeout-keep-alive", "75", "--timeout-graceful-shutdown", "5"]

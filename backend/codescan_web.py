@@ -21,7 +21,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 
-from . import auth, codescan, i18n, webbeveiliging
+from . import auth, codescan, foutpagina, i18n, webbeveiliging
 from .config import config
 from .webpentest_web import TEMPLATES, _json
 
@@ -84,7 +84,7 @@ def rapport_md(run_id: int, request: Request):
 def rapport(request: Request, run_id: int):
     run = codescan.get_run(run_id)
     if not run:
-        return HTMLResponse(i18n.waarde("onbekende run", i18n.taal_van(request)), status_code=404)
+        return foutpagina.niet_gevonden(request, "onbekende run")
     return TEMPLATES.TemplateResponse(request, "codescan_run.html", {
         "request": request, "run": run, "ernsten": codescan.ERNST, "bezig": codescan.bezig()})
 

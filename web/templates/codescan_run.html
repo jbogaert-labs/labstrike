@@ -10,7 +10,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  {% if run.status in ('wachtrij', 'bezig') %}<meta http-equiv="refresh" content="10">{% endif %}
+  {% if run.status in ('wachtrij', 'bezig') %}<noscript><meta http-equiv="refresh" content="10"></noscript>{% endif %}
   <title>{{ _t('cs.run_kop', n=run.id) }} · LabStrike</title>
   {{ thema_kop() }}
   <style>
@@ -26,6 +26,8 @@
     .e-kritiek { background: var(--rood-vlak-2); color: var(--rood-tekst); } .e-hoog { background: var(--rood-vlak); color: var(--rood-tekst-2); }
     .e-middel { background: var(--geel-vlak-2); color: var(--geel-tekst); } .e-laag { background: var(--blauw-vlak); color: var(--blauw-tekst-info); }
     .e-info { background: var(--grijs-vlak-2); color: var(--gedempt); }
+    /* Phone: a wide table scrolls in its own box, the page does not. */
+    @media (max-width: 640px) { table { display: block; overflow-x: auto; } code { overflow-wrap: anywhere; } input, select { max-width: 100%; } }
   </style>
 </head>
 <body>
@@ -34,7 +36,7 @@
   <p><a href="/codescan">{{ _t('cs.terug') }}</a> · <a href="/codescan/runs/{{ run.id }}.md">{{ _t('cs.markdown') }}</a></p>
   <h1>{{ _t('cs.run_kop', n=run.id) }} · {{ run.project_naam }}</h1>
   <p class="muted">{% if run.repo %}<code>{{ run.repo }}</code> {% endif %}{% for i in run.images or [] %}<code>{{ i }}</code> {% endfor %}
-    · {{ run.status|_w }}{% if run.fout %} <span class="bad">({{ run.fout|_w }})</span>{% endif %}
+    · {% if run.status in ('wachtrij', 'bezig') %}<span id="bezig" role="status" data-ververs="8">{{ run.status|_w }}</span>{% else %}{{ run.status|_w }}{% endif %}{% if run.fout %} <span class="bad">({{ run.fout|_w }})</span>{% endif %}
     · {{ run.aangemaakt_op|bt }} · {{ run.gestart_door }}</p>
   {% set t = run.telling or {} %}
   <p>{% for e in ernsten %}<span class="e e-{{ e }}">{{ e|_w }} {{ t[e] or 0 }}</span> {% endfor %}

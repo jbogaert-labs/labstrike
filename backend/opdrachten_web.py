@@ -183,9 +183,12 @@ def opdracht_stop(request: Request, eid: int):
     return _terug(f"ok={quote('Opdracht gestopt: er draait niets tot een opdracht actief is')}")
 
 
+# De uploadroutes zijn gewone functies (geen async): FastAPI draait ze dan in een thread.
+# Ze schrijven naar schijf en database, en op de event-loop zou dat de hele app ophouden,
+# STOP inbegrepen.
 @router.post("/opdrachten/{eid}/toestemming")
-async def opdracht_toestemming(request: Request, eid: int, document: UploadFile = File(...)):
-    inhoud = await document.read(engagements.MAX_DOC_BYTES + 1)
+def opdracht_toestemming(request: Request, eid: int, document: UploadFile = File(...)):
+    inhoud = document.file.read(engagements.MAX_DOC_BYTES + 1)
     try:
         sha = engagements.bewaar_toestemming(eid, document.filename or "", inhoud,
                                              door=auth.actor(request))
@@ -202,11 +205,11 @@ async def opdracht_toestemming(request: Request, eid: int, document: UploadFile 
 # komt terug uit het formulier) en slaat enkel goedgekeurde regels op. Nieuwe doelen
 # altijd 'productie'; 'in scope' enkel als expliciet aangevinkt.
 @router.post("/opdrachten/{eid}/doelen-import")
-async def opdracht_doelen_import(request: Request, eid: int, actie: str = Form("voorbeeld"),
-                                 tekst: str = Form(""), in_scope: str = Form(""),
-                                 bestand: UploadFile | None = File(None)):
+def opdracht_doelen_import(request: Request, eid: int, actie: str = Form("voorbeeld"),
+                           tekst: str = Form(""), in_scope: str = Form(""),
+                           bestand: UploadFile | None = File(None)):
     if bestand is not None and bestand.filename:
-        ruw = await bestand.read(doelimport.MAX_BYTES + 1)
+        ruw = bestand.file.read(doelimport.MAX_BYTES + 1)
         tekst = ruw.decode("utf-8", "replace")
     e = engagements.get(eid)
     if not e:
@@ -230,10 +233,10 @@ async def opdracht_doelen_import(request: Request, eid: int, actie: str = Form("
 # Rapport in klantstijl. Puur cosmetisch, dus ook bij een actieve
 # opdracht toegestaan. Logo optioneel; "logo_weg" haalt het huidige logo weg.
 @router.post("/opdrachten/{eid}/huisstijl")
-async def opdracht_huisstijl(request: Request, eid: int, kleur: str = Form(""),
-                             label: str = Form(""), opsteller: str = Form(""),
-                             logo_weg: str = Form(""), logo: UploadFile | None = File(None)):
-    inhoud = await logo.read(huisstijl.MAX_LOGO_BYTES + 1) if logo and logo.filename else None
+def opdracht_huisstijl(request: Request, eid: int, kleur: str = Form(""),
+                       label: str = Form(""), opsteller: str = Form(""),
+                       logo_weg: str = Form(""), logo: UploadFile | None = File(None)):
+    inhoud = logo.file.read(huisstijl.MAX_LOGO_BYTES + 1) if logo and logo.filename else None
     try:
         huisstijl.bewaar(eid, kleur=kleur, label=label, opsteller=opsteller, logo=inhoud,
                          logo_weg=logo_weg == "aan", door=auth.actor(request))

@@ -17,7 +17,7 @@
   <style>
     body { font-family: system-ui, sans-serif; margin: 0; background: var(--pagina); color: var(--tekst); }
     main { max-width: 1100px; margin: 0 auto; padding: 16px; }
-    a { color: var(--link); text-decoration: none; } a:hover { text-decoration: underline; }
+    a { color: var(--link); text-decoration: none; } p a, li a, td a, .muted a, a:hover { text-decoration: underline; }
     section { background: var(--grijs-vlak-4); border: 1px solid var(--rand); border-radius: 8px; padding: 14px 16px; margin: 14px 0; }
     h1 { font-size: 20px; margin: 6px 0; }
     h2 { font-size: 15px; margin: 0 0 10px; color: var(--link); }
@@ -41,6 +41,8 @@
     .grid label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--gedempt); }
     .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     form.inline { display: inline; }
+    /* Phone: a wide table scrolls in its own box, the page does not. */
+    @media (max-width: 640px) { table { display: block; overflow-x: auto; } code { overflow-wrap: anywhere; } input, select { max-width: 100%; } }
   </style>
 </head>
 <body>
@@ -75,7 +77,7 @@
   <section>
     <h2>{{ _t('opdr.alle') }}</h2>
     <div style="overflow-x:auto"><table>
-      <tr><th>{{ _t('opdr.th_naam') }}</th><th>{{ _t('opdr.th_scope') }}</th><th>{{ _t('opdr.th_regels') }}</th><th>{{ _t('opdr.th_venster') }}</th><th>{{ _t('opdr.th_contact') }}</th><th>{{ _t('opdr.th_toestemming') }}</th><th>{{ _t('opdr.th_doelen') }}</th><th></th></tr>
+      <tr><th>{{ _t('opdr.th_naam') }}</th><th>{{ _t('opdr.th_scope') }}</th><th>{{ _t('opdr.th_regels') }}</th><th>{{ _t('opdr.th_venster') }}</th><th>{{ _t('opdr.th_contact') }}</th><th>{{ _t('opdr.th_toestemming') }}</th><th>{{ _t('opdr.th_doelen') }}</th><td></td></tr>
       {% for e in opdrachten %}
       <tr>
         <td><b>{{ e.naam }}</b>{% if e.klant %}<br><span class="muted">{{ e.klant }}</span>{% endif %}
@@ -180,7 +182,7 @@
     <form method="post" action="/opdrachten/{{ b.id }}/doelen-import" enctype="multipart/form-data" style="margin-top:14px">
       <b>{{ _t('opdr.import') }}</b>
       <div class="row">
-        <input type="file" name="bestand" accept=".csv,text/csv,text/plain">
+        <input type="file" name="bestand" aria-label="{{ _t('alg.csv_bestand') }}" accept=".csv,text/csv,text/plain">
         <span class="muted">{{ _t('opdr.of_plak') }} · <code>ip,hostname,rol,vm_id,proxmox_node,vm_type</code></span>
       </div>
       <textarea name="tekst" rows="3" spellcheck="false" placeholder="10.0.0.10,web-01,webserver"></textarea>
@@ -218,7 +220,7 @@
         <td>
           <form class="inline" method="post" action="/opdrachten/doel">
             <input type="hidden" name="target_id" value="{{ t.id }}">
-            <select name="eid" data-auto-submit>
+            <select name="eid" data-auto-submit aria-label="{{ _t('alg.opdracht') }}">
               <option value="" {% if not t.engagement_id %}selected{% endif %}>— {{ _t('alg.geen') }} —</option>
               {% for e in opdrachten %}<option value="{{ e.id }}" {% if t.engagement_id == e.id %}selected{% endif %}>{{ e.naam }}</option>{% endfor %}
             </select>
@@ -243,6 +245,5 @@
     </table></div>
   </section>
 </main>
-  <script src="/static/app.js" defer></script>
 </body>
 </html>

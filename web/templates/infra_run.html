@@ -10,6 +10,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ (m.naam if m else run.module)|_w }} #{{ run.id }} · LabStrike</title>
+  {% if run.status in ('wachtrij', 'bezig') %}<noscript><meta http-equiv="refresh" content="10"></noscript>{% endif %}
   {{ thema_kop() }}
   <style>
     body { font-family: system-ui, sans-serif; margin: 0; background: var(--pagina); color: var(--tekst); }
@@ -27,6 +28,8 @@
     .cijfer { font-weight: 800; font-size: 28px; padding: 0 10px; border-radius: 6px; }
     .c-A, .c-B { background: var(--groen-vlak); color: var(--groen-tekst); } .c-C { background: var(--geel-vlak-2); color: var(--geel-tekst); }
     .c-D, .c-F { background: var(--rood-vlak); color: var(--rood-tekst-2); }
+    /* Phone: a wide table scrolls in its own box, the page does not. */
+    @media (max-width: 640px) { table { display: block; overflow-x: auto; } code { overflow-wrap: anywhere; } input, select { max-width: 100%; } }
   </style>
 </head>
 <body>
@@ -38,7 +41,7 @@
     · {{ _t('wpr.gestart_door', wie=run.gestart_door) }} · {{ run.aangemaakt_op|bt }}{% if run.klaar_op %} → {{ run.klaar_op|bt }}{% endif %} · {{ _t('inf.n_verbindingen', n=run.verbindingen) }}</p>
 
   {% if run.status in ('wachtrij', 'bezig') %}
-    <p class="warn" id="bezig">{{ _t('inf.loopt', status=run.status|_w) }}</p>
+    <p class="warn" id="bezig" role="status" data-ververs="8">{{ _t('inf.loopt', status=run.status|_w) }}</p>
     <form method="post" action="/infra/stop"><button>{{ _t('wpr.stoppen') }}</button></form>
   {% elif run.status != 'klaar' %}
     <p class="bad" id="status">{{ _t('alg.status') }}: {{ run.status|_w }}{% if run.fout %} · {{ run.fout|_w }}{% endif %}</p>
@@ -89,8 +92,8 @@
   {% set tabel = (run.waarnemingen or {}).get('tabel') %}
   {% if tabel %}
   <h2>{{ tabel.titel|_w }}</h2>
-  <table id="waarnemingen"><tr>{% for k in tabel.kop %}<th>{{ k }}</th>{% endfor %}</tr>
-    {% for rij in tabel.rijen %}<tr>{% for c in rij %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}
+  <table id="waarnemingen"><tr>{% for k in tabel.kop %}<th>{{ k|_w }}</th>{% endfor %}</tr>
+    {% for rij in tabel.rijen %}<tr>{% for c in rij %}<td>{{ c|_w if c in ('ja', 'nee', 'open', 'dicht') else c }}</td>{% endfor %}</tr>{% endfor %}
   </table>
   {% endif %}
 

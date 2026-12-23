@@ -266,11 +266,18 @@ def _foutpagina(scope, sleutel: str, status: int, **velden) -> HTMLResponse:
     return foutpagina.pagina(titel, f"<p>{tekst}</p><p><a href='/'>{terug}</a></p>", status, taal)
 
 
+async def _stuur_foutpagina(receive, send, scope, sleutel: str, status: int, **velden) -> None:
+    """_foutpagina() opbouwen in een thread en versturen. WAAROM: de pagina leest de
+    huisstijl uit de database. Op de event-loop zette een trage database zo de hele app
+    stil, STOP inbegrepen, en deze pagina's komen vóór de login."""
+    resp = await run_in_threadpool(_foutpagina, scope, sleutel, status, **velden)
+    await resp(scope, receive, send)
+
+
 async def _te_groot(scope, receive, send, grens: int) -> None:
     _log.warning("%s %s geweigerd: body groter dan %s bytes",
                  scope.get("method"), scope.get("path"), grens)
-    resp = _foutpagina(scope, "te_groot", 413, mb=grens // (1024 * 1024))
-    await resp(scope, receive, send)
+    await _stuur_foutpagina(receive, send, scope, "te_groot", 413, mb=grens // (1024 * 1024))
 
 
 def _is_invoerfout(e: BaseException) -> bool:
@@ -308,9 +315,15 @@ class WebBeveiligingMiddleware:
                 headers = list(bericht.get("headers", []))
                 aanwezig = {k.lower() for k, _ in headers}
                 headers += [(k, v) for k, v in _headers_nu() if k not in aanwezig]
-                # (4) no-store, unless the route chose its own caching (static files).
-                if b"cache-control" not in aanwezig and not scope.get("path", "").startswith("/static/"):
-                    headers.append(_NO_STORE)
+                # (4) no-store, unless the route chose its own caching. Our own static files
+                # hold no data: see uiterlijk.static_cache for how long they may be kept.
+                pad = scope.get("path", "")
+                if b"cache-control" not in aanwezig:
+                    if pad.startswith("/static/") and bericht.get("status") in (200, 206, 304):
+                        beleid = uiterlijk.static_cache(pad, scope.get("query_string", b"").decode("latin-1"))
+                        headers.append((b"cache-control", beleid.encode()))
+                    else:
+                        headers.append(_NO_STORE)
                 bericht["headers"] = headers
             await send(bericht)
 
@@ -320,8 +333,7 @@ class WebBeveiligingMiddleware:
             naam = _hostnaam(host)[:100]
             _log.warning("%s %s refused: unknown host name %r (WEB_TOEGELATEN_HOSTS)",
                          scope.get("method"), scope.get("path"), naam)
-            resp = _foutpagina(scope, "onbekende_host", 421, host=naam)
-            await resp(scope, receive, send_met_headers)
+            await _stuur_foutpagina(receive, send_met_headers, scope, "onbekende_host", 421, host=naam)
             return
 
         if config.WEB_CSRF_CHECK:
@@ -339,8 +351,7 @@ class WebBeveiligingMiddleware:
                 _log.warning("cross-site %s %s geweigerd: %s",
                              scope.get("method"), scope.get("path"), reden)
                 await run_in_threadpool(_log_geweigerd, scope, reden)
-                resp = _foutpagina(scope, "crosssite", 403)
-                await resp(scope, receive, send_met_headers)
+                await _stuur_foutpagina(receive, send_met_headers, scope, "crosssite", 403)
                 return
 
         # Te grote request-body weigeren. Eerst op de Content-Length (dan
@@ -386,12 +397,10 @@ class WebBeveiligingMiddleware:
             if _is_invoerfout(e):
                 _log.warning("%s %s refused: invalid input (%s)", scope.get("method"),
                              scope.get("path"), type(e).__name__)
-                resp = _foutpagina(scope, "ongeldig", 400)
-                await resp(scope, receive, send_met_headers)
+                await _stuur_foutpagina(receive, send_met_headers, scope, "ongeldig", 400)
                 return
             _log.exception("onverwachte fout op %s %s", scope.get("method"), scope.get("path"))
-            resp = _foutpagina(scope, "intern", 500)
-            await resp(scope, receive, send_met_headers)
+            await _stuur_foutpagina(receive, send_met_headers, scope, "intern", 500)
 
 
 def bijlage(naam) -> dict[str, str]:

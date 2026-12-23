@@ -254,6 +254,16 @@ def _taal_template(ctx) -> str:
     return taal_van(ctx.get("request"))
 
 
+@pass_context
+def _terug_template(ctx) -> str:
+    """Waar de taal- en de themakiezer naar terugkeren: dezelfde pagina, met filters en
+    gekozen runs. Een pagina die het antwoord op een POST is, heeft geen eigen adres."""
+    request = ctx.get("request")
+    if request.method not in ("GET", "HEAD"):
+        return "/"
+    return request.url.path + (f"?{request.url.query}" if request.url.query else "")
+
+
 def _broncode_url() -> str:
     """Broncode-link (AGPL-3.0 §13); enkel http(s), anders geen link."""
     u = str(getattr(config, "BRONCODE_URL", "") or "").strip()
@@ -275,6 +285,7 @@ def registreer(env) -> None:
     from . import tijdzone
     from .stabiliteit import experimenteel   # label 'Experimental' (14-12)
     env.globals.update({"experimenteel": experimenteel,"_t": _t_template, "_th": _th_template, "ui_taal": _taal_template,
+                        "ui_terug": _terug_template,
                         "ui_talen": talen, "koffie_url": over.koffie_url,
                         "sponsor_url": over.sponsor_url,
                         "docs_url": over.docs_url, "tijdzone_naam": tijdzone.naam, "js_teksten": _js_template,

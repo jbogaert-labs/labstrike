@@ -589,7 +589,6 @@ def test_seg_doel_ongeldig_geworden(c, monkeypatch):
 
 
 def test_routes_zonder_beheerrechten(monkeypatch):
-    import asyncio
     from backend import auth, infra_web
     monkeypatch.setattr(config, "AUTH_ENABLED", True)
     monkeypatch.setattr(auth, "mag_beheren_request", lambda req: False)
@@ -597,9 +596,9 @@ def test_routes_zonder_beheerrechten(monkeypatch):
 
     class Req:
         pass
-    for antw in (asyncio.run(infra_web.doel_opslaan(Req(), "segmentatie")),
+    for antw in (infra_web.doel_opslaan(Req(), "segmentatie", form={}),
                  infra_web.doel_verwijderen(Req(), 1), infra_web.geheim_wissen(Req(), 1),
                  infra_web.start(Req(), doel_id="1", profiel="licht", bevestig_naam="", eigen_doel="",
                                  zwaar_bevestigd=""),
-                 infra_web.seg_meetpunt(Req(), 1, resultaat="")):
+                 infra_web.seg_meetpunt(Req(), 1, form={})):
         assert "beheerrechten" in antw.headers["location"]
