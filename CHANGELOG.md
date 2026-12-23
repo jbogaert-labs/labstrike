@@ -124,6 +124,10 @@ as release notes; the app shows them on *About & updates*.
 
 ### Fixed
 
+- **Two nodes on one database** no longer both start the cycle, a light-scan round or a destructive
+  run on the same target, and one node no longer closes the light scans of the other. A revoked
+  session or a changed role applies on every node within 2 seconds. Connect to PostgreSQL directly,
+  not through a pooler in transaction mode.
 - **Changes and their record are saved together**: an engagement with its history, a resolved finding
   with its confirmation, and an action log line with its seal. The weekly notification is tried again
   when the app stopped while sending it, and the check of the action log at start-up no longer delays

@@ -479,8 +479,8 @@ def inloggen(naam: str, wachtwoord: str, code: str, adres: str = "") -> dict:
 
 # Korte cache voor de middleware: is een lokaal account nog actief, en met welke rol?
 # WAAROM: uitschakelen moet een lopende sessie snel beëindigen, maar niet elke
-# request een DB-query kosten. 15 s, zoals de sessieversie in auth.py.
-_ACTIEF_SEC = 15
+# request een DB-query kosten. 2 s, zoals de sessieversie in auth.py.
+_ACTIEF_SEC = 2
 _actief_cache: dict[str, tuple[float, str | None]] = {}
 
 
@@ -515,7 +515,7 @@ _aantal_cache: tuple[float, int] | None = None
 
 
 def _vergeet_aantal() -> None:
-    """Na aanmaken/uitschakelen in dit proces meteen opnieuw tellen (CLI: na <= 15 s)."""
+    """Na aanmaken/uitschakelen in dit proces meteen opnieuw tellen (CLI: na <= 2 s)."""
     global _aantal_cache
     _aantal_cache = None
 
@@ -625,7 +625,7 @@ def tokens(naam: str) -> list[dict]:
 
 def token_intrekken(naam: str, token_id: int) -> bool:
     """Token van DIT account intrekken (een ander account zijn token kan niet).
-    Werkt meteen in dit proces; elders na hooguit 15 s (cache)."""
+    Werkt meteen in dit proces; elders na hooguit 2 s (cache)."""
     n = _moet_bestaan(naam)
     rij = db.execute("""UPDATE lokale_api_tokens t SET ingetrokken_op = now()
                         FROM lokale_gebruikers g
@@ -638,7 +638,7 @@ def token_intrekken(naam: str, token_id: int) -> bool:
 def token_gebruiker(token: str) -> dict | None:
     """Gebruiker achter een geldig token (zelfde vorm als na een lokale login, plus
     'token'), of None: onbekend, ingetrokken, account uitgeschakeld, of DB-fout
-    (fail-closed). Gecachet per hash, 15 s, zoals actieve_rol."""
+    (fail-closed). Gecachet per hash, 2 s, zoals actieve_rol."""
     if not isinstance(token, str) or not _TOKEN_RE.match(token):
         return None
     h = _token_hash(token)

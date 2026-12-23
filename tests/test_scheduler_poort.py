@@ -179,7 +179,7 @@ def test_ai_en_opruimen_mogen_falen(cyclus, monkeypatch):
 # ---------------------------------------------------------------- lus
 def test_lus_start_hooguit_een_keer_en_niet_met_noodrem(monkeypatch):
     gestart = []
-    monkeypatch.setattr(scheduler, "run_cycle", lambda trigger: gestart.append(trigger))
+    monkeypatch.setattr(scheduler, "run_cycle", lambda trigger, **_k: gestart.append(trigger))
     monkeypatch.setattr(scheduler, "mag_cyclus_starten", lambda nu: True)
     monkeypatch.setattr(config, "SCHEDULER_POLL_SECONDS", 0)
 

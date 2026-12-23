@@ -25,9 +25,8 @@
 #     winnen altijd. Wij geven enkel de bevestiging door die de beheerder gaf door het doel
 #     op te slaan; een doel dat intussen buiten scope valt, wordt 'geweigerd'.
 #   - Kill-switch (STOP-knop of config/SCHEDULER_STOP) = niets starten, lopende scan stopt.
-#   - Eén scan tegelijk: in het proces via het cyclus-slot van de scheduler (dus ook
-#     nooit tegelijk met een autonome aanvalscyclus; om de beurt, zie scheduler.py), tussen processen (CLI naast de
-#     web-app) via een bestandslot.
+#   - Eén scan tegelijk, via het werkslot van de scheduler: nooit naast een aanvalscyclus (om
+#     de beurt, zie scheduler.py), ook niet vanuit de CLI of op een andere node.
 #   - Een autonome scan stopt zelf als het venster sluit (timer -> module.stop()).
 #   - Meldingen bevatten nooit IP's: enkel module, doelnaam, ernst, titel (en voor
 #     web het pad).
@@ -35,7 +34,6 @@
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import hashlib
 import json
 import threading
@@ -70,8 +68,6 @@ MAX_GESTOPT = 3
 PROFIEL = "licht"           # het ENIGE profiel dat hier ooit gestart wordt
 DOOR_AUTO = "scheduler:licht"
 DOOR_CLI = "cli:licht"
-# Bestandslot tussen processen (web-app + CLI in dezelfde container delen /tmp).
-LOCKBESTAND = "/tmp/orchestrator-lichte-scans.lock"
 # Probleem-ID's voor het centrale meldsysteem (ntfy sequence_id).
 PROBLEEM_MISLUKT = "pentest-licht-mislukt"
 
@@ -316,29 +312,19 @@ def scan_doel(soort: str, doel: dict, *, trigger: str, max_sec: int | None = Non
 # =============================================================================
 @contextlib.contextmanager
 def _slot():
-    """Eén ronde tegelijk: cyclus-slot van de scheduler (in dit proces, dus ook niet
-    naast een aanvalscyclus) + bestandslot (tussen web-app en CLI)."""
-    if not scheduler._cyclus_slot.acquire(blocking=False):
-        raise LichteScanFout("er loopt al een cyclus of lichte-scanronde in de orchestrator")
-    fh = None
-    try:
-        fh = open(LOCKBESTAND, "a+")
-        try:
-            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            raise LichteScanFout("er loopt al een lichte-scanronde (ander proces)")
+    """Eén ronde tegelijk, ook niet naast een aanvalscyclus: het werkslot van de scheduler
+    geldt voor dit proces, voor de CLI en voor een andere node op dezelfde database."""
+    with scheduler.werkslot() as vrij:
+        if not vrij:
+            raise LichteScanFout("er loopt al een cyclus of lichte-scanronde")
         _ruim_wezen_op()
         yield
-    finally:
-        if fh:
-            fh.close()   # sluiten geeft het flock vrij
-        scheduler._cyclus_slot.release()
 
 
 def _ruim_wezen_op() -> None:
     """Security-bundel 13-12: een afgebroken lichte scan (CLI-proces gestopt met Ctrl-C of
     'docker compose exec' afgebroken) liet zijn rij op 'bezig' staan tot een herstart, en
-    _ander_werk_bezig blokkeerde die module dan 2 uur. Wie het bestandslot heeft, weet
+    _ander_werk_bezig blokkeerde die module dan 2 uur. Wie het werkslot heeft, weet
     zeker dat er geen andere lichte scan loopt: alles van ons dat nog 'bezig' staat, is
     dus een wees. Enkel rijen die door een lichte scan gestart zijn (door = *:licht);
     een run die de beheerder in de UI startte, blijft onaangeroerd. Niet-fataal."""
@@ -377,6 +363,10 @@ def ronde(trigger: str = "auto", *, soorten=None, doel_naam: str = "",
                     continue
                 if scheduler.killswitch_actief():
                     _log.warning("kill-switch actief -> lichte-scanronde (%s) gestopt", trigger)
+                    _meld(per_soort, soort)
+                    return uit
+                if scheduler.werkslot_kwijt():
+                    _log.warning("lichte-scanronde (%s) gestopt: %s", trigger, scheduler.SLOT_KWIJT)
                     _meld(per_soort, soort)
                     return uit
                 max_sec = None
