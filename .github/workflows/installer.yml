@@ -97,6 +97,10 @@ jobs:
           X
       - name: Docker set to Windows containers
         run: |
+          # The Docker service of the runner can still be starting.
+          net start docker || true
+          for _ in $(seq 1 60); do docker info >/dev/null 2>&1 && break; sleep 2; done
+          docker info --format '{{.OSType}}' | grep windows
           bash -e "$RUNNER_TEMP/install"
           grep 'Switch to Linux containers' "$RUNNER_TEMP/out.txt"
       - name: Docker not running
