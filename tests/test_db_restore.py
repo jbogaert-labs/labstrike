@@ -59,7 +59,7 @@ def box(tmp_path):
     (stack / "deploy").mkdir(parents=True)
     shutil.copytree(ROOT / "db", stack / "db")
     (stack / "docker-compose.yml").write_text("services: {}\n")
-    for naam in ("db-backup.sh", "db-restore.sh"):
+    for naam in ("db-backup.sh", "db-restore.sh", "gedeeld.sh"):
         shutil.copy(ROOT / "deploy" / naam, stack / "deploy" / naam)
     app = tmp_path / "app"
     for pad in ("results/opdrachten/1/toestemming.pdf", "results/r1.log", "results/sleutel/geheim_sleutel",

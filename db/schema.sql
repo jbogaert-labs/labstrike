@@ -13,6 +13,12 @@
 -- Veilig opnieuw te draaien: alles staat als CREATE ... IF NOT EXISTS / idempotent.
 -- =============================================================================
 
+-- Eén lading tegelijk (23-12). WAAROM: twee nodes of diensten die samen starten, liepen
+-- elkaar voor de voeten ("duplicate key ... pg_type", "tuple concurrently updated") en één
+-- ervan startte dan niet. De tweede wacht nu en vindt alles al in orde. Vrijgegeven op het
+-- einde van dit bestand, of vanzelf als de sessie stopt.
+SELECT pg_advisory_lock(hashtextextended('orchestrator_schema', 0));
+
 -- -----------------------------------------------------------------------------
 -- Vaste waardenlijsten (enums). WAAROM enums: de database bewaakt zelf dat er
 -- geen onzin-status of onbekende severity in belandt (i.p.v. losse tekst).
@@ -284,8 +290,9 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-DROP TRIGGER IF EXISTS trg_snapshot_required ON attack_runs;
-CREATE TRIGGER trg_snapshot_required
+-- CREATE OR REPLACE, nooit DROP + CREATE: daartussen (of als het laden daar stopt) laat de
+-- database een destructieve run zonder snapshot door.
+CREATE OR REPLACE TRIGGER trg_snapshot_required
     BEFORE INSERT OR UPDATE ON attack_runs
     FOR EACH ROW EXECUTE FUNCTION check_snapshot_required();
 
@@ -735,8 +742,7 @@ BEGIN
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
-DROP TRIGGER IF EXISTS trg_targets_engagement ON targets;
-CREATE TRIGGER trg_targets_engagement BEFORE INSERT ON targets
+CREATE OR REPLACE TRIGGER trg_targets_engagement BEFORE INSERT ON targets
     FOR EACH ROW EXECUTE FUNCTION targets_engagement_default();
 
 -- Bevinding zonder opdracht -> opdracht van de run die ze vond, anders die van het doel.
@@ -753,8 +759,7 @@ BEGIN
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
-DROP TRIGGER IF EXISTS trg_findings_engagement ON findings;
-CREATE TRIGGER trg_findings_engagement BEFORE INSERT ON findings
+CREATE OR REPLACE TRIGGER trg_findings_engagement BEFORE INSERT ON findings
     FOR EACH ROW EXECUTE FUNCTION findings_engagement_default();
 
 -- Run: opdracht invullen (uit het doel) en, als laatste verdedigingslijn, een
@@ -784,8 +789,7 @@ BEGIN
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
-DROP TRIGGER IF EXISTS trg_runs_engagement ON attack_runs;
-CREATE TRIGGER trg_runs_engagement BEFORE INSERT OR UPDATE ON attack_runs
+CREATE OR REPLACE TRIGGER trg_runs_engagement BEFORE INSERT OR UPDATE ON attack_runs
     FOR EACH ROW EXECUTE FUNCTION attack_runs_engagement_check();
 -- action_log  -  ONVERANDERLIJK actielogboek (append-only + hash-keten)
 -- =============================================================================
@@ -1322,13 +1326,22 @@ ALTER TABLE dbpentest_runs ADD COLUMN IF NOT EXISTS hartslag_op TIMESTAMPTZ;
 -- Logreview 13-12: web-pentestprofiel 'diep (niet-destructief)' (externe scanners in de
 -- scannercontainer). WAAROM opnieuw aanmaken: de profiel-CHECK liet enkel licht/zwaar
 -- toe. Net als zwaar kan een diepe run in de DB niet bestaan zonder extra bevestiging.
--- Idempotent (DROP IF EXISTS + ADD; naam = Postgres' standaardnaam van de inline CHECK).
-ALTER TABLE webpentest_runs DROP CONSTRAINT IF EXISTS webpentest_runs_profiel_check;
-ALTER TABLE webpentest_runs ADD CONSTRAINT webpentest_runs_profiel_check
-    CHECK (profiel IN ('licht', 'zwaar', 'diep'));
-ALTER TABLE webpentest_runs DROP CONSTRAINT IF EXISTS webpentest_runs_diep_bevestigd;
-ALTER TABLE webpentest_runs ADD CONSTRAINT webpentest_runs_diep_bevestigd
-    CHECK (profiel <> 'diep' OR zwaar_bevestigd);
+-- Idempotent: enkel als de regel nog niet zo in de DB staat. WAAROM niet telkens opnieuw:
+-- dat leest bij elke lading de hele tabel, met een exclusief slot.
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'webpentest_runs_profiel_check'
+                   AND conrelid = 'webpentest_runs'::regclass
+                   AND pg_get_constraintdef(oid) LIKE '%''diep''%') THEN
+        ALTER TABLE webpentest_runs DROP CONSTRAINT IF EXISTS webpentest_runs_profiel_check;
+        ALTER TABLE webpentest_runs ADD CONSTRAINT webpentest_runs_profiel_check
+            CHECK (profiel IN ('licht', 'zwaar', 'diep'));
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'webpentest_runs_diep_bevestigd'
+                   AND conrelid = 'webpentest_runs'::regclass) THEN
+        ALTER TABLE webpentest_runs ADD CONSTRAINT webpentest_runs_diep_bevestigd
+            CHECK (profiel <> 'diep' OR zwaar_bevestigd);
+    END IF;
+END $$;
 
 -- Logreview 13-12: web-pentest 'via NPM' = verbinden met het IP van NPM (eigen LAN-VIP)
 -- met de hostnaam als Host-header en SNI. Bewaard zodat het rapport toont waarlangs
@@ -1406,3 +1419,6 @@ SELECT 'tijdzone', CASE WHEN EXISTS (SELECT 1 FROM action_log) OR EXISTS (SELECT
                           OR EXISTS (SELECT 1 FROM targets)
                         THEN 'Europe/Brussels' ELSE '' END
 ON CONFLICT (sleutel) DO NOTHING;
+
+-- Slot van bovenaan vrijgeven. Nieuwe regels horen hierboven.
+SELECT pg_advisory_unlock(hashtextextended('orchestrator_schema', 0));

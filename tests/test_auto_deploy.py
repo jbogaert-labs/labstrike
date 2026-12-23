@@ -130,7 +130,7 @@ def test_schema_en_attacker(box):
     box.commit({"db/schema.sql": "-- 2", "Dockerfile.attacker": "FROM y"})
     code, calls, _ = box.draai()
     assert code == 0
-    assert calls[0].startswith("compose exec -T db psql -v ON_ERROR_STOP=1")
+    assert calls[0].startswith("compose exec -T db sh -c PGOPTIONS=") and "ON_ERROR_STOP=1" in calls[0]
     assert calls[1] == "compose up -d --build --force-recreate attacker"
     assert len(calls) == 2
 
@@ -155,7 +155,7 @@ def test_versie_en_scripts_zitten_in_de_image(box, pad):
 def test_elke_seed_wordt_opnieuw_geladen(box, seed):
     box.commit({f"db/{seed}.sql": "-- 2"})
     code, calls, err = box.draai()
-    assert code == 0 and len(calls) == 1 and calls[0].startswith("compose exec -T db psql")
+    assert code == 0 and len(calls) == 1 and calls[0].startswith("compose exec -T db sh -c PGOPTIONS=")
     assert f"db/{seed}.sql geladen" in err
 
 

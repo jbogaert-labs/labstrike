@@ -200,10 +200,10 @@ bouw() {   # bouw <versie-label> <gewijzigde bestanden>
     export GIT_COMMIT; GIT_COMMIT="$(git rev-parse --short HEAD)"
     export APP_VERSIE="$versie"
     export BUILD_DATUM; BUILD_DATUM="$(date -u '+%FT%TZ')"
-    $COMPOSE exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < db/schema.sql >/dev/null || return 1
+    laad_sql db/schema.sql || return 1
     for seed in db/seed.sql db/seed_web.sql db/seed_hardening.sql; do
         if [[ -f "$seed" ]]; then
-            $COMPOSE exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$seed" >/dev/null || return 1
+            laad_sql "$seed" || return 1
         fi
     done
     # WAAROM here-string i.p.v. 'printf | grep -q' (v0.10.0, shellcheck SC2337): met

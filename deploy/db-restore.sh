@@ -27,6 +27,7 @@ fi
 BACKUP_DIR="${BACKUP_DIR:-$STACK_DIR/backup}"
 COMPOSE="${COMPOSE:-docker compose}"
 
+log()  { printf '%s\n' "$*" >&2; }      # used by gedeeld.sh
 say()  { printf '==> %s\n' "$*"; }
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
@@ -75,11 +76,10 @@ load_schema() {
     if grep -qx migrate <<<"$services"; then
         $COMPOSE run --rm -T migrate >/dev/null
     else
+        # shellcheck source=deploy/gedeeld.sh
+        source "$HERE/gedeeld.sh"
         local f
-        for f in db/schema.sql db/seed.sql db/seed_web.sql db/seed_hardening.sql; do
-            # shellcheck disable=SC2016
-            $COMPOSE exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$f" >/dev/null || return 1
-        done
+        for f in db/schema.sql db/seed.sql db/seed_web.sql db/seed_hardening.sql; do laad_sql "$f" || return 1; done
     fi
 }
 
