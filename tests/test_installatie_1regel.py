@@ -273,6 +273,31 @@ def test_install_sh_cve_instelling_blijft(tmp_path):
 
 
 @pytest.mark.skipif(os.uname().sysname != "Linux", reason="enkel Linux")
+def test_install_sh_vult_ontbrekende_geheimen_aan(tmp_path):
+    """Oude .env zonder geheimen en zonder regeleinde: elke sleutel op een eigen regel."""
+    b = _bin(tmp_path, met_docker=True)
+    env = tmp_path / "opt" / "pentest" / ".env"
+    env.parent.mkdir(parents=True)
+    env.write_text("CVE_ENRICH_ENABLED=false\nPORT=8090")
+    r = _draai(tmp_path, b)
+    assert r.returncode == 0, r.stdout + r.stderr
+    inhoud = env.read_text()
+    assert re.search(r"^PORT=8090$", inhoud, re.M)
+    assert len(re.findall(r"^SESSION_SECRET=[0-9a-f]{96}$", inhoud, re.M)) == 1
+    assert len(re.findall(r"^GEHEIM_SLEUTEL=[0-9a-f]{64}$", inhoud, re.M)) == 1
+
+
+@pytest.mark.skipif(os.uname().sysname != "Linux", reason="enkel Linux")
+def test_install_sh_docker_installatie_mislukt(tmp_path):
+    """get.docker.com kent niet elke distributie: dan zeggen wat de gebruiker zelf moet doen."""
+    b = _bin(tmp_path, met_docker=False)
+    (b / "curl").write_text("#!/bin/sh\nwhile [ $# -gt 0 ]; do case \"$1\" in -o) echo 'exit 1' > \"$2\";; esac; shift; done\n")
+    r = _draai(tmp_path, b)
+    assert r.returncode != 0 and "could not be installed automatically" in r.stderr
+    assert not (tmp_path / "opt" / "pentest" / ".env").exists()
+
+
+@pytest.mark.skipif(os.uname().sysname != "Linux", reason="enkel Linux")
 def test_install_sh_mislukte_pull(tmp_path):
     """Pull mislukt en geen images: stoppen met uitleg. Staan ze er al: gewoon starten."""
     b = _bin(tmp_path, met_docker=True)
@@ -304,6 +329,10 @@ def test_install_ps1_basis():
     assert "if (Test-Path $envPath)" in tekst and "Start-Process $url" in tekst
     # Nieuw: uit; bestaande .env zonder de regel: aan laten staan.
     assert "'CVE_ENRICH_ENABLED=false'," in tekst and "`nCVE_ENRICH_ENABLED=true`n" in tekst
+    # Windows PowerShell 5.1 stopt bij 'Stop' op elke omgeleide stderr-regel van een programma:
+    # uitvoer verbergen mag enkel via Invoke-Quiet.
+    assert re.findall(r"^.*\*> \$null.*$", tekst, re.M) == ["        & $Command *> $null"]
+    assert "Switch to Linux containers" in tekst and '"TIMEZONE=$(Get-IanaTimeZone)",' in tekst
     # 'exit' zou bij 'irm | iex' het PowerShell-venster van de gebruiker sluiten.
     assert not re.search(r"^\s*exit\b", tekst, re.M | re.I)
     assert tekst.rstrip().splitlines()[-1] == "Install-Pentesting"

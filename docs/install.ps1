@@ -55,6 +55,33 @@ function Install-Pentesting {
         return $true
     }
 
+    # Run a program without showing its output; the caller reads $LASTEXITCODE. With 'Stop',
+    # Windows PowerShell 5.1 turns every redirected stderr line (also a mere warning of
+    # docker) into an error that ends the script.
+    function Invoke-Quiet([scriptblock]$Command) {
+        $ErrorActionPreference = 'Continue'
+        & $Command *> $null
+    }
+
+    # IANA name of the time zone of this PC (e.g. Europe/Paris), or empty when unknown.
+    function Get-IanaTimeZone {
+        $zone = ''
+        try {
+            if ($PSVersionTable.PSVersion.Major -ge 6) {
+                # .NET 6 or newer (PowerShell 7.2+).
+                $found = ''
+                if ([TimeZoneInfo]::TryConvertWindowsIdToIanaId([TimeZoneInfo]::Local.Id, [ref]$found)) { $zone = $found }
+            } else {
+                # Windows PowerShell 5.1: the Windows Runtime knows the IANA name.
+                $null = [Windows.Globalization.Calendar, Windows.Globalization, ContentType = WindowsRuntime]
+                $zone = (New-Object Windows.Globalization.Calendar).GetTimeZone()
+            }
+        } catch { $zone = '' }
+        # Only a plain zone name goes into .env.
+        if ($zone -match '^[A-Za-z0-9_+/-]{1,64}$') { return $zone }
+        return ''
+    }
+
     # Random hex string from the cryptographic RNG of .NET.
     function New-HexSecret([int]$Bytes) {
         $buf = New-Object byte[] $Bytes
@@ -98,12 +125,17 @@ function Install-Pentesting {
         return
     }
     # 'docker info' fails when the engine is not running; hide its long error text.
-    docker info *> $null
+    Invoke-Quiet { docker info }
     if ($LASTEXITCODE -ne 0) {
         Fail 'Docker is installed but not running. Start Docker Desktop, wait until it says "Engine running", and run this command again.'
         return
     }
-    docker compose version *> $null
+    # The images are Linux images; Docker Desktop can also be set to Windows containers.
+    if ((docker info --format '{{.OSType}}') -eq 'windows') {
+        Fail 'Docker is set to Windows containers. Right-click the Docker Desktop icon in the taskbar, choose "Switch to Linux containers" and run this command again.'
+        return
+    }
+    Invoke-Quiet { docker compose version }
     if ($LASTEXITCODE -ne 0) { Fail 'Docker Compose v2 is missing. Update Docker Desktop and run this command again.'; return }
     Say "Docker $(docker version --format '{{.Server.Version}}'), Compose $(docker compose version --short) OK"
 
@@ -133,6 +165,14 @@ function Install-Pentesting {
     $envPath = Join-Path $InstallDir '.env'
     if (Test-Path $envPath) {
         Say 'Keeping existing .env (never overwritten)'
+        # Only add secrets that are missing (.env of an older version); the app does not start
+        # without them. Existing lines stay as they are.
+        foreach ($secret in @(@('SESSION_SECRET', 48), @('GEHEIM_SLEUTEL', 32))) {
+            if (-not (Select-String -Quiet -CaseSensitive -Path $envPath -Pattern "^$($secret[0])=")) {
+                Say "Adding missing $($secret[0]) to .env"
+                [IO.File]::AppendAllText($envPath, "`n$($secret[0])=$(New-HexSecret $secret[1])`n", (New-Object System.Text.UTF8Encoding $false))
+            }
+        }
         # Older versions looked up CVE details without a line in .env. Keep that on for an
         # existing installation; only a new one starts with it off.
         if (-not (Select-String -Quiet -Path $envPath -Pattern '^\s*(export\s+)?CVE_ENRICH_ENABLED\s*=')) {
@@ -166,7 +206,7 @@ function Install-Pentesting {
             'BIND_ADDRESS=0.0.0.0',
             "APP_TAAL=$lang",
             '# Time zone for times, daily windows and deadlines, e.g. Europe/Paris. Empty = UTC.',
-            'TIMEZONE=',
+            "TIMEZONE=$(Get-IanaTimeZone)",
             '',
             '# Scope: empty = nothing in scope. Comma-separated CIDRs.',
             '# SCOPE_HOST_ADDRESSES: LAN addresses of this PC, never a target.',
@@ -192,7 +232,7 @@ function Install-Pentesting {
         # UTF-8 without BOM and with LF, so that Compose reads every key correctly.
         [IO.File]::WriteAllText($envPath, $content + "`n", (New-Object System.Text.UTF8Encoding $false))
         # Same idea as chmod 600: no inheritance, only the current user.
-        icacls $envPath /inheritance:r /grant:r "$($env:USERNAME):(R,W)" *> $null
+        Invoke-Quiet { icacls $envPath /inheritance:r /grant:r "$($env:USERNAME):(R,W)" }
     }
 
     # --- 5. Start ---------------------------------------------------------------
@@ -203,7 +243,7 @@ function Install-Pentesting {
         if ($LASTEXITCODE -ne 0) {
             $hint = 'Could not download the images from ghcr.io. Check that this machine can reach ghcr.io and pkg-containers.githubusercontent.com (firewall, proxy, DNS), then run the command again.'
             foreach ($image in @(docker compose config --images)) {
-                docker image inspect $image *> $null
+                Invoke-Quiet { docker image inspect $image }
                 if ($LASTEXITCODE -ne 0) { Fail $hint; return }
             }
             Warn "$hint Continuing with the images that are already on this machine."

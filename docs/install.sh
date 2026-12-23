@@ -124,7 +124,11 @@ ensure_docker() {
         local tmp
         tmp="$(mktemp)"
         curl -fsSL https://get.docker.com -o "$tmp"
-        $SUDO sh "$tmp"
+        # The official script does not know every distribution.
+        if ! $SUDO sh "$tmp"; then
+            rm -f "$tmp"
+            fail "Docker could not be installed automatically on this system. Install Docker Engine with Compose v2 yourself (https://docs.docker.com/engine/install/) and run this command again."
+        fi
         rm -f "$tmp"
         # On systemd hosts the installation usually starts the daemon already.
         if command -v systemctl >/dev/null 2>&1; then $SUDO systemctl enable --now docker >/dev/null 2>&1 || true; fi
@@ -194,20 +198,26 @@ rand_hex() { od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; }
 
 NEW_INSTALL=0
 
+# A member of the docker group runs compose without sudo, and compose must be able to read
+# .env. Give the file (still mode 600) to that user; this group has root rights anyway.
+own_env() {
+    if [ "${DOCKER[0]}" = docker ] && [ ! -r "$1" ]; then $SUDO chown "$(id -u)" "$1"; fi
+}
+
 write_env() {
     local env="$INSTALL_DIR/.env"
     if $SUDO test -f "$env"; then
         say "Keeping existing .env (never overwritten)"
         # Only add secrets that are missing (.env of an older version); existing lines
-        # stay as they are.
+        # stay as they are. The leading newline covers a file without one at the end.
         local key
         for key in SESSION_SECRET GEHEIM_SLEUTEL; do
             if ! $SUDO grep -q "^$key=" "$env"; then
                 say "Adding missing $key to .env"
                 if [ "$key" = SESSION_SECRET ]; then
-                    printf '%s=%s\n' "$key" "$(rand_hex 48)" | $SUDO tee -a "$env" >/dev/null
+                    printf '\n%s=%s\n' "$key" "$(rand_hex 48)" | $SUDO tee -a "$env" >/dev/null
                 else
-                    printf '%s=%s\n' "$key" "$(rand_hex 32)" | $SUDO tee -a "$env" >/dev/null
+                    printf '\n%s=%s\n' "$key" "$(rand_hex 32)" | $SUDO tee -a "$env" >/dev/null
                 fi
             fi
         done
@@ -220,6 +230,7 @@ write_env() {
                 | $SUDO tee -a "$env" >/dev/null
         fi
         $SUDO chmod 600 "$env"
+        own_env "$env"
         return
     fi
     NEW_INSTALL=1
@@ -267,6 +278,7 @@ OLLAMA_URL=
 EOF
     $SUDO install -m 0600 "$tmp" "$env"
     rm -f "$tmp"
+    own_env "$env"
 }
 
 PULL_HINT="Could not download the images from ghcr.io. Check that this machine can reach ghcr.io and pkg-containers.githubusercontent.com (firewall, proxy, DNS), then run the command again."

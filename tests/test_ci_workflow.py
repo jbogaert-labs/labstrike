@@ -47,7 +47,8 @@ WORKFLOWS = sorted((Path(__file__).resolve().parents[1] / ".github/workflows").g
 
 def test_pr_workflows_zelfde_afspraken():
     """Zelfde triggers en groep overal; zware jobs niet voor een concept, geen job na sluiten."""
-    zwaar = {"image", "plugin-image", "changes", "scanner-image", "codescan-image", "wireshark-image"}
+    zwaar = {"image", "plugin-image", "changes", "scanner-image", "codescan-image", "wireshark-image",
+             "installer-linux", "installer-windows"}
     gezien = 0
     for pad in WORKFLOWS:
         wf = yaml.safe_load(pad.read_text())
@@ -60,7 +61,7 @@ def test_pr_workflows_zelfde_afspraken():
         for naam, job in wf["jobs"].items():
             assert job["if"].startswith("github.event.action != 'closed'"), naam
             assert ("!github.event.pull_request.draft" in job["if"]) is (naam in zwaar), naam
-    assert gezien == 2
+    assert gezien == 3
 
 
 def test_elke_job_heeft_een_tijdslimiet():

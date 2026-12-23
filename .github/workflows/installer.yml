@@ -1,0 +1,138 @@
+# =============================================================================
+# .github/workflows/installer.yml  -  The one-line installers on real machines
+# =============================================================================
+# Runs docs/install.sh and docs/install.ps1 the way a user does: real Docker, the images
+# of the latest release, no mocks. Only when an installer changes.
+# Read-only token, no secrets, no scans; the machines are thrown away afterwards.
+# =============================================================================
+name: Installer
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, closed]
+    paths: [docs/install.sh, docs/install.ps1, .github/workflows/installer.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  installer-linux:
+    if: github.event.action != 'closed' && !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Remove the preinstalled Docker
+        run: |
+          sudo systemctl stop docker docker.socket containerd || true
+          sudo apt-get purge -y 'docker*' 'moby*' 'containerd*' >/dev/null
+          sudo rm -rf /var/lib/docker /var/lib/containerd /etc/docker /usr/local/bin/docker-compose
+          hash -r
+          if command -v docker; then exit 1; fi
+          # The runner account is in the docker group; a new user is not. 'sudo -u' below
+          # starts a session with the groups as they are at that moment.
+          sudo groupdel docker 2>/dev/null || true
+      - name: New installation, Docker included
+        run: |
+          cat docs/install.sh | sudo -u "$USER" NONINTERACTIVE=1 bash
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:8090/health | grep '"database":"ok"'
+          test "$(sudo stat -c %a /opt/pentest/.env)" = 600
+      - name: First account and nightly backup
+        run: |
+          cd /opt/pentest
+          script -qec "sudo docker compose exec orchestrator python -m backend.lokale_accounts --help" /dev/null
+          systemctl is-active pentest-backup.timer
+          sudo systemctl start pentest-backup.service
+          sudo sh -c 'ls backup/*.dump'
+      - name: Update keeps .env
+        run: |
+          before="$(sudo sha256sum /opt/pentest/.env)"
+          cat docs/install.sh | sudo -u "$USER" NONINTERACTIVE=1 bash
+          test "$before" = "$(sudo sha256sum /opt/pentest/.env)"
+      - name: Update as a member of the docker group
+        run: |
+          sudo usermod -aG docker "$USER"
+          # An .env of an old version: no secrets, no newline at the end, owned by root.
+          printf 'PORT=8090' | sudo tee /opt/pentest/.env >/dev/null
+          sudo chown root:root /opt/pentest/.env
+          cat docs/install.sh | sudo -u "$USER" NONINTERACTIVE=1 bash
+          (cd /opt/pentest && sudo -u "$USER" docker compose ps)
+          test "$(sudo stat -c %a /opt/pentest/.env)" = 600
+          sudo grep -Ecx 'PORT=8090|SESSION_SECRET=[0-9a-f]{96}|GEHEIM_SLEUTEL=[0-9a-f]{64}' /opt/pentest/.env | grep -x 3
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:8090/health | grep '"database":"ok"'
+      - name: Logs after a failure
+        if: failure()
+        run: cd /opt/pentest && sudo docker compose ps -a && sudo docker compose logs --no-color | tail -100
+
+  installer-windows:
+    if: github.event.action != 'closed' && !github.event.pull_request.draft
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]   # Windows PowerShell 5.1 and PowerShell 7
+    runs-on: windows-2025
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    env:
+      PS: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Runner script
+        # Same as 'irm ... | iex'; the last line only appears when the window stays open.
+        run: |
+          cat > "$RUNNER_TEMP/run.ps1" <<'X'
+          Get-Content -Raw docs/install.ps1 | Invoke-Expression
+          'window still open'
+          X
+          cat > "$RUNNER_TEMP/install" <<'X'
+          "$PS" -NoProfile -ExecutionPolicy Bypass -File "$RUNNER_TEMP/run.ps1" > "$RUNNER_TEMP/out.txt" 2>&1
+          cat "$RUNNER_TEMP/out.txt"
+          grep -q 'window still open' "$RUNNER_TEMP/out.txt"
+          X
+      - name: Docker set to Windows containers
+        run: |
+          bash -e "$RUNNER_TEMP/install"
+          grep 'Switch to Linux containers' "$RUNNER_TEMP/out.txt"
+      - name: Docker not running
+        run: |
+          net stop docker
+          bash -e "$RUNNER_TEMP/install"
+          grep 'installed but not running' "$RUNNER_TEMP/out.txt"
+          test ! -e "$USERPROFILE/pentest/.env"
+      - name: Linux engine in WSL 2 (what Docker Desktop uses)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          wsl --update
+          wsl --set-default-version 2
+          wsl --install -d Ubuntu-24.04 --no-launch
+          wsl -d Ubuntu-24.04 -u root -- sh -c "curl -fsSL https://get.docker.com | sh"
+          # Only on loopback of this throwaway machine.
+          Start-Process wsl -WindowStyle Hidden -ArgumentList '-d Ubuntu-24.04 -u root -- sh -c "systemctl stop docker docker.socket; exec dockerd -H tcp://127.0.0.1:2375 -H unix:///var/run/docker.sock"'
+          'DOCKER_HOST=tcp://127.0.0.1:2375' | Out-File -Append -Encoding ascii $env:GITHUB_ENV
+          exit 0
+      - name: New installation
+        run: |
+          for _ in $(seq 1 30); do docker version >/dev/null 2>&1 && break; sleep 2; done
+          bash -e "$RUNNER_TEMP/install"
+          grep '^Ready' "$RUNNER_TEMP/out.txt"
+          curl -fsS http://localhost:8090/health | grep '"database":"ok"'
+          grep -E '^TIMEZONE=[A-Za-z]' "$USERPROFILE/pentest/.env"
+          icacls "$(cygpath -w "$USERPROFILE/pentest/.env")"
+      - name: Update keeps .env
+        run: |
+          cp "$USERPROFILE/pentest/.env" "$RUNNER_TEMP/before"
+          bash -e "$RUNNER_TEMP/install"
+          cmp "$USERPROFILE/pentest/.env" "$RUNNER_TEMP/before"
+      - name: Update of an old .env without secrets
+        run: |
+          printf 'PORT=8090' > "$USERPROFILE/pentest/.env"
+          bash -e "$RUNNER_TEMP/install"
+          test "$(grep -Ecx 'PORT=8090|SESSION_SECRET=[0-9a-f]{96}|GEHEIM_SLEUTEL=[0-9a-f]{64}' "$USERPROFILE/pentest/.env")" = 3
+          curl -fsS http://localhost:8090/health | grep '"database":"ok"'
