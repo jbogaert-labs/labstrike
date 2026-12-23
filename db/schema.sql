@@ -439,6 +439,8 @@ CREATE TABLE IF NOT EXISTS scheduler_control (
 -- hield (dashboard: "Scheduler valt stil"); 0 zodra er weer een cyclus start.
 ALTER TABLE scheduler_control ADD COLUMN IF NOT EXISTS overgeslagen INT NOT NULL DEFAULT 0;
 ALTER TABLE scheduler_control ADD COLUMN IF NOT EXISTS overgeslagen_sinds TIMESTAMPTZ;
+-- Laatste keer geteld: twee nodes die hetzelfde venster missen, tellen samen voor één.
+ALTER TABLE scheduler_control ADD COLUMN IF NOT EXISTS overgeslagen_op TIMESTAMPTZ;
 -- Zorg dat de enige rij bestaat (idempotent: tweede keer draaien verandert niets).
 INSERT INTO scheduler_control (id, killswitch) VALUES (1, FALSE)
     ON CONFLICT (id) DO NOTHING;

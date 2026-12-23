@@ -6,11 +6,14 @@
 #        (2) geen tweede cyclus, lichte ronde of destructieve run op hetzelfde doel;
 #        (3) de cyclus van een uur draait maar op één node;
 #        (4) verbinding weg (databaseovername): opnieuw nemen, of stoppen als een ander
-#            het slot heeft.
+#            het slot heeft;
+#        (5) houdt een andere node het slot, dan wacht de autonome cyclus: één gemist venster
+#            telt één keer, en de cyclus van de andere node telt niet als gemist.
 # =============================================================================
 import subprocess
 import sys
 import textwrap
+import time
 
 import pytest
 
@@ -161,3 +164,53 @@ def test_opruimen_op_een_node(node, monkeypatch):
     n.stop()
     _neem_zodra_vrij("bewaren").geef_vrij()
     assert bewaren.ruim_historiek() == {"x": 1}
+
+
+@pytest.fixture
+def teller(monkeypatch):
+    """De autonome lus met een startvenster van een halve seconde; geeft (gemist, logregels)."""
+    regels, wis = [], "UPDATE scheduler_control SET overgeslagen = 0, overgeslagen_sinds = NULL, overgeslagen_op = NULL"
+    eind = time.monotonic() + 0.5
+    monkeypatch.setattr(scheduler, "mag_cyclus_starten", lambda nu=None: time.monotonic() < eind)
+    monkeypatch.setattr(scheduler, "_WACHT_STAP_SEC", 0.05)
+    monkeypatch.setattr(scheduler, "killswitch_actief", lambda: False)
+    monkeypatch.setattr(scheduler, "licht_beurt", lambda nu=None: False)
+    monkeypatch.setattr(scheduler, "_run_cycle_met_log", lambda t: pytest.fail("mag niet starten"))
+    monkeypatch.setattr(scheduler.actielog, "log_actie", lambda actie, **k: regels.append(actie))
+    scheduler._stop.clear()
+    db.execute(wis)
+    db.execute("DELETE FROM scheduler_log WHERE trigger = 'auto' AND started_at > now() - interval '2 hours'")
+    yield lambda: (db.query("SELECT overgeslagen FROM scheduler_control")[0]["overgeslagen"], regels)
+    db.execute(wis)
+
+
+def test_gemist_venster_door_een_ander_proces(node, teller):
+    assert not clusterslot.bezet(scheduler.CLUSTER_NAAM)
+    node(scheduler.CLUSTER_NAAM)
+    assert clusterslot.bezet(scheduler.CLUSTER_NAAM) and not clusterslot.bezet("iets anders")
+    scheduler._autonome_cyclus()
+    assert teller() == (1, ["scheduler.cyclus_overgeslagen"])
+
+
+def test_cyclus_van_de_andere_node_is_niet_gemist(node, teller):
+    node(scheduler.CLUSTER_NAAM)
+    rij = db.execute("INSERT INTO scheduler_log (trigger) VALUES ('auto') RETURNING id")
+    try:
+        scheduler._autonome_cyclus()
+        assert teller() == (0, [])
+    finally:
+        db.execute("DELETE FROM scheduler_log WHERE id = %s", (rij["id"],))
+
+
+def test_hertest_stopt_als_een_ander_het_slot_heeft(monkeypatch):
+    doel = {"id": 1, "ip": "10.0.0.1", "doeltype": "productie"}
+    monkeypatch.setattr(scheduler.engagements, "actief", lambda: {"id": 1, "naam": "x"})
+    monkeypatch.setattr(scheduler.db, "query", lambda sql, p=(): [doel] if "FROM targets" in sql else [])
+    monkeypatch.setattr(scheduler, "killswitch_actief", lambda: False)
+    monkeypatch.setattr(scheduler, "werkslot_kwijt", lambda: True)
+    monkeypatch.setattr(config, "SCHEDULER_HERTEST", True)
+    monkeypatch.setattr(scheduler.hertest, "hertest_target", lambda *a, **k: pytest.fail("mag niet"))
+    monkeypatch.setattr(scheduler, "_ai_sweep_op_achtergrond", lambda: None)
+    monkeypatch.setattr(scheduler.cleanup, "ruim_verlaten_snapshots", lambda: None)
+    monkeypatch.setattr(scheduler, "_sluit_log", lambda *a, **k: None)
+    assert scheduler._doe_cyclus("handmatig", 1)["runs"] == 0

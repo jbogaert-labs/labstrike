@@ -315,10 +315,18 @@ def licht_ruimte(nu: datetime | None = None) -> int | None:
 
 def _wacht_op_beurt() -> bool:
     """Wacht, zolang er nog een cyclus mag starten, tot het slot vrij is en de cyclus aan
-    de beurt is. False = niet gestart (STOP, afsluiten, of het startvenster is voorbij)."""
+    de beurt is. False = niet gestart (STOP, afsluiten, of het startvenster is voorbij, of een
+    andere node draait de cyclus van dit uur al)."""
     begin = time.monotonic()
     while True:
         bezet = _cyclus_slot.locked()
+        # Ook een andere node of de CLI kan het werkslot hebben. WAAROM hier kijken: anders
+        # weigerde run_cycle elke minuut (telkens een regel in het actielogboek) en telde de
+        # gemiste cyclus nergens mee.
+        if not bezet and clusterslot.bezet(CLUSTER_NAAM):
+            if _al_gedraaid_dit_uur(datetime.now(timezone.utc)):
+                return False
+            bezet = True
         if not bezet:
             # Voorsprong voor de lichte scans: net lang genoeg voor hun volgende poll-tik,
             # en nooit zo lang dat de cyclus zelf zijn startvenster mist.
@@ -337,13 +345,18 @@ def _wacht_op_beurt() -> bool:
 
 
 def _noteer_overgeslagen() -> None:
-    """Een autonome cyclus kwam dit venster niet aan bod: teller +1 voor het dashboard."""
+    """Een autonome cyclus kwam dit venster niet aan bod: teller +1 voor het dashboard.
+    Hoogstens één keer per uur: met twee nodes merken beide hetzelfde gemiste venster."""
+    geteld = db.execute("""UPDATE scheduler_control SET overgeslagen = overgeslagen + 1,
+                               overgeslagen_sinds = coalesce(overgeslagen_sinds, now()), overgeslagen_op = now()
+                           WHERE id = 1 AND (overgeslagen_op IS NULL OR overgeslagen_op < %s)
+                           RETURNING id""", (_begin_uur(datetime.now(timezone.utc)),))
+    if not geteld:
+        return
     _log.warning("autonome cyclus overgeslagen: ander werk hield het slot bezet tot minuut %s",
                  config.SCHEDULER_LAATSTE_START_MIN)
     actielog.log_actie("scheduler.cyclus_overgeslagen", actor="scheduler",
                        resultaat="ander werk hield het slot bezet")
-    db.execute("""UPDATE scheduler_control SET overgeslagen = overgeslagen + 1,
-                      overgeslagen_sinds = coalesce(overgeslagen_sinds, now()) WHERE id = 1""")
 
 
 def _autonome_cyclus() -> None:
@@ -536,6 +549,9 @@ def _doe_cyclus(trigger: str, log_id: int) -> dict:
             # de checks van open bevindingen); voor_hertest houdt hem binnen dezelfde
             # grenzen als de gewone lus.
             if killswitch_actief():
+                break
+            if werkslot_kwijt():
+                _log.warning("hertest van cyclus (%s) gestopt: %s", trigger, SLOT_KWIJT)
                 break
             if trigger == "auto" and (not in_venster() or _te_weinig_tijd()):
                 break

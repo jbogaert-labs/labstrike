@@ -835,7 +835,10 @@ class Config:
         snel een 503 te geven.
         target_session_attrs: na een overname door een andere node nooit blijven hangen aan
         een node die enkel mag lezen. keepalives: een node die wegvalt zonder af te sluiten,
-        merkt de app na ongeveer een minuut in plaats van na uren."""
+        merkt de app na ongeveer een minuut in plaats van na uren.
+        tcp_keepalives_* in options: hetzelfde aan de kant van PostgreSQL. Zonder die drie
+        houdt de server de sessie van een weggevallen node ruim twee uur open, en haar
+        sloten (clusterslot.py) dus ook: de andere node kon zolang niets overnemen."""
         from psycopg.conninfo import make_conninfo
         return make_conninfo(host=self.DB_HOST, port=self.DB_PORT, dbname=self.DB_NAME,
                              user=self.DB_USER, password=self.DB_PASSWORD,
@@ -844,7 +847,9 @@ class Config:
                              keepalives_idle=30, keepalives_interval=10, keepalives_count=3,
                              tcp_user_timeout=60000,
                              options=f"-c statement_timeout={self.DB_STATEMENT_TIMEOUT}s "
-                                     "-c idle_in_transaction_session_timeout=300s")
+                                     "-c idle_in_transaction_session_timeout=300s "
+                                     "-c tcp_keepalives_idle=30 -c tcp_keepalives_interval=10 "
+                                     "-c tcp_keepalives_count=3")
 
 
 config = Config()
