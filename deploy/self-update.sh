@@ -366,5 +366,11 @@ trap - ERR
 mkdir -p "$(dirname "$RELEASE_MODUS")"
 printf '%s\n' "$TAG" > "$RELEASE_MODUS"
 log "zelfupdate klaar: $VAN -> $TAG (back-up $BDIR)."
+# De laatste drie back-ups van updates blijven; oudere zijn volledige kopieën van de
+# database en horen niet eeuwig te blijven staan. De datum in de naam geeft de volgorde.
+find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name 'update-20[0-9][0-9]-*' 2>/dev/null \
+    | sort -r | tail -n +4 | while IFS= read -r oud; do
+        rm -rf -- "$oud" && log "oude back-up gewist: $(basename "$oud")"
+    done || log "WAARSCHUWING: oude back-ups niet opgeruimd."
 status klaar "klaar"
 exit 0

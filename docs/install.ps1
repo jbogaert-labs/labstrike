@@ -225,6 +225,12 @@ function Install-Pentesting {
             '# Optional: look up CVE details at NVD and FIRST (sends product names and versions found).',
             'CVE_ENRICH_ENABLED=false',
             '',
+            '# Delete old history from the database after this many days (0 = never): logs and light',
+            '# scans, differences between runs, and the runs. Findings and the action log always stay.',
+            'BEWAAR_LOGS_DAGEN=90',
+            'BEWAAR_VERGELIJK_DAGEN=180',
+            'BEWAAR_RUNS_DAGEN=365',
+            '',
             '# Optional: local LLM (Ollama), e.g. http://host.docker.internal:11434',
             'AI_ENABLED=false',
             'OLLAMA_URL='

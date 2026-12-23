@@ -16,6 +16,7 @@ Only these variables work there; other keys are ignored:
 | `SCOPE_ALLOWED_SUBNETS`, `SCOPE_NEVER_TOUCH`, `SCOPE_HOST_ADDRESSES` | Subnets that can be a target at all, addresses that never are, and the addresses of this host. |
 | `LICHTE_SCANS_ENABLED` | `true`: repeat the light scans of saved targets automatically. |
 | `CVE_ENRICH_ENABLED` | `true`: look up CVE details at NVD and FIRST. Off by default. |
+| `BEWAAR_LOGS_DAGEN`, `BEWAAR_VERGELIJK_DAGEN`, `BEWAAR_RUNS_DAGEN` | Delete old history from the database after this many days: logs and light scans, differences between runs, and the runs. `0` = never, the default for an existing installation; a new one starts with 90, 180 and 365. Less than 30 counts as 30. Findings, engagements and the action log always stay, and so do the last successful run per target and check and every run a finding refers to. |
 | `AI_ENABLED`, `OLLAMA_URL`, `AI_MODEL_TRIAGE`, `AI_MODEL_ANALYSE` | Optional AI verdicts through your own Ollama server. |
 | `NTFY_URL`, `NTFY_TOPIC`, `NTFY_TOKEN`, `ORCHESTRATOR_UI_URL` | Optional notifications through ntfy, and the address used in their links. |
 | `WEB_PROXY_IPS`, `WEB_TOEGELATEN_HOSTS`, `WEB_TOEGELATEN_ORIGINS` | Behind a reverse proxy: its address, and the host names and origins you use. |

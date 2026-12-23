@@ -16,6 +16,7 @@ die map. Enkel deze variabelen werken daar; andere sleutels worden genegeerd:
 | `SCOPE_ALLOWED_SUBNETS`, `SCOPE_NEVER_TOUCH`, `SCOPE_HOST_ADDRESSES` | Subnetten die überhaupt doel kunnen zijn, adressen die dat nooit zijn, en de adressen van deze host. |
 | `LICHTE_SCANS_ENABLED` | `true`: herhaal de lichte scans van bewaarde doelen automatisch. |
 | `CVE_ENRICH_ENABLED` | `true`: zoek CVE-details op bij NVD en FIRST. Standaard uit. |
+| `BEWAAR_LOGS_DAGEN`, `BEWAAR_VERGELIJK_DAGEN`, `BEWAAR_RUNS_DAGEN` | Oude historiek na zoveel dagen uit de database wissen: logs en lichte scans, verschillen tussen runs, en de runs zelf. `0` = nooit, de standaard voor een bestaande installatie; een nieuwe start met 90, 180 en 365. Minder dan 30 telt als 30. Bevindingen, opdrachten en het actielogboek blijven altijd, net als de laatste geslaagde run per doel en check en elke run waar een bevinding naar verwijst. |
 | `AI_ENABLED`, `OLLAMA_URL`, `AI_MODEL_TRIAGE`, `AI_MODEL_ANALYSE` | Optionele AI-oordelen via je eigen Ollama-server. |
 | `NTFY_URL`, `NTFY_TOPIC`, `NTFY_TOKEN`, `ORCHESTRATOR_UI_URL` | Optionele meldingen via ntfy, en het adres voor de links erin. |
 | `WEB_PROXY_IPS`, `WEB_TOEGELATEN_HOSTS`, `WEB_TOEGELATEN_ORIGINS` | Achter een reverse proxy: het adres ervan, en de hostnamen en origins die je gebruikt. |

@@ -8,7 +8,7 @@ Elke sleutel die de orchestrator uit de omgeving leest (op de box: `config/confi
 Secrets staan **nooit** in `config.env`: daar staat enkel het pad naar een 600-bestand
 (sleutels die eindigen op `_FILE`).
 
-Aantal sleutels: **208**.
+Aantal sleutels: **211**.
 
 ## Database
 
@@ -85,6 +85,9 @@ Aantal sleutels: **208**.
 | `WEEKOVERZICHT_DAG` | `"0"` | Dag van het weekoverzicht: 0 = maandag ... 6 = zondag. Het gaat altijd over de laatste volledige week, van maandag tot en met zondag. |
 | `WEEKOVERZICHT_UUR` | `"8"` | Uur (tijdzone TIMEZONE) vanaf wanneer het weekoverzicht gemaakt wordt. |
 | `RESULTS_BEWAAR_DAGEN` | `"180"` | Ruwe run-output (*.log/*.xml in RESULTS_DIR) ouder dan zoveel dagen opruimen . 0 = nooit. Runs met een open bevinding blijven altijd bewaard. |
+| `BEWAAR_LOGS_DAGEN` | `"0"` | Oude historiek in de database na zoveel dagen wissen (backend/bewaren.py). 0 = nooit, zo blijft een bestaande installatie alles houden; minder dan 30 telt als 30. Cycluslog, sync-log en lichte scans; de laatste per doel blijft. |
+| `BEWAAR_VERGELIJK_DAGEN` | `"0"` | Waarnemingen per run en verschillen tussen runs, na zoveel dagen (0 = nooit). |
+| `BEWAAR_RUNS_DAGEN` | `"0"` | Runs zelf, na zoveel dagen (0 = nooit). De laatste geslaagde per doel en check blijft, en elke run waar een bevinding, fix of lopende opdracht naar verwijst. |
 | `SCHIJF_MIN_VRIJ_PROCENT` | `"10"` | Onder dit percentage vrije ruimte op de schijf van RESULTS_DIR meldt /health "schijf": {"laag": true} en /metrics orch_schijf_laag 1. 0 = geen drempel. WAAROM: /health is een SELECT 1 en bleef groen bij een volle schijf, terwijl Postgres al niet meer kon schrijven (zie draaiboek §15). |
 | `ARCHIEF_PDF_MAX_BEVINDINGEN` | `"2000"` | Boven zoveel bevindingen komen de PDF's NIET in het archief (de HTML-rapporten wel). WAAROM: het archief wordt in de web-request gebouwd, en WeasyPrint deed over twee PDF's van 10.000 bevindingen vele minuten. Een grote PDF maak je apart via "Rapport" (achtergrondtaak). 0 = nooit een PDF erin. |
 | `CLUSTERFORGE_INVENTORY_TOKEN_FILE` | `"/app/config/clusterforge_inventory_token"` | OPTIONEEL apart leestoken. CF's inventaris zit op de import-ingang (cfi_), dus standaard gebruikt de sync die importsleutel (CLUSTERFORGE_TOKEN_FILE) en is dit niet nodig. Zet je dit tóch (bv. voor een latere /api/v1-route met een CF read-api-token), dan stuurt de sync dit als 'Authorization: Bearer <token>'. 600-bestand op de box, nooit in git/logs. |

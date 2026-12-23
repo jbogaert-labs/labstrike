@@ -498,6 +498,9 @@ another disk, also check with `df -h /` and `docker system df`.
 3. Old raw run output: lower `RESULTS_BEWAAR_DAGEN` (default 180). The daily clean-up
    (`backend/opruimen.py`) then only deletes `*.log`/`*.xml` directly in `results/`, and
    never the output of runs with an open or accepted finding.
+   Old history in the database: set `BEWAAR_LOGS_DAGEN`, `BEWAAR_VERGELIJK_DAGEN` and
+   `BEWAAR_RUNS_DAGEN` (see [configuration](configuration.md)). Deleting frees space for new
+   rows; the files themselves only shrink after `VACUUM FULL`, with the app stopped.
 4. System journal: `journalctl --vacuum-size=200M`.
 5. Backups older than the last **two** successful ones: only after copying those two to
    another place (see [7](#7-database-backup)).
