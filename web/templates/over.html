@@ -140,10 +140,15 @@
     <p><b>{{ _t('over.status') }}:</b>
       {% if status.wachtend %}{{ _t('over.wachtend', tag=status.wachtend) }}
         {% if status.wacht_te_lang %}<br><span class="warn">{{ _t('over.wacht_te_lang') }}</span>{% endif %}
-      {% elif status.fase in ('bezig','klaar','mislukt','teruggezet','rollback_mislukt','geweigerd') %}
+      {% elif status.fase in ('bezig','klaar','mislukt','teruggezet','rollback_mislukt','geweigerd','vastgelopen') %}
         <span class="{{ 'ok' if status.fase == 'klaar' else ('warn' if status.fase in ('bezig','teruggezet') else 'bad') }}">{{ _t('over.fase.' ~ status.fase, stap=status.stap or '', van=status.van or '?', naar=status.naar or '?', backup=status.backup or '?') }}</span>
         {% if status.tijd %}<span class="muted">· {{ status.tijd }}</span>{% endif %}
       {% endif %}</p>
+    {% if status.wachtend and mag_wijzigen %}
+      <form method="post" action="/beheer/over/annuleer">
+        <button type="submit">{{ _t('over.knop_annuleer') }}</button>
+      </form>
+    {% endif %}
     {% endif %}
     {% if not kan_updaten %}
       <p class="muted">{{ _t(reden) }}</p>

@@ -82,13 +82,20 @@ WANNEER = datetime(2026, 11, 30, 10, 0)          # zonder tijdzone: telt als UTC
 
 
 @pytest.mark.parametrize("b, fix, hertest, soort", [
-    ({"status": "Gefixt"}, {"verified_run_id": 4, "verified_op": WANNEER, "beschrijving": "patch"}, None,
+    ({"status": "Opgelost"}, {"verified_run_id": 4, "verified_op": WANNEER, "beschrijving": "patch"}, None,
      "opgelost"),
-    ({"status": "Gefixt", "hertest_resultaat": "opgelost", "hertest_run_id": 5, "hertest_at": WANNEER},
+    ({"status": "Opgelost", "hertest_resultaat": "opgelost", "hertest_run_id": 5, "hertest_at": WANNEER},
      None, None, "opgelost"),
     ({"status": "Open", "hertest_resultaat": "nog aanwezig", "hertest_run_id": 6}, None, None, "aanwezig"),
     ({"status": "Open", "last_seen_run": 7}, None, {"id": 7, "finished_at": WANNEER}, "aanwezig"),
-    ({"status": "Gefixt", "last_seen_run": 3}, None, {"id": 7, "finished_at": WANNEER}, "opgelost"),
+    ({"status": "Opgelost", "last_seen_run": 3}, None, {"id": 7, "finished_at": WANNEER}, "opgelost"),
+    # Een aanvaard risico of een met de hand gesloten bevinding is niet "bevestigd door hertest".
+    ({"status": "Geaccepteerd risico", "hertest_resultaat": "opgelost", "hertest_run_id": 5}, None, None,
+     "afgesloten_zonder"),
+    ({"status": "Geaccepteerd risico", "last_seen_run": 3}, None, {"id": 7, "finished_at": WANNEER},
+     "afgesloten_zonder"),
+    ({"status": "Gefixt"}, {"verified_run_id": 4, "verified_op": WANNEER, "beschrijving": "patch"}, None,
+     "afgesloten_zonder"),
     ({"status": "Geaccepteerd risico"}, None, None, "afgesloten_zonder"),
     ({"status": "Open"}, None, {"id": 7}, "niet"),
 ])

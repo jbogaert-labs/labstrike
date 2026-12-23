@@ -31,10 +31,10 @@
 --   - op productie weigert de doeltype-poort ze hoe dan ook (enkel read-only).
 -- Draai ALLEEN op een gekloond wegwerp-doel (bv. de CF-webkloon voor spoor 1).
 --
--- Idempotent: ON CONFLICT (id) DO NOTHING, dus veilig opnieuw te laden.
+-- Idempotent en veilig opnieuw te laden; enabled blijft zoals de gebruiker het zette.
 -- =============================================================================
 
-INSERT INTO exploit_catalog
+INSERT INTO exploit_catalog AS c
     (id, naam, categorie, beschrijving, tool_template, destructiveness, default_score)
 VALUES
   -- 1. HTTP-ENUM (DIEP) -------------------------------------------------------
@@ -100,13 +100,18 @@ VALUES
    'privilege DB-account. Vereist sqlmap in de attacker-container.',
    'sqlmap -u http://{ip}:80/ --batch --crawl=2 --level=1 --risk=1 --smart --flush-session --ignore-redirects',
    'exploit', 9.0)
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (id) DO UPDATE
+   SET naam = EXCLUDED.naam, categorie = EXCLUDED.categorie, beschrijving = EXCLUDED.beschrijving,
+       tool_template = EXCLUDED.tool_template, destructiveness = EXCLUDED.destructiveness,
+       default_score = EXCLUDED.default_score
+ WHERE (c.naam, c.categorie, c.beschrijving, c.tool_template, c.destructiveness, c.default_score)
+       IS DISTINCT FROM (EXCLUDED.naam, EXCLUDED.categorie, EXCLUDED.beschrijving, EXCLUDED.tool_template,
+                         EXCLUDED.destructiveness, EXCLUDED.default_score);
 
 -- PT-02 (security review 21-12): sqlmap volgde met --batch een redirect van het doel
 -- naar een ANDERE host en herhaalde daar zijn testverzoeken, buiten de scope-poort.
--- --ignore-redirects houdt hem op het gecontroleerde adres. ON CONFLICT DO NOTHING
--- hierboven raakt een bestaande rij niet, dus bestaande installaties krijgen de optie
--- via deze idempotente UPDATE (de engine voegt ze ook zelf toe, backend/engine.py).
+-- --ignore-redirects houdt hem op het gecontroleerde adres. Deze idempotente UPDATE geeft
+-- ook een zelf toegevoegde sqlmap-check die optie (de engine voegt ze ook zelf toe, backend/engine.py).
 UPDATE exploit_catalog
    SET tool_template = tool_template || ' --ignore-redirects'
  WHERE tool_template LIKE 'sqlmap %'

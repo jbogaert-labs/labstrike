@@ -262,14 +262,14 @@ HERTEST: dict[str, dict[str, str]] = {
     "nl": {
         "opgelost": "Opgelost: hertest #{run} van {datum} toont de bevinding niet meer.",
         "aanwezig": "Nog aanwezig: hertest #{run} van {datum} toont de bevinding opnieuw.",
-        "afgesloten_zonder": "Afgesloten zonder hertest (status: {status}).",
+        "afgesloten_zonder": "Afgesloten met status {status}, niet bevestigd door een hertest.",
         "niet": "Nog niet hertest.",
         "fix": "Uitgevoerde fix: {fix}",
     },
     "en": {
         "opgelost": "Resolved: retest #{run} on {datum} no longer shows the finding.",
         "aanwezig": "Still present: retest #{run} on {datum} shows the finding again.",
-        "afgesloten_zonder": "Closed without retest (status: {status}).",
+        "afgesloten_zonder": "Closed with status {status}, not confirmed by a retest.",
         "niet": "Not yet retested.",
         "fix": "Fix applied: {fix}",
     },

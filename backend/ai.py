@@ -31,6 +31,7 @@ from .logging_setup import log
 
 _log = log("ai")
 
+_ONBEOORDEELD = "nog-niet-beoordeeld"
 # Toegestane oordeel-waarden (moeten overeenkomen met de enum ai_oordeel_t).
 _GELDIGE_OORDELEN = {"kwetsbaar", "niet-kwetsbaar", "onzeker"}
 # Backlog S9: een model dat (deels) in het Engels antwoordt, bedoelt hetzelfde.
@@ -376,9 +377,13 @@ def beoordeel_finding(finding: dict) -> dict:
             "oordeel": oordeel, "score": score, "toelichting": toelichting}
 
 
-def beoordeel_run(run_id: int, finding_ids: list[str] | None = None) -> dict:
+def beoordeel_run(run_id: int, finding_ids: list[str] | None = None,
+                  opnieuw: set[str] | None = None) -> dict:
     """Beoordeelt de bevindingen van een run en vat het oordeel samen op de run zelf.
     - finding_ids: beperk tot deze id's (anders: alle findings met last_seen_run=run).
+    - opnieuw: enkel deze id's plus wat nog geen oordeel heeft gaan naar het taalmodel;
+      None = alles (de knop "opnieuw beoordelen"). Zo kost elke run niet telkens één
+      aanroep per al bekende bevinding.
     Zet attack_runs.ai_oordeel/score op basis van de 'ergste' bevinding, zodat je in
     de runlijst meteen ziet of er iets uitbuitbaars uitkwam. Niet-fataal."""
     if not beschikbaar():
@@ -393,12 +398,15 @@ def beoordeel_run(run_id: int, finding_ids: list[str] | None = None) -> dict:
             "SELECT * FROM findings WHERE last_seen_run = %s", (run_id,)
         )
 
+    vragen = [f for f in rijen if opnieuw is None or f["id"] in opnieuw
+              or f.get("ai_oordeel") in (None, _ONBEOORDEELD)]
+
     # Ligt de automatische sweep stil door aanhoudende fouten, dan ook hier Ollama
     # niet aanspreken: dezelfde oorzaak (GPU stuk, model weg) laat ook dit falen.
     # De bevindingen blijven 'nog-niet-beoordeeld' en worden na 'Hervat' opgepikt.
     with _backoff_lock:
         gepauzeerd = _backoff["gepauzeerd"]
-    if gepauzeerd:
+    if gepauzeerd and vragen:
         return {"ok": False, "reden": "AI-sweep gepauzeerd (aanhoudende fouten)"}
 
     # Vroeg stoppen i.p.v. elke bevinding blind te proberen: bij een connectie- of
@@ -406,7 +414,7 @@ def beoordeel_run(run_id: int, finding_ids: list[str] | None = None) -> dict:
     # wacht elke bevinding de volle AI_TIMEOUT af op een overbelaste Ollama.
     resultaten = []
     fouten_op_rij = 0
-    for f in rijen:
+    for f in vragen:
         r = beoordeel_finding(f)
         resultaten.append(r)
         if r.get("ok"):
@@ -420,21 +428,27 @@ def beoordeel_run(run_id: int, finding_ids: list[str] | None = None) -> dict:
             break
 
     # Run-oordeel = het 'zwaarste' finding-oordeel; score = de hoogste finding-score.
-    # Volgorde van ernst: kwetsbaar > onzeker > niet-kwetsbaar.
+    # Volgorde van ernst: kwetsbaar > onzeker > niet-kwetsbaar. Bevindingen die niet
+    # (opnieuw) gevraagd werden of waarvan de vraag mislukte, tellen met hun vorige oordeel.
     rang = {"kwetsbaar": 3, "onzeker": 2, "niet-kwetsbaar": 1}
-    beste = "nog-niet-beoordeeld"
+    beste = _ONBEOORDEELD
     hoogste_rang = 0
     hoogste_score = None
-    for r in resultaten:
-        if not r.get("ok"):
-            continue
+    gelukt = {f["id"] for f, r in zip(vragen, resultaten) if r.get("ok")}
+    vorige = [{"oordeel": f.get("ai_oordeel") or _ONBEOORDEELD, "score": f.get("ai_score")}
+              for f in rijen if f["id"] not in gelukt]
+    for r in [r for r in resultaten if r.get("ok")] + vorige:
         if rang.get(r["oordeel"], 0) > hoogste_rang:
             hoogste_rang = rang[r["oordeel"]]
             beste = r["oordeel"]
         if r.get("score") is not None:
             hoogste_score = r["score"] if hoogste_score is None else max(hoogste_score, r["score"])
 
-    if beste != "nog-niet-beoordeeld":
+    # Zolang er nog iets zonder oordeel is, zegt "niet-kwetsbaar" te veel: de run blijft dan
+    # staan tot de sweep de rest beoordeelde (werk_run_oordelen_bij). Zwaarder kan niet.
+    if beste != "kwetsbaar" and any(v["oordeel"] == _ONBEOORDEELD for v in vorige):
+        beste = _ONBEOORDEELD
+    if beste != _ONBEOORDEELD:
         db.execute(
             "UPDATE attack_runs SET ai_oordeel = %s, score = %s WHERE id = %s",
             (beste, hoogste_score, run_id),
@@ -451,13 +465,14 @@ def beoordeel_run(run_id: int, finding_ids: list[str] | None = None) -> dict:
 # Regels:
 #   - enkel geslaagde runs die nog 'nog-niet-beoordeeld' zijn;
 #   - bevindingen van een run = first_run_id of last_seen_run gelijk aan de run;
-#   - minstens één beoordeelde bevinding -> zwaarste oordeel + hoogste score;
+#   - alles beoordeeld, of al iets 'kwetsbaar' -> zwaarste oordeel + hoogste score;
 #   - geen enkele bevinding -> 'niet-kwetsbaar' (de aanval vond niets);
-#   - wel bevindingen maar nog geen enkele beoordeeld -> blijft staan tot de sweep.
+#   - nog niet alles beoordeeld -> blijft staan tot de sweep.
 _SQL_RUN_OORDELEN = """
 WITH per_run AS (
     SELECT r.id,
            count(f.id) AS n,
+           count(f.id) FILTER (WHERE f.ai_oordeel = 'nog-niet-beoordeeld') AS open,
            max(CASE f.ai_oordeel WHEN 'kwetsbaar' THEN 3 WHEN 'onzeker' THEN 2
                                  WHEN 'niet-kwetsbaar' THEN 1 ELSE 0 END) AS rang,
            max(f.ai_score) FILTER (WHERE f.ai_oordeel <> 'nog-niet-beoordeeld') AS score
@@ -473,7 +488,7 @@ WITH per_run AS (
                               ELSE 'niet-kwetsbaar' END)::ai_oordeel_t,
            score = COALESCE(r.score, p.score)
       FROM per_run p
-     WHERE r.id = p.id AND (p.n = 0 OR p.rang > 0)
+     WHERE r.id = p.id AND (p.open = 0 OR p.rang = 3)
     RETURNING 1
 )
 SELECT count(*) AS n FROM bij

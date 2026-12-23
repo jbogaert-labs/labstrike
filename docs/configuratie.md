@@ -59,10 +59,10 @@ Aantal sleutels: **205**.
 | `PROXMOX_TIMEOUT` | `"30"` | per HTTP-call |
 | `PROXMOX_TASK_TIMEOUT` | `"120"` | wachten op een snapshot-taak |
 | `PROXMOX_VMID_RANGE` | `""` | Bereik van vm_id's (bv. 9100-9199) waarop snapshot, start, rollback en verwijderen mogen; leeg = geen bereik (enkel de adrescontrole). Aanbevolen: enkel de wegwerp-klonen. |
-| `ROLLBACK_POLICY` | `"always"` | Rollback-beleid na een destructieve aanval: always \| never \| ask |
+| `ROLLBACK_POLICY` | `"always"` | Rollback-beleid na een destructieve aanval: always \| never \| ask. Bij ask gaat het doel op slot en blijft de snapshot bewaard tot je het op de doelpagina als nagekeken markeert. |
 | `SNAPSHOT_CLEANUP_ENABLED` | `True` | Snapshot-opruiming (fase 5): verlaten orchestrator-snapshots (naam 'preattack-*') ouder dan X uur opruimen. WAAROM: als een rollback faalde blijft er een snapshot staan; die stapelen anders op en vreten schijfruimte. We raken ALLEEN onze eigen 'preattack-*'-snapshots aan, nooit die van jou. |
 | `SNAPSHOT_MAX_AGE_HOURS` | `"24"` | Verlaten 'preattack-*'-snapshots ouder dan zoveel uur worden opgeruimd. |
-| `SNAPSHOT_PREFIX` | `"preattack-"` | Naamprefix van onze eigen snapshots; enkel die worden ooit opgeruimd. |
+| `SNAPSHOT_PREFIX` | `"preattack-"` | Naamprefix van onze eigen snapshots; enkel die (en oudere met 'preattack-') worden ooit opgeruimd. Letter, 4 tot 25 tekens, eindigt op '-'; anders wordt 'preattack-' gebruikt. |
 
 ## ClusterForge (scan-resultaten doorsturen voor auto-patch)
 
@@ -81,7 +81,7 @@ Aantal sleutels: **205**.
 | `RISICO_MAX_DAGEN` | `"365"` | Risico-acceptatie (backlog D2): zoveel dagen geldt een 'Geaccepteerd risico' standaard, en langer mag niet. Daarna gaat de bevinding terug naar 'Te verifiëren'. |
 | `OPDRACHT_WAARSCHUW_UUR` | `"24"` | Backlog F7: zoveel uur vóór het einde van het tijdvenster van de actieve opdracht komt er één ntfy-melding (plus één als ze verlopen is maar nog actief staat). 0 = enkel de "verlopen"-melding. Wordt elk uur nagekeken (risico-lus). |
 | `WEEKOVERZICHT_ENABLED` | `"true"` | Wekelijkse hardening-samenvatting (backlog A4): op dag WEEKOVERZICHT_DAG (0 = maandag) vanaf WEEKOVERZICHT_UUR (Brusselse tijd). Enkel lezen en één ntfy-melding (als ntfy aan staat), dus standaard aan. |
-| `WEEKOVERZICHT_DAG` | `"0"` | Dag van het weekoverzicht: 0 = maandag ... 6 = zondag. |
+| `WEEKOVERZICHT_DAG` | `"0"` | Dag van het weekoverzicht: 0 = maandag ... 6 = zondag. Het gaat altijd over de laatste volledige week, van maandag tot en met zondag. |
 | `WEEKOVERZICHT_UUR` | `"8"` | Uur (Brusselse tijd) vanaf wanneer het weekoverzicht gemaakt wordt. |
 | `RESULTS_BEWAAR_DAGEN` | `"180"` | Ruwe run-output (*.log/*.xml in RESULTS_DIR) ouder dan zoveel dagen opruimen (backlog B8). 0 = nooit. Runs met een open bevinding blijven altijd bewaard. |
 | `SCHIJF_MIN_VRIJ_PROCENT` | `"10"` | Backlog T1: onder dit percentage vrije ruimte op de schijf van RESULTS_DIR meldt /health "schijf": {"laag": true} en /metrics orch_schijf_laag 1. 0 = geen drempel. WAAROM: /health is een SELECT 1 en bleef groen bij een volle schijf, terwijl Postgres al niet meer kon schrijven (zie draaiboek §15). |
@@ -116,7 +116,7 @@ Aantal sleutels: **205**.
 | `SCHEDULER_MIN_REST_MIN` | `"3"` | Minder dan zoveel minuten over in het venster -> geen nieuwe run meer starten. |
 | `SCHEDULER_INCLUDE_DESTRUCTIVE` | `False` | Mogen autonome runs OOK destructieve exploits draaien? Standaard nee: autonoom draait dan enkel read-only recon. De snapshot-poort blijft sowieso afgedwongen; dit is een extra rem zodat destructief-autonoom een bewuste keuze van Jonas is. |
 | `SCHEDULER_HERTEST` | `True` | Na een autonome cyclus de hertest-lus draaien (verdwenen bevinding = opgelost)? |
-| `SCHEDULER_POLL_SECONDS` | `"60"` | Hoe vaak (seconden) de achtergrond-lus kijkt of het venster open is. |
+| `SCHEDULER_POLL_SECONDS` | `"60"` | Hoe vaak (seconden) de achtergrond-lus kijkt of het venster open is. Minstens 5: met 0 controleerde de lus onafgebroken. |
 | `SCHEDULER_DESTRUCTIVE_SUBNETS` | `""` | VLAN-250-poort voor AUTONOOM destructief. WAAROM: autonoom (zonder dat een mens meekijkt) mag een destructieve exploit ALLEEN los op een wegwerp-kloon in het wegwerp-VLAN. Bovenop de bestaande poorten in de runner (wegwerp-doeltype + pentest_allowed + snapshot) eist de scheduler dat het doel-IP óók binnen een van deze subnetten valt. Fail-safe: valt het IP buiten dit bereik, dan draait autonoom hooguit read-only recon op dat doel, nooit iets destructiefs — ook niet als het per ongeluk als wegwerp + pentest_allowed gemarkeerd staat. Productie- nodes en 'unknown' vallen hier dus buiten. Backlog L8: een subnet breder dan één VLAN (IPv4 kleiner dan /24, IPv6 kleiner dan /64) of met een SCOPE_NEVER_TOUCH-adres wordt genegeerd (met een foutmelding). Publieke release (13-12): standaard LEEG = nooit autonoom destructief (fail-safe); zet je wegwerp-VLAN expliciet in config.env (bv. "10.0.250.0/24"). |
 | `SCHEDULER_KILLSWITCH_FILE` | `"/app/config/SCHEDULER_STOP"` | Kill-switch: pad naar een sentinel-bestand. Bestaat dit bestand, dan STOPT de scheduler per direct — hij start geen nieuwe cyclus en een lopende cyclus breekt af vóór de volgende run. WAAROM een bestand: zo kan Jonas de autonome aanvallen ogenblikkelijk stilleggen met één commando op de box ('touch <pad>'), zonder de web-UI of een herstart nodig te hebben — werkt zelfs als de DB of UI vastzit. Het ./config-volume is read-only in de container, dus de UI-knop zet de kill- switch via de DB (scheduler_control); dit bestand is het losse, hands-on pad. Beide worden gecontroleerd: één van de twee actief = scheduler ligt stil. |
 

@@ -86,6 +86,10 @@ def controleer(nu: datetime | None = None) -> str | None:
         return _controleer(nu)
 
 
+MAX_POGINGEN = 5
+_pogingen: dict[tuple, int] = {}      # in het geheugen: na een herstart gewoon opnieuw
+
+
 def _controleer(nu: datetime) -> str | None:
     e = engagements.actief()
     s = soort(e, nu)
@@ -117,6 +121,7 @@ def _controleer(nu: datetime) -> str | None:
                               None, eind=f"{eind_be:%d-%m-%Y %H:%M}")
         prio = ntfy.PRIORITEIT_STANDAARD
     verstuurd = False
+    poging = (e["id"], actie, sleutel)
     if ntfy.enabled():
         try:
             # Klik-link naar /opdrachten: daar stop/verleng je de opdracht.
@@ -126,7 +131,13 @@ def _controleer(nu: datetime) -> str | None:
                           probleem_id=f"pentest-opdracht-{int(e['id'])}")
             verstuurd = True
         except Exception as fout:  # nooit-fataal; het event hieronder blijft
-            _log.warning("opdracht-melding niet verstuurd: %s", fout)
+            _log.warning("opdracht-melding niet verstuurd: %s", type(fout).__name__)
+            # Een storing van een uur mag de enige waarschuwing niet kosten: het volgende
+            # uur opnieuw, tot MAX_POGINGEN. Pas dan staat ze als niet verstuurd in de historiek.
+            _pogingen[poging] = _pogingen.get(poging, 0) + 1
+            if _pogingen[poging] < MAX_POGINGEN:
+                return None
+    _pogingen.pop(poging, None)
     # Event = geheugen + zichtbaar op /opdrachten. Ook zonder ntfy, zodat we niet
     # elk uur opnieuw proberen en je het in de historiek van de opdracht ziet.
     engagements._event(e["id"], actie, f"{sleutel} ntfy={'ja' if verstuurd else 'nee'}", "systeem")

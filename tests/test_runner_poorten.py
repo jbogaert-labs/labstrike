@@ -160,7 +160,9 @@ def test_herstart_fout_ruimt_toch_op(nep, monkeypatch):
     monkeypatch.setattr(runner.proxmox, "start_vm", faalt)
     runner._rollback(_doel(), 5)
     assert len(nep.rollbacks) == 1 and len(nep.gewist) == 1
-    assert len(nep.sql) == 1 and nep.sql[0].startswith("UPDATE snapshots SET rolled_back = TRUE")
+    assert nep.sql[0].startswith("UPDATE snapshots SET rolled_back = TRUE")
+    # Teruggerold maar niet gestart: zichtbaar op het doel.
+    assert len(nep.sql) == 2 and nep.sql[1].startswith("UPDATE targets SET rollback_fout")
 
 
 def test_rollback_onbekende_snapshot_doet_niets(nep, monkeypatch):

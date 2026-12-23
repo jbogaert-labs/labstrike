@@ -61,3 +61,17 @@ def test_run_oordelen_bijwerken():
     ai.werk_run_oordelen_bij()
     assert _oordeel(open_)["ai_oordeel"] == "onzeker"
     assert _oordeel(kwetsbaar)["ai_oordeel"] == "kwetsbaar"
+
+
+def test_half_beoordeelde_run_is_nog_niet_veilig():
+    tid = db.query("SELECT id FROM targets LIMIT 1")[0]["id"]
+    db.execute("DELETE FROM findings WHERE host = %s", (IP,))
+    half, zwaar = _run(tid), _run(tid)
+    for run in (half, zwaar):
+        _finding(f"F-ait-o{run}", run, "nog-niet-beoordeeld")
+    _finding("F-ait-n", half, "niet-kwetsbaar", 1)
+    _finding("F-ait-k", zwaar, "kwetsbaar", 9)
+    ai.werk_run_oordelen_bij()
+    assert _oordeel(half)["ai_oordeel"] == "nog-niet-beoordeeld" and _oordeel(zwaar)["ai_oordeel"] == "kwetsbaar"
+    db.execute("DELETE FROM findings WHERE host = %s", (IP,))
+    db.execute("DELETE FROM attack_runs WHERE id = ANY(%s)", ([half, zwaar],))

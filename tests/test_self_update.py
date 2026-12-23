@@ -56,6 +56,7 @@ class Box:
             '#!/bin/sh\necho "$*" >> "$CALLS"\n'
             'case "$*" in *pg_dump*) [ -e "$DUMP_FAALT" ] && exit 1; echo DUMP;; esac\n'
             'case "$*" in *"up -d"*) [ -e "$BUILD_FAALT" ] && exit 1;; esac\n'
+            'case "$*" in *"psql -tAq"*) [ -e "$BEZIG" ] && cat "$BEZIG";; esac\n'
             'cat >/dev/null 2>&1 &\nexit 0\n')
         # Nep-curl: /health met de korte commit van de checkout; faalt als die in SLECHT staat.
         (self.bin / "curl").write_text(
@@ -86,6 +87,7 @@ class Box:
                     "LOCK_FILE": str(self.tmp / "lock"), "COMPOSE": "docker compose",
                     "CALLS": str(self.calls), "BUILD_FAALT": str(self.tmp / "bouwfaalt"),
                     "DUMP_FAALT": str(self.tmp / "dumpfaalt"), "SLECHT": str(self.tmp / "slecht"),
+                    "BEZIG": str(self.tmp / "bezig"), "RUN_WACHT": "0", "WACHT_PAUZE": "0",
                     "HEALTH_POGINGEN": "2", "HEALTH_PAUZE": "0",
                     "PATH": f"{self.bin}:{os.environ['PATH']}", **env}
         self.calls.write_text("")
@@ -171,7 +173,7 @@ def test_healthcheck_faalt_rollback(box):
     code, calls, err = box.draai()
     assert code == 1, err
     assert box.head() == box.v1                                   # code terug
-    assert any("pg_restore --clean" in c for c in calls)          # DB terug
+    assert any("_terugzetten" in c for c in calls)                # DB terug
     assert "compose stop orchestrator" in calls
     st = box.status()
     assert st["fase"] == "teruggezet" and "healthcheck" in st["stap"]
@@ -181,9 +183,87 @@ def test_healthcheck_faalt_rollback(box):
 def test_rollback_faalt_ook(box):
     (box.tmp / "bouwfaalt").touch()
     box.verzoek("v1.1.0")
-    code, _, err = box.draai()
+    code, calls, err = box.draai()
     assert code == 2 and "handmatig" in err.lower()
     assert box.status()["fase"] == "rollback_mislukt"
+    calls = [c for c in calls if c.startswith("compose")]
+    assert calls[-1] == "compose up -d orchestrator"      # de app niet gestopt achterlaten
+
+
+def test_nooit_midden_in_een_run(box):
+    (box.tmp / "bezig").write_text("1\n")
+    box.verzoek("v1.1.0")
+    code, calls, _ = box.draai()
+    assert code == 1 and box.head() == box.v1
+    assert box.status()["fase"] == "mislukt" and "niets gewijzigd" in box.status()["stap"]
+    assert not any("up -d" in c or "stop" in c or "pg_dump" in c for c in calls)
+
+
+def test_poort_uit_env(box):
+    # Een nep-curl die enkel op poort 9000 antwoordt.
+    curl = box.bin / "curl"
+    curl.write_text(curl.read_text().replace("#!/bin/sh\n", '#!/bin/sh\ncase "$*" in *:9000/health*) ;; *) exit 7;; esac\n'))
+    (box.stack / ".env").write_text('WEB_PORT="9000"  # eigen poort\n')
+    box.verzoek("v1.1.0")
+    code, _, err = box.draai()
+    assert code == 0, err
+
+
+def test_onderbroken_update_blijft_niet_op_bezig(box):
+    docker = box.bin / "docker"
+    docker.write_text(docker.read_text().replace("#!/bin/sh\n", '#!/bin/sh\ncase "$*" in *pg_dump*) kill -TERM $PPID; sleep 0.2;; esac\n'))
+    box.verzoek("v1.1.0")
+    code, _, _ = box.draai()
+    assert code == 143 and box.status()["fase"] == "mislukt" and "voortijdig" in box.status()["stap"]
+
+
+def test_onschrijfbaar_log_en_status_breken_de_rollback_niet_af(box):
+    (box.tmp / "slecht").write_text(_git(box.werk, "rev-parse", "--short", box.v2) + "\n")
+    mktemp = box.bin / "mktemp"
+    mktemp.write_text("#!/bin/sh\nexit 1\n")
+    mktemp.chmod(0o755)
+    box.verzoek("v1.1.0")
+    code, calls, err = box.draai(LOG_FILE=str(box.tmp / "geen-map" / "x.log"))
+    assert code == 1 and box.head() == box.v1 and "rollback gelukt" in err
+    assert any("_terugzetten" in c for c in calls)
+
+
+@pytest.mark.skipif(os.environ.get("ORCH_TEST_DB") != "1" or not shutil.which("pg_restore"),
+                    reason="zet ORCH_TEST_DB=1 + DB-env, met de postgres-client")
+def test_database_terugzetten_over_een_nieuwer_schema(box):
+    """Echte Postgres: de nieuwe versie voegde een tabel met een verwijzing toe; de oude
+    stand komt volledig terug. Mislukt het inlezen, dan verandert er niets."""
+    naam = "zelfupdate_test"
+    env = {**os.environ, "PGHOST": os.environ.get("DB_HOST", "localhost"), "PGPORT": os.environ.get("DB_PORT", "5432"),
+           "PGPASSWORD": os.environ["POSTGRES_PASSWORD"], "POSTGRES_DB": naam}
+
+    def sql(tekst, db=naam):
+        return subprocess.run(["psql", "-v", "ON_ERROR_STOP=1", "-tAq", "-U", env["POSTGRES_USER"], "-d", db, "-c", tekst],
+                              env=env, capture_output=True, text=True, check=True).stdout.strip()
+    functie = SCRIPT.read_text().split("db_terugzetten() {")[1].split("\n}\n")[0]
+    (box.bin / "docker").write_text('#!/bin/sh\nshift 6\nexec sh -c "$1"\n')
+
+    def terugzetten(bdir):
+        return subprocess.run(["bash", "-c", "db_terugzetten() {" + functie + "\n}\nBDIR=$1; COMPOSE='docker compose'; db_terugzetten",
+                               "x", str(bdir)], env={**env, "PATH": f"{box.bin}:{env['PATH']}"},
+                              capture_output=True, text=True)
+    sql(f"DROP DATABASE IF EXISTS {naam} WITH (FORCE)", "template1")
+    sql(f"CREATE DATABASE {naam}", "template1")
+    try:
+        sql("CREATE TABLE oud (id int PRIMARY KEY); INSERT INTO oud VALUES (1)")
+        with open(box.tmp / "db.dump", "wb") as f:
+            subprocess.run(["pg_dump", "-Fc", "-U", env["POSTGRES_USER"], naam], env=env, stdout=f, check=True)
+        sql("CREATE TABLE nieuw (oud_id int REFERENCES oud(id)); INSERT INTO oud VALUES (2)")
+        (box.tmp / "kapot").mkdir()
+        (box.tmp / "kapot" / "db.dump").write_bytes((box.tmp / "db.dump").read_bytes()[:400])
+        assert terugzetten(box.tmp / "kapot").returncode != 0
+        assert sql("SELECT count(*) FROM oud") == "2"
+        r = terugzetten(box.tmp)
+        assert r.returncode == 0, r.stderr
+        assert sql("SELECT count(*) FROM oud") == "1" and sql("SELECT to_regclass('nieuw') IS NULL") == "t"
+        assert sql(f"SELECT count(*) FROM pg_database WHERE datname LIKE '{naam}_%'") == "0"
+    finally:
+        sql(f"DROP DATABASE IF EXISTS {naam} WITH (FORCE)", "template1")
 
 
 # --- Welke tag is te vertrouwen? -----------------------------------------------

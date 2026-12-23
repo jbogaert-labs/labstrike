@@ -163,6 +163,9 @@ CREATE TABLE IF NOT EXISTS snapshots (
     rolled_back      BOOLEAN NOT NULL DEFAULT FALSE,
     rolled_back_at   TIMESTAMPTZ
 );
+-- Verwijderd zonder terugrollen (cleanup van een verlaten snapshot, of een run die niet
+-- aan de aanval toekwam). Apart van rolled_back: het doel zelf is dan niet hersteld.
+ALTER TABLE snapshots ADD COLUMN IF NOT EXISTS opgeruimd_at TIMESTAMPTZ;
 
 -- U2: een MISLUKTE rollback blijft op het doel staan tot iemand het nakijkt.
 -- WAAROM op targets en niet op snapshots: de runner, de scheduler en het dashboard

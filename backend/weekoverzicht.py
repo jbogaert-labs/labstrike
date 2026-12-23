@@ -226,6 +226,16 @@ def is_tijd(nu: datetime) -> bool:
     return nu.weekday() == config.WEEKOVERZICHT_DAG and nu.hour >= config.WEEKOVERZICHT_UUR
 
 
+def _gemist(nu: datetime, ws: date) -> bool:
+    """Stond de box uit op het moment zelf, dan komt het overzicht later die week alsnog.
+    Enkel als er al ooit een overzicht was: een verse installatie begint niet midden in
+    een week met een leeg overzicht."""
+    nu = nu.astimezone(_BE_TZ)
+    if (nu.weekday(), nu.hour) < (config.WEEKOVERZICHT_DAG, config.WEEKOVERZICHT_UUR):
+        return False
+    return bool(db.query("SELECT 1 FROM weekoverzichten WHERE week_start < %s LIMIT 1", (ws,)))
+
+
 _thread: threading.Thread | None = None
 _stop = threading.Event()
 
@@ -242,7 +252,7 @@ def _lus() -> None:
             # poging (ook "ntfy staat uit" of een ntfy-fout): geen herhaalde pogingen.
             al = db.query("SELECT 1 FROM weekoverzichten WHERE week_start = %s "
                           "AND (gemeld OR melding_info IS NOT NULL)", (ws,))
-            if is_tijd(nu) and not al:
+            if not al and (is_tijd(nu) or _gemist(nu, ws)):
                 maak(ws)
         except Exception as e:  # nooit de thread laten sterven
             _log.warning("weekoverzicht mislukt: %s", e)

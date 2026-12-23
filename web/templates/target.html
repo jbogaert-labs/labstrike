@@ -30,6 +30,7 @@
     th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #262b35; vertical-align: top; }
     th { color: #9aa4b2; font-weight: 600; }
     input, select, button { font: inherit; padding: 6px 8px; background: #0f1115; color: #e6e6e6; border: 1px solid #2a2f3a; border-radius: 6px; }
+    select, input { max-width: 100%; box-sizing: border-box; }
     button { background: #1f6feb; border-color: #1f6feb; cursor: pointer; }
     button.secondary { background: #0f1115; border-color: #2a2f3a; }
     code { background: #262b35; padding: 1px 6px; border-radius: 5px; font-size: 12px; }
@@ -131,7 +132,7 @@
     {# U2: mislukte rollback. Tot "Nagekeken" weigert de runner destructieve runs. #}
     {% if t.rollback_fout %}
     <div class="banner" style="background:#3a1d1d;color:#ff9a9a;border-color:#803030">
-      <b>⚠ {{ _t('doel.rb_mislukt') }}</b> ({{ t.rollback_fout_at|bt }}): {{ t.rollback_fout|_w }}.
+      <b>{% if 'ROLLBACK_POLICY=ask' in t.rollback_fout %}⚠ {{ _t('doel.rb_ask') }}{% else %}⚠ {{ _t('doel.rb_mislukt') }}{% endif %}</b> ({{ t.rollback_fout_at|bt }}): {{ t.rollback_fout|_w }}.
       {{ _th('doel.rb_uitleg', snap=t.rollback_fout_snap) }}
       <form class="inline" action="/targets/{{ t.id }}/rollback_nagekeken" method="post"
             data-bevestig="{{ _t('doel.nagekeken_bev', ip=t.ip) }}">
@@ -154,6 +155,15 @@
 
       {# Toggles: posten naar dezelfde routes als het dashboard, met terug-link. #}
       <div class="row" style="margin-top:8px">
+        {% if not t.gearchiveerd and not nooit_aanraken(t.ip) %}
+        <span>Scope: {% if t.in_scope %}<span class="ok">{{ _t('idx.in_scope') }}</span>{% else %}<span class="bad">{{ _t('doel.buiten_scope') }}</span>{% endif %}</span>
+        <form class="inline" action="/targets/{{ t.id }}/in_scope" method="post"
+              {% if not t.in_scope %}data-bevestig="{{ _t('doel.scope_bev', ip=t.ip) }}"{% endif %}>
+          <input type="hidden" name="aan" value="{{ 'uit' if t.in_scope else 'aan' }}"><input type="hidden" name="terug" value="/targets/{{ t.id }}">
+          <button type="submit" class="secondary">→ {{ _t('doel.buiten_scope') if t.in_scope else _t('idx.in_scope') }}</button>
+        </form>
+        <span class="muted">·</span>
+        {% endif %}
         <span>{{ _t('doel.doeltype') }}:
           {# Webcheck 13-12 punt 2: nooit-aanraken wint van het doeltype-label. #}
           {% if nooit_aanraken(t.ip) %}<span class="bad">⛔ {{ _t('doeltype.nooit') }}</span>{% elif t.doeltype == 'wegwerp' %}<span class="warn">⚠ {{ _t('doeltype.wegwerp') }}</span>{% else %}<span class="ok">🛡 {{ _t('doeltype.productie') }}</span>{% endif %}</span>
@@ -332,7 +342,7 @@
         </tr>
         {% endfor %}
       </table>
-      <p class="muted">{{ _th('doel.triage_noot') }}</p>
+      <p class="muted">{{ _th('doel.triage_noot', venster=venster_tekst) }}</p>
       {% else %}<p class="muted">{{ _t('doel.geen_bev') }}</p>{% endif %}
     </section>
 
@@ -441,7 +451,7 @@
             {# Watchdog-reden tonen onder de aanval, net zoals een blokkeer-reden. #}
             {% if r.status == 'afgebroken' and r.afbreek_reden %}<br><span class="bad">{{ r.afbreek_reden|_w }}</span>{% endif %}</td>
           <td><span class="pill{% if r.status == 'afgebroken' %} bad{% endif %}"{% if r.status == 'bezig' %} style="color:#9ac4ff"{% endif %}>{{ r.status|_w }}</span></td>
-          <td>{% if r.snapshot_id %}{% if r.rolled_back %}<span class="ok" title="{{ r.proxmox_snapname }}">↺ {{ _t('alg.teruggerold') }}</span>{% else %}<span class="warn" title="{{ r.proxmox_snapname }}">● {{ _t('alg.staat_nog') }}</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
+          <td>{% if r.snapshot_id %}{% if r.rolled_back %}<span class="ok" title="{{ r.proxmox_snapname }}">↺ {{ _t('alg.teruggerold') }}</span>{% elif r.opgeruimd_at %}<span class="muted" title="{{ r.proxmox_snapname }}">{{ _t('alg.snap_weg') }}</span>{% else %}<span class="warn" title="{{ r.proxmox_snapname }}">● {{ _t('alg.staat_nog') }}</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
           <td class="oordeel-{{ r.ai_oordeel }}">{{ r.ai_oordeel|_w }}</td>
           <td class="score">{{ r.score if r.score is not none else '—' }}</td>
           <td class="muted">{{ (r.finished_at or r.started_at) | bt }}</td>
@@ -473,7 +483,7 @@
           <td><code>{{ sn.proxmox_snapname }}</code></td>
           <td>{% if sn.run_id %}<a href="/runs/{{ sn.run_id }}">#{{ sn.run_id }}</a> {{ sn.exploit_naam|_w }}{% else %}<span class="muted">—</span>{% endif %}</td>
           <td>{% if sn.rolled_back %}<span class="ok">↺ {{ _t('doel.opgeruimd') }}</span>{% if sn.rolled_back_at %} <span class="muted">{{ sn.rolled_back_at | bt }}</span>{% endif %}
-              {% else %}<span class="warn">● {{ _t('alg.staat_nog') }}</span>{% endif %}</td>
+              {% elif sn.opgeruimd_at %}<span class="muted" title="{{ sn.proxmox_snapname }}">{{ _t('alg.snap_weg') }}</span>{% else %}<span class="warn">● {{ _t('alg.staat_nog') }}</span>{% endif %}</td>
         </tr>
         {% endfor %}
       </table>

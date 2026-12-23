@@ -20,7 +20,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from backend import main, meldproblemen, ntfy, rundiff
+from backend import db, main, meldproblemen, ntfy, rundiff
 from backend.config import config
 
 db_nodig = pytest.mark.skipif(os.environ.get("ORCH_TEST_DB") != "1",
@@ -217,3 +217,90 @@ def test_pagina_toont_problemen(server, monkeypatch):
     _bev([_b("F-1")])
     html = c.get("/instellingen/meldingen").text
     assert "pentest-doel-5" in html and "open" in html and "prioriteit 4" in html
+
+
+# ------------------------------------------------------- onderhoud zonder nieuwe scan
+def _venster_voorbij(pid):
+    meldproblemen._opslag.rijen[pid]["laatst_luid"] -= timedelta(minutes=61)
+
+
+@pytest.fixture
+def doelen(monkeypatch):
+    """Doel-id's die nog bestaan en niet gearchiveerd zijn."""
+    actief = {1, 2, 5}
+    monkeypatch.setattr(meldproblemen.db, "query", lambda sql, p=(): [
+        {"id": i, "hostname": "kloon"} for i in sorted(actief) if i in (p[0] if isinstance(p[0], list) else [p[0]])])
+    monkeypatch.setattr(rundiff, "opdracht_nummer", lambda: None)
+    return actief
+
+
+def test_gebundelde_bevinding_komt_na_het_venster(server, doelen):
+    _bev([_b("F-1")])
+    _bev([_b("F-2")])
+    _bev([_b("F-2")])                                        # herhaling: blijft klaarstaan
+    assert meldproblemen.onderhoud() == [] and len(server) == 1          # nog binnen het venster
+    _venster_voorbij("pentest-doel-5")
+    assert [r["actie"] for r in meldproblemen.onderhoud()] == ["gemeld"]
+    assert "+ nieuw [HOOG] titel F-2" in server[-1]["message"] and "• open [HOOG] titel F-1" in server[-1]["message"]
+    _venster_voorbij("pentest-doel-5")
+    assert meldproblemen.onderhoud() == [] and len(server) == 2          # één keer, niet elke ronde
+
+
+def test_volgende_scan_neemt_de_gebundelde_mee(server):
+    _bev([_b("F-1")])
+    _bev([_b("F-2")])
+    _venster_voorbij("pentest-doel-5")
+    assert _bev([_b("F-1")])["actie"] == "gemeld" and "+ nieuw [HOOG] titel F-2" in server[-1]["message"]
+
+
+def test_mislukte_melding_wordt_opnieuw_geprobeerd(server, doelen, monkeypatch):
+    goed = ntfy.httpx.post
+    monkeypatch.setattr(ntfy.httpx, "post", lambda *a, **k: httpx.Response(503))
+    _bev([_b("F-1")])
+    monkeypatch.setattr(ntfy.httpx, "post", goed)
+    assert [r["actie"] for r in meldproblemen.onderhoud()] == ["gemeld"] and len(server) == 1
+
+
+def test_triage_sluit_het_probleem_zonder_scan(server, doelen):
+    _bev([_b("F-1"), _b("F-2")])
+    meldproblemen._opslag.nog_open = {"F-2"}
+    meldproblemen.onderhoud()
+    assert list(meldproblemen._opslag.rijen["pentest-doel-5"]["items"]) == ["F-2"] and len(server) == 1
+    meldproblemen._opslag.nog_open = set()
+    assert [r["actie"] for r in meldproblemen.onderhoud()] == ["opgelost"] and server[-1]["priority"] == 1
+
+
+def test_scan_mislukt_van_een_weg_doel_verdwijnt(server, doelen):
+    rundiff.run_resultaat({"id": 1, "hostname": "a"}, "EXP-x", False, "engine-fout")
+    rundiff.run_resultaat({"id": 9, "hostname": "weg"}, "EXP-x", False, "engine-fout")
+    meldproblemen.onderhoud()
+    assert list(meldproblemen._opslag.rijen["pentest-run-mislukt"]["items"]) == ["1:EXP-x"]
+    doelen.discard(1)
+    meldproblemen.onderhoud()
+    assert not meldproblemen._opslag.rijen["pentest-run-mislukt"]["open"]
+    assert server[-1]["sequence_id"] == "pentest-run-mislukt" and server[-1]["priority"] == 1
+
+
+def test_lichte_scan_van_een_verwijderd_doel_verdwijnt(server, monkeypatch):
+    from backend import lichtescans
+    monkeypatch.setattr(lichtescans, "_vorige_sleutels", lambda *a: [])
+    namen = ["app-1", "app-2"]
+    monkeypatch.setattr(lichtescans, "doelen", lambda soort: [{"naam": n} for n in namen])
+    b = {"check": "c", "ernst": "hoog", "titel": "t"}
+    lichtescans._meld([{"doel": "app-1", "sleutel": "s1", "status": "klaar", "bevindingen": [b]},
+                       {"doel": "app-2", "sleutel": "s2", "status": "mislukt", "bevindingen": []}], "docker")
+    assert meldproblemen.onderhoud() == []
+    namen.clear()
+    assert [r["actie"] for r in meldproblemen.onderhoud()] == ["opgelost", "opgelost"]
+
+
+@db_nodig
+def test_onderhoud_met_database():
+    meldproblemen.zet_opslag(meldproblemen.DbOpslag())
+    db.execute("DELETE FROM meld_problemen")
+    db.execute("INSERT INTO meld_problemen (probleem_id, soort, open, items) VALUES "
+               "('pentest-doel-99999', 'bevindingen', TRUE, '{\"F-weg\": {\"prio\": 4}}'),"
+               "('pentest-run-mislukt', 'run-mislukt', TRUE, '{\"99999:E\": {\"target_id\": 99999, \"exploit_id\": \"E\"}}')")
+    assert len(meldproblemen.onderhoud()) == 2
+    assert db.query("SELECT count(*) AS n FROM meld_problemen WHERE open")[0]["n"] == 0
+    db.execute("DELETE FROM meld_problemen")

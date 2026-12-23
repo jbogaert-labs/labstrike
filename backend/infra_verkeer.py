@@ -39,6 +39,7 @@ import ipaddress
 import re
 import uuid
 
+from . import hartslag
 from . import infrakern as k
 from . import scanner
 from .config import config
@@ -309,8 +310,8 @@ def checks(r: k.Run) -> None:
     container = config.VERKEER_CONTAINER
     hosts = [k.controleer_ip(h, r.mod.allowlist()) for h in d["hosts"]]   # scope opnieuw, vlak voor de vangst
     stop = r.net._stop
-    if stop():
-        raise k.Gestopt("gestopt via STOP-knop/kill-switch")
+    if stand := stop():
+        raise k.Gestopt(hartslag.stop_reden(stand))
     status = scanner.container_status(container)
     if status != "running":
         raise k.Mislukt(f"wiresharkcontainer {container} draait niet ({status})")

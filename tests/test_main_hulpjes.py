@@ -95,7 +95,7 @@ def _melding(**q):
     ({"fout": "GEBLOKKEERD x"}, "fout", "GEBLOKKEERD x"),
     ({"cyclus": "klaar"}, "ok", "Cyclus klaar"),
     ({"cyclus": "killswitch"}, "fout", "kill-switch"),
-    ({"cyclus": "geen-vlan250"}, "fout", "VLAN 250"),
+    ({"cyclus": "geen-vlan250"}, "fout", "geen in-scope wegwerp-doel in"),
     ({"killswitch": "aan"}, "fout", "KILL-SWITCH AAN"),
     ({"killswitch": "uit"}, "ok", "Kill-switch uit"),
     ({"hertest": "klaar"}, "ok", "Hertest klaar"),

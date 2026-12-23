@@ -409,3 +409,22 @@ def test_instellingen_bewaren_in_db(client, monkeypatch):
     over.zet_instelling("koffie_url", "", "t")
     over.zet_instelling("docs_url", config.DOCS_URL, "t")
     assert over.koffie_url() == ""
+
+
+# --- vastgelopen en geannuleerde updates ----------------------------------------------
+@pytest.mark.parametrize("minuten, fase, bezig", [(5, "bezig", True), (91, "vastgelopen", False), (None, "vastgelopen", False), (0, "bezig", True)])
+def test_bezig_vervalt(tmp_path, monkeypatch, minuten, fase, bezig):
+    from datetime import datetime, timedelta, timezone
+    monkeypatch.setattr(over.config, "UPDATE_DIR", str(tmp_path))
+    tijd = "" if minuten is None else (datetime.now(timezone.utc) - timedelta(minutes=minuten)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    (tmp_path / "status.json").write_text(json.dumps({"fase": "bezig", "stap": "healthcheck", "tijd": tijd}))
+    if minuten is None:
+        os.utime(tmp_path / "status.json", (1, 1))
+    assert over.update_status()["fase"] == fase and over.bezig() is bezig
+
+
+def test_wachtend_verzoek_annuleren(tmp_path, monkeypatch):
+    monkeypatch.setattr(over.config, "UPDATE_DIR", str(tmp_path))
+    (tmp_path / "verzoek.json").write_text('{"tag": "v9.9.9"}')
+    assert over.bezig() and over.annuleer_verzoek("t")
+    assert not over.bezig() and not over.annuleer_verzoek("t")

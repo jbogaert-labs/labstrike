@@ -13,7 +13,7 @@
 # =============================================================================
 FROM postgres:16
 
-# Schema + generieke seeds. Allemaal idempotent (IF NOT EXISTS / ON CONFLICT DO NOTHING),
+# Schema + generieke seeds. Allemaal idempotent (IF NOT EXISTS / ON CONFLICT),
 # daarom mag migreer.sh bij elke start opnieuw draaien.
 COPY db/schema.sql db/seed.sql db/seed_web.sql db/seed_hardening.sql /pentest-db/
 COPY deploy/plugin/migreer.sh /pentest-db/migreer.sh

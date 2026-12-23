@@ -14,7 +14,7 @@ from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import (HTMLResponse, JSONResponse, RedirectResponse, Response,
@@ -24,6 +24,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
 
+from . import achtergrond
 from . import db
 from . import export
 from . import gezondheid
@@ -343,6 +344,8 @@ def _startup():
     clusterforge.start_periodieke_sync()
     # Wekelijkse hardening-samenvatting (backlog A4); enkel lezen + één melding.
     weekoverzicht.start()
+    # Meldingen: gebundelde bevindingen alsnog versturen, afgehandelde problemen sluiten.
+    meldproblemen.start()
     # Dagelijks oude ruwe run-output opruimen (backlog B8; 0 dagen = uit).
     opruimen.start()
     # Elk uur verlopen risico-acceptaties heropenen (backlog D2; enkel administratie).
@@ -400,6 +403,7 @@ def _shutdown():
     # En de CVE-verrijkingsthread.
     cve.stop()
     weekoverzicht.stop()
+    meldproblemen.stop()
     opruimen.stop()
     risico.stop()
     # E5: de CF-sync werd gestart maar nooit gestopt bij het afsluiten.
@@ -451,6 +455,11 @@ def _dashboard_melding(request: Request) -> dict | None:
         return {"soort": "fout", "tekst": m("Actie geblokkeerd of mislukt: {reden}", reden=q["fout"])}
     if q.get("cyclus") == "klaar":
         return {"soort": "ok", "tekst": m("Cyclus klaar.")}
+    if q.get("cyclus") == "gestart":
+        return {"soort": "info", "tekst": m("Cyclus gestart (draait in de achtergrond).")}
+    if q.get("run") in ("gestart", "bezig"):
+        return {"soort": "info", "tekst": m("Check gestart (draait in de achtergrond).") if q["run"] == "gestart"
+                else m("Niets extra gestart: deze check loopt al op dit doel.")}
     if q.get("cyclus") == "bezig":   # U5
         return {"soort": "info",
                 "tekst": m("Niets extra gestart: er loopt al een cyclus. Die draait gewoon verder.")}
@@ -460,12 +469,19 @@ def _dashboard_melding(request: Request) -> dict | None:
     if q.get("cyclus") == "geen-vlan250":
         # Backlog H1: de route weigerde, net als de uitgeschakelde knop.
         return {"soort": "fout",
-                "tekst": m("Niets gedraaid: er is geen in-scope wegwerp-doel in VLAN 250.")}
+                "tekst": m("Niets gedraaid: er is geen in-scope wegwerp-doel in {netten}.",
+                           netten=scheduler.destructieve_netten())}
+    if q.get("ai") == "hervat":
+        return {"soort": "ok", "tekst": m("AI-sweep hervat: de volgende ronde start vanzelf.")}
     if "killswitch" in q:
         aan = q["killswitch"] == "aan"
         return {"soort": "fout" if aan else "ok",
                 "tekst": (m("KILL-SWITCH AAN — de autonome scheduler ligt per direct stil (geen autonome runs).")
                           if aan else m("Kill-switch uit — de scheduler mag weer draaien (binnen het venster)."))}
+    if q.get("hertest") in ("gestart", "bezig"):
+        return {"soort": "info", "tekst": m("Hertest gestart (draait in de achtergrond). De uitkomst staat straks "
+                                            "bij de runs en bij elke bevinding.") if q["hertest"] == "gestart"
+                else m("Niets extra gestart: de hertest van dit doel loopt al.")}
     if q.get("hertest") == "klaar":
         return {"soort": "ok", "tekst": m("Hertest klaar.")}
     if str(q.get("hertest", "")).startswith("fout:"):
@@ -543,7 +559,7 @@ def _dashboard_melding(request: Request) -> dict | None:
     # O1: foutmeldingen van de doelknoppen (onbekend doel, pentest op een productie-
     # doel). Vóór de gewone meldingen, anders toonde "pentest=fout:…" als "uit".
     for sleutel, wat in (("archief", "Archiveren"), ("doeltype", "Doeltype"),
-                         ("pentest", "Aanval-toestemming"), ("rollback", "Rollback")):
+                         ("pentest", "Aanval-toestemming"), ("rollback", "Rollback"), ("scope", "Scope")):
         if str(q.get(sleutel, "")).startswith("fout:"):
             return {"soort": "fout", "tekst": m("{wat} niet gewijzigd: {reden}", wat=m(wat),
                                                 reden=q[sleutel][5:])}
@@ -551,6 +567,10 @@ def _dashboard_melding(request: Request) -> dict | None:
         if str(q["rollbacknagekeken"]).startswith("fout:"):
             return {"soort": "fout", "tekst": m("Niet gewijzigd: {reden}", reden=q["rollbacknagekeken"][5:])}
         return {"soort": "ok", "tekst": m("Rollback als nagekeken gemarkeerd: destructieve runs mogen weer.")}
+    if "scope" in q:
+        return ({"soort": "info", "tekst": m("Doel in scope gezet: read-only scans mogen nu, ook autonoom.")}
+                if q["scope"] == "aan" else
+                {"soort": "ok", "tekst": m("Doel buiten scope gezet: er start niets meer op dit doel.")})
     if "archief" in q:
         return {"soort": "ok", "tekst": (
             m("Doel uit de lijst gehaald en buiten scope gezet. Historiek blijft bewaard; "
@@ -691,7 +711,7 @@ def _snapshot_historiek(target_id: int | None = None, limiet: int = 15) -> list[
     filter_sql = "WHERE s.target_id = %s" if target_id is not None else ""
     params = (target_id, limiet) if target_id is not None else (limiet,)
     return db.query(
-        f"""SELECT s.id, s.proxmox_snapname, s.created_at, s.rolled_back, s.rolled_back_at,
+        f"""SELECT s.id, s.proxmox_snapname, s.created_at, s.rolled_back, s.rolled_back_at, s.opgeruimd_at,
                    t.id AS target_id, t.ip, t.hostname, t.vm_id, t.vm_type, t.proxmox_node,
                    r.id AS run_id, r.status AS run_status, e.naam AS exploit_naam
             FROM snapshots s
@@ -747,7 +767,7 @@ def dashboard(request: Request):
         """
         SELECT r.id, r.status, r.ai_oordeel, r.score, r.is_hertest,
                r.started_at, r.finished_at, r.command, r.snapshot_id, r.afbreek_reden,
-               s.proxmox_snapname, s.rolled_back,
+               s.proxmox_snapname, s.rolled_back, s.opgeruimd_at,
                t.ip, t.hostname, e.naam AS exploit_naam
         FROM attack_runs r
         JOIN targets t ON t.id = r.target_id
@@ -1019,6 +1039,7 @@ def dashboard(request: Request):
             "afgebroken_runs": afgebroken_runs,          # watchdog: afgebroken + reden
             "watchdog_min": watchdog.drempel_min(),      # 0 = watchdog uit
             "exploit_catalogus": exploit_catalogus,      # volledige catalogus per categorie
+            "destructieve_netten": scheduler.destructieve_netten(),
             "heeft_vlan250_doel": heeft_vlan250_doel,    # bepaalt of 'Cyclus nu' mag
             # Rapport per opdracht: keuzelijst (zonder opdrachten-model: enkel Homelab).
             "rapport_opdrachten": _rapport_opdrachten(),
@@ -1027,12 +1048,13 @@ def dashboard(request: Request):
 
 
 def _venster_status() -> dict:
-    """Huidige staat van het :45-:00-aanvalsvenster, voor het planning-paneel.
+    """Huidige staat van het aanvalsvenster (standaard :45-:00), voor het planning-paneel.
     WAAROM: zo zie je in de UI meteen of autonome runs nú zouden mogen starten."""
     from datetime import datetime, timezone
     nu = datetime.now(timezone.utc)
     return {
         "open": scheduler.in_venster(nu),
+        "tekst": scheduler.venster_tekst(),
         "start": config.SCHEDULER_WINDOW_START_MIN,
         "end": config.SCHEDULER_WINDOW_END_MIN,
         "minuut": nu.minute,
@@ -1109,8 +1131,12 @@ def _terug(terug: str, query: str) -> str:
     alleen '/targets/<cijfers>' toe, zodat 'terug' nooit een open redirect naar een
     andere site of pagina wordt."""
     import re
-    basis = terug if re.fullmatch(r"/targets/\d+", terug or "") else "/"
-    return f"{basis}?{query}"
+    # Het pad wordt opnieuw opgebouwd uit het nummer; de tekst van het formulier gaat er nooit in.
+    m = re.fullmatch(r"/targets/(\d{1,18})", terug or "")
+    basis = f"/targets/{int(m[1])}" if m else "/"
+    # De waarde coderen: een reden met '&', '#', '+' of '%' werd anders afgekapt.
+    sleutel, _, waarde = query.partition("=")
+    return basis + "?" + (sleutel + "=" + quote(waarde, safe=":,"))
 
 
 def _doel_bestaat(target_id: int) -> bool:
@@ -1177,10 +1203,15 @@ def add_target(
                              doeltype)
         VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
         ON CONFLICT (ip) DO UPDATE
-          SET hostname = EXCLUDED.hostname, vlan = EXCLUDED.vlan,
-              rol = EXCLUDED.rol, in_scope = EXCLUDED.in_scope,
-              proxmox_node = EXCLUDED.proxmox_node, vm_id = EXCLUDED.vm_id,
-              vm_type = EXCLUDED.vm_type,
+          -- Een leeg gelaten veld behoudt wat er al stond: vroeger wiste opnieuw
+          -- toevoegen met enkel het IP de hostnaam, de rol en de Proxmox-koppeling.
+          -- in_scope en doeltype volgen wel altijd het formulier (veilige kant).
+          SET hostname = COALESCE(NULLIF(EXCLUDED.hostname, ''), targets.hostname),
+              vlan = CASE WHEN %s THEN EXCLUDED.vlan ELSE COALESCE(targets.vlan, EXCLUDED.vlan) END,
+              rol = COALESCE(NULLIF(EXCLUDED.rol, ''), targets.rol), in_scope = EXCLUDED.in_scope,
+              proxmox_node = COALESCE(EXCLUDED.proxmox_node, targets.proxmox_node),
+              vm_type = CASE WHEN EXCLUDED.vm_id IS NULL THEN targets.vm_type ELSE EXCLUDED.vm_type END,
+              vm_id = COALESCE(EXCLUDED.vm_id, targets.vm_id),
               doeltype = EXCLUDED.doeltype,
               -- Backlog G6: opnieuw toevoegen als productie trekt de aanval-
               -- toestemmingen in, net als de doeltype-knop (fail-safe; vroeger
@@ -1193,7 +1224,7 @@ def add_target(
               gearchiveerd = FALSE, gearchiveerd_op = NULL, gearchiveerd_door = NULL
         """,
         (ip.strip(), hostname.strip(), vlan_nr, rol.strip(), in_scope == "true",
-         proxmox_node.strip() or None, vm_id_nr, vm_type_val, doeltype_val),
+         proxmox_node.strip() or None, vm_id_nr, vm_type_val, doeltype_val, bool(vlan.strip())),
     )
     return RedirectResponse("/", status_code=303)
 
@@ -1280,6 +1311,23 @@ def set_pentest_allowed(target_id: int, aan: str = Form(...), terug: str = Form(
     return RedirectResponse(_terug(terug, f"pentest={'aan' if val else 'uit'}"), status_code=303)
 
 
+# In of uit scope zetten van één doel, zonder de andere velden te raken. Dit is enkel de
+# keuze per doel: de harde scope-poort (subnetten, nooit-aanraken) en de actieve opdracht
+# beslissen daarna nog altijd zelf. Een adres op de nooit-aanraken-lijst en een
+# gearchiveerd doel kunnen hier niet in scope.
+@app.post("/targets/{target_id}/in_scope")
+def set_in_scope(target_id: int, aan: str = Form(...), terug: str = Form("")):
+    val = aan.strip().lower() in ("1", "true", "ja", "aan")
+    rij = db.query("SELECT host(ip) AS ip, gearchiveerd FROM targets WHERE id = %s", (target_id,))
+    fout = ("onbekend doel" if not rij else
+            "het doel is gearchiveerd" if val and rij[0]["gearchiveerd"] else
+            "het adres staat op de nooit-aanraken-lijst" if val and scope.in_nooit_aanraken(rij[0]["ip"]) else "")
+    if fout:
+        return RedirectResponse(_terug(terug, f"scope=fout:{fout}"), status_code=303)
+    db.execute("UPDATE targets SET in_scope = %s WHERE id = %s", (val, target_id))
+    return RedirectResponse(_terug(terug, f"scope={'aan' if val else 'uit'}"), status_code=303)
+
+
 # U2: een mislukte rollback als nagekeken markeren. WAAROM een aparte knop: zolang
 # rollback_fout gezet is, weigert de runner elke destructieve run op het doel. Enkel
 # een mens kan zien of het doel terug in orde is (met de hand teruggerold, opnieuw
@@ -1320,10 +1368,10 @@ def clusterforge_sync():
         return RedirectResponse("/?cf_sync=uit", status_code=303)
     res = clusterforge.sync_targets_vanuit_cf()
     if not res.get("ok"):
-        return RedirectResponse(f"/?cf_sync=fout:{res.get('fout', 'onbekend')}", status_code=303)
+        return RedirectResponse(_terug("", f"cf_sync=fout:{res.get('fout', 'onbekend')}"), status_code=303)
     samenvatting = (f"{res['opgehaald']} opgehaald, {res['nieuw']} nieuw, "
                     f"{res['bijgewerkt']} bijgewerkt ({res['wegwerp']} wegwerp / {res['productie']} productie)")
-    return RedirectResponse(f"/?cf_sync={samenvatting}", status_code=303)
+    return RedirectResponse(_terug("", f"cf_sync={samenvatting}"), status_code=303)
 
 
 # -----------------------------------------------------------------------------
@@ -1334,7 +1382,16 @@ def clusterforge_sync():
 # -----------------------------------------------------------------------------
 @app.post("/run")
 def start_run(target_id: int = Form(...), exploit_id: str = Form(...), terug: str = Form("")):
-    res = runner.run_by_ids(target_id, exploit_id)
+    # Op de achtergrond: de browser gaat naar de runpagina zodra de run bestaat.
+    taak = achtergrond.start(f"run:{target_id}:{exploit_id}",
+                             lambda: runner.run_by_ids(target_id, exploit_id), tot_run=True)
+    if taak is None:
+        return RedirectResponse(_terug(terug, "run=bezig"), status_code=303)
+    if taak.run_id:
+        return RedirectResponse(f"/runs/{taak.run_id}", status_code=303)
+    if not taak.klaar:
+        return RedirectResponse(_terug(terug, "run=gestart"), status_code=303)
+    res = taak.uitkomst
     if res.get("run_id"):
         return RedirectResponse(f"/runs/{res['run_id']}", status_code=303)
     # Geblokkeerd of fout: terug naar het dashboard met een reden in de URL.
@@ -1350,7 +1407,10 @@ def start_run(target_id: int = Form(...), exploit_id: str = Form(...), terug: st
 def start_hertest(target_id: int = Form(...)):
     # O2: de uitkomst tonen. Vroeger altijd "Hertest klaar", ook bij een onbekend
     # doel of als elke check overgeslagen werd (kill-switch, buiten het venster).
-    res = hertest.hertest_target(target_id)
+    taak = achtergrond.start(f"hertest:{target_id}", lambda: hertest.hertest_target(target_id))
+    if taak is None or not taak.klaar:
+        return RedirectResponse(f"/?hertest={'gestart' if taak else 'bezig'}", status_code=303)
+    res = taak.uitkomst
     if res.get("status") == "fout":
         return RedirectResponse("/?" + urlencode({"hertest": f"fout:{res.get('fout', 'onbekend')}"}),
                                 status_code=303)
@@ -1463,10 +1523,11 @@ def rapport_job_download(request: Request, job_id: str):
 # redactie als het rapport. Het downloaden komt in het actielogboek (niet-streng).
 # -----------------------------------------------------------------------------
 @app.get("/opdrachten/{opdracht_id}/bevindingen.{formaat}")
-def opdracht_export(request: Request, opdracht_id: int, formaat: str, taal: str = "nl"):
+def opdracht_export(request: Request, opdracht_id: int, formaat: str, taal: str = ""):
     if formaat not in ("csv", "json"):
         return _fout_html(request, "Formaat moet csv of json zijn.", 404)
-    taal = taal if taal in ("nl", "en") else "nl"
+    # Zonder keuze in de link: de taal van het scherm, zoals het rapport.
+    taal = taal if taal in ("nl", "en") else ("nl" if i18n.taal_van(request) == "nl" else "en")
     try:
         opdracht, rijen = export.items(opdracht_id, taal)
     except rapport.RapportFout as e:
@@ -1529,10 +1590,10 @@ def set_findings_bulk(request: Request, target_id: int, ids: list[str] = Form([]
                                        risico_tot=risico_tot, target_id=target_id)
     terug = f"/targets/{target_id}"
     if not res.get("ok"):
-        return RedirectResponse(_terug(terug, urlencode({"triage": f"fout:{res.get('fout', 'onbekend')}"})),
+        return RedirectResponse(_terug(terug, f"triage=fout:{res.get('fout', 'onbekend')}"),
                                 status_code=303)
-    return RedirectResponse(_terug(terug, urlencode({
-        "bulk": f"{len(res['gewijzigd'])}|{len(res['overgeslagen'])}|{res['nieuw_status']}"})),
+    return RedirectResponse(_terug(
+        terug, f"bulk={len(res['gewijzigd'])}|{len(res['overgeslagen'])}|{res['nieuw_status']}"),
         status_code=303)
 
 
@@ -1559,8 +1620,9 @@ def set_finding_opvolging(request: Request, finding_id: str, eigenaar: str = For
 # Gerichte hertest: ENKEL de check van deze ene bevinding opnieuw draaien.
 # Loopt via hertest.hertest_finding -> runner.execute_run, dus langs scope-,
 # doeltype- (productie = enkel read-only), toestemming- en snapshot-poort; plus
-# venster + kill-switch voor niet-read-only checks. Synchroon, zoals /run: de
-# pagina komt terug zodra de check klaar is (of meteen, als een poort weigert).
+# venster + kill-switch voor niet-read-only checks. Zoals /run: de pagina komt
+# meteen terug met de uitkomst van een snelle check of een weigering; een langere
+# check loopt op de achtergrond verder (backend/achtergrond.py).
 # -----------------------------------------------------------------------------
 # -----------------------------------------------------------------------------
 # Ontdubbelen (backend/ontdubbel.py). PUUR ADMINISTRATIEF: niets wordt verwijderd,
@@ -1595,7 +1657,7 @@ def markeer_dubbel(request: Request, finding_id: str, hoofd_id: str = Form(...),
 @app.post("/targets/{target_id}/cf-patchstatus")
 def cf_patchstatus_ophalen(request: Request, target_id: int):
     try:
-        res = cfpatch.haal_op(target_id, door=f"ui:{auth.actor(request)}")
+        res = cfpatch.haal_op(target_id, door=auth.actor(request))
     except Exception as e:
         _log.warning("CF-patchstatus ophalen mislukt voor doel %s: %s", target_id, e)
         res = {"ok": False, "status": "interne fout, zie de log"}
@@ -1619,11 +1681,16 @@ def hertest_een_finding(request: Request, finding_id: str, terug: str = Form("")
     # door = ingelogde gebruiker; komt in finding_events én (via de middleware) in het actielogboek.
     if _vreemde_finding_id(finding_id):
         return RedirectResponse(_terug(terug, "hertest_f=fout:onbekende bevinding"), status_code=303)
-    res = hertest.hertest_finding(finding_id, door=auth.actor(request))
+    door = auth.actor(request)
+    taak = achtergrond.start(f"bevinding:{finding_id}", lambda: hertest.hertest_finding(finding_id, door=door))
+    if taak is None or not taak.klaar:
+        return RedirectResponse(_terug(terug, f"hertest_f={'gestart' if taak else 'loopt al'}|{finding_id}"),
+                                status_code=303)
+    res = taak.uitkomst
     if not res.get("ok"):
         return RedirectResponse(_terug(terug, f"hertest_f=fout:{res.get('fout', 'onbekend')}"),
                                 status_code=303)
-    return RedirectResponse(_terug(terug, f"hertest_f={res['resultaat']}|{finding_id}"),
+    return RedirectResponse(_terug(terug, f"hertest_f={res['resultaat']}|{res.get('finding_id', finding_id)}"),
                             status_code=303)
 
 
@@ -1701,7 +1768,10 @@ def scheduler_run_now():
     doelen = db.query("SELECT ip, doeltype, in_scope FROM targets WHERE gearchiveerd IS NOT TRUE")
     if not _heeft_vlan250_doel(doelen):
         return RedirectResponse("/?cyclus=geen-vlan250", status_code=303)
-    res = scheduler.run_cycle("handmatig")
+    taak = achtergrond.start("cyclus", lambda: scheduler.run_cycle("handmatig"))
+    if taak is not None and not taak.klaar:
+        return RedirectResponse("/?cyclus=gestart", status_code=303)
+    res = taak.uitkomst if taak else {"reden": scheduler.CYCLUS_BEZIG}
     # U5: een tweede klik terwijl er al een cyclus loopt, start niets.
     if (res or {}).get("reden") == scheduler.CYCLUS_BEZIG:
         return RedirectResponse("/?cyclus=bezig", status_code=303)
@@ -1813,7 +1883,7 @@ def view_target(request: Request, target_id: int):
     runs = db.query(
         """SELECT r.id, r.status, r.ai_oordeel, r.score, r.is_hertest, r.started_at,
                   r.finished_at, r.command, r.snapshot_id, r.cf_run_id, r.afbreek_reden,
-                  s.proxmox_snapname, s.rolled_back,
+                  s.proxmox_snapname, s.rolled_back, s.opgeruimd_at,
                   e.naam AS exploit_naam, e.destructiveness
            FROM attack_runs r
            JOIN exploit_catalog e ON e.id = r.exploit_id
@@ -1862,6 +1932,7 @@ def view_target(request: Request, target_id: int):
             "request": request,
             "t": t,
             "poort": _poort_status(t),
+            "venster_tekst": scheduler.venster_tekst(),
             "bevindingen": bevindingen,
             "herstel_per": herstel_per,
             "runs": runs,
@@ -1993,7 +2064,7 @@ def runs_lijst(request: Request, pagina: str = "1", status: str = "", doel: str 
     runs = db.query(
         f"""SELECT r.id, r.status, r.ai_oordeel, r.score, r.is_hertest, r.started_at,
                    r.finished_at, r.snapshot_id, r.afbreek_reden, r.target_id,
-                   s.proxmox_snapname, s.rolled_back,
+                   s.proxmox_snapname, s.rolled_back, s.opgeruimd_at,
                    t.ip, t.hostname, e.naam AS exploit_naam
             FROM attack_runs r
             JOIN targets t ON t.id = r.target_id

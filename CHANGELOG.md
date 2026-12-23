@@ -88,6 +88,37 @@ as release notes; the app shows them on *About & updates*.
   rollback, the target shows *Rollback failed* and its rollback point is kept until you check it.
 - **The automatic retest keeps to the limits of the cycle**: read-only unless
   `SCHEDULER_INCLUDE_DESTRUCTIVE` is on, inside the time window, and no check twice per cycle.
+- **Self-update and auto-deploy** wait until no run is in progress. An interrupted update no longer
+  stays "busy" forever and a request can be cancelled on *About & updates*. A failed update restores
+  the database into an empty schema and always starts the app again; a custom `WEB_PORT` is used for
+  the health check. Changed catalogue checks now reach existing installations (whether a check is
+  enabled stays as you set it), and the tool containers are rebuilt when their parts change.
+- **Start, Retest and Run cycle now** answer at once and do the work in the background.
+- **A target can be moved in or out of scope on its own page.** Adding an existing address again keeps
+  the fields you leave empty.
+- **Infrastructure modules** read large inventories and API answers completely. An answer that is
+  still too large is reported as incomplete instead of clean. A stopped segmentation measurement
+  keeps what it found and no longer counts as a grade, the SSH port you set is always tested, and a
+  target that never fits the time window is not retried in every window.
+- **Snapshots**: `ROLLBACK_POLICY=ask` now locks the target and keeps the snapshot until you decide.
+  `SNAPSHOT_PREFIX` is used for new snapshots too. A snapshot that was only removed is shown as
+  *cleaned up* instead of *rolled back*, also for archived targets, and a guest that does not start
+  after a rollback is shown on the target page.
+- **Report**: *confirmed by retest* only appears for findings that are resolved, and the trend no longer
+  compares with the same report in the other language.
+- **Notifications**: findings that arrive within the quiet period are sent together afterwards instead
+  of never; closing a finding or archiving a target also closes its problem; an engagement or weekly
+  notification survives an outage of the notification server or of the app.
+- **AI assessment** only looks at new and changed findings, and gives a run its verdict when all of
+  them are assessed.
+- **Retesting a duplicate** retests the main finding, so it is no longer reported as resolved by mistake.
+- **English interface and report**: all finding titles, check names, refusals and notes are translated,
+  and the CSV and JSON exports follow the language of the interface.
+- **Dashboard** shows the configured time window and subnets instead of the defaults.
+- **Smaller fixes**: one invalid address no longer stops the ClusterForge sync; a replaced software
+  version leaves the CVE list after the next scan; a domain without DNS records is reported as such;
+  web findings carry the port of the check; a scan stopped because the STOP state could not be read
+  says so; the target import counts only what was added.
 - **Cancel run** only accepts a run that is in progress. A request for a number that did not exist
   yet could stop a later run.
 - **ClusterForge sync** only fills in the VM type and pentest window of an existing target when they
