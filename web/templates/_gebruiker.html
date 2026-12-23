@@ -43,7 +43,7 @@
   {% if _koffie %}<a href="{{ _koffie }}" target="_blank" rel="noopener noreferrer" style="color:var(--gedempt)">{{ _t('balk.koffie') }}</a>{% endif %}
   {% if ui_thema is defined %}
   <form method="post" action="/thema" style="margin:0;display:flex;gap:4px;align-items:center">
-    <input type="hidden" name="terug" value="{{ request.url.path }}">
+    <input type="hidden" name="terug" value="{{ ui_terug() }}">
     <label for="themakeuze" style="color:var(--zwak)">{{ _t('thema.kies') }}</label>
     <select id="themakeuze" name="thema" style="font-size:11px;min-width:0;width:auto;padding:2px 4px">
       {% for th in ('donker', 'licht', 'systeem') %}<option value="{{ th }}"{% if th == ui_thema() %} selected{% endif %}>{{ _t('thema.' ~ th) }}</option>{% endfor %}
@@ -53,7 +53,7 @@
   {% endif %}
   {% if ui_talen is defined and ui_talen()|length > 1 %}
   <form method="post" action="/taal" style="margin:0;display:flex;gap:4px;align-items:center">
-    <input type="hidden" name="terug" value="{{ request.url.path }}">
+    <input type="hidden" name="terug" value="{{ ui_terug() }}">
     <label for="taalkeuze" style="color:var(--zwak)">{{ _t('taal.kies') }}</label>
     {# Webcheck 13-12 punt 13: subpagina's zetten select{min-width:320px}; hier vast klein
        houden zodat de taalkiezer niet uitrekt (inline wint van de paginastijl). #}

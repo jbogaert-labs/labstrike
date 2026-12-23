@@ -257,7 +257,7 @@ def _versie(tekst: str) -> str:
 
 # Adres -> versie (hash van de inhoud) van onze eigen bestanden, één keer bij het opstarten.
 _VERSIES = {f"/static/{naam}": hashlib.sha256((_STATIC / naam).read_bytes()).hexdigest()[:12]
-            for naam in ("thema.css", "app.js") if (_STATIC / naam).exists()}
+            for naam in ("thema.css", "app.js", "icoon.svg") if (_STATIC / naam).exists()}
 
 
 def _adres(pad: str) -> str:
@@ -287,10 +287,11 @@ def stijl_kop() -> Markup:
 
 
 def thema_kop() -> Markup:
-    """Alles wat elke pagina met een sjabloon in <head> nodig heeft: de stylesheets en
-    app.js. WAAROM hier en niet per sjabloon: op een pagina zonder app.js doet
+    """Alles wat elke pagina met een sjabloon in <head> nodig heeft: de stylesheets, het
+    icoon en app.js. WAAROM hier en niet per sjabloon: op een pagina zonder app.js doet
     data-bevestig niets, en dan stopt of wist een knop zonder iets te vragen."""
-    return stijl_kop() + Markup(f'\n  <script src="{_adres("/static/app.js")}" defer></script>')
+    return stijl_kop() + Markup(f'\n  <link rel="icon" type="image/svg+xml" href="{_adres("/static/icoon.svg")}">'
+                                f'\n  <script src="{_adres("/static/app.js")}" defer></script>')
 
 
 def logo_url() -> str:

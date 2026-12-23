@@ -71,6 +71,9 @@
     .h-opgelost { color: var(--ok); font-weight: 600; } .h-aanwezig { color: var(--krit); font-weight: 600; }
     .h-afgesloten_zonder, .h-niet { color: var(--muted); }
     .breek { page-break-before: always; }
+    /* Enkel op een klein scherm; de PDF verandert niet. */
+    @media screen and (max-width: 640px) { main { padding: 14px; } .schermbalk, .kpi { flex-wrap: wrap; }
+      table { display: block; overflow-x: auto; } code { overflow-wrap: anywhere; } }
     @media print { .schermbalk { display: none; } main { padding: 0; } }
   </style>
 </head>

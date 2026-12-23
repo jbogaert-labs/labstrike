@@ -26,6 +26,8 @@
     .e-kritiek { background: var(--rood-vlak-2); color: var(--rood-tekst); } .e-hoog { background: var(--rood-vlak); color: var(--rood-tekst-2); }
     .e-middel { background: var(--geel-vlak-2); color: var(--geel-tekst); } .e-laag { background: var(--blauw-vlak); color: var(--blauw-tekst-info); }
     .e-info { background: var(--grijs-vlak-2); color: var(--gedempt); }
+    /* Phone: a wide table scrolls in its own box, the page does not. */
+    @media (max-width: 640px) { table { display: block; overflow-x: auto; } code { overflow-wrap: anywhere; } input, select { max-width: 100%; } }
   </style>
 </head>
 <body>

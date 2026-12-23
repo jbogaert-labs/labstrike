@@ -36,7 +36,7 @@
 
   {% if weken %}
   <form method="get" action="/samenvatting" style="margin-top:10px">
-    <select name="week">
+    <select name="week" aria-label="{{ _t('alg.week') }}">
       {% for w in weken %}<option value="{{ w.week_start }}" {% if gekozen and w.week_start == gekozen.week_start %}selected{% endif %}>{{ _t('week.week_van', datum=w.week_start.strftime('%d-%m-%Y')) }}</option>{% endfor %}
     </select> <button>{{ _t('alg.toon') }}</button>
   </form>

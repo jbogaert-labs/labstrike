@@ -23,6 +23,8 @@
     .tabel-wrap { overflow-x: auto; }
     button, select { background: var(--kaart); color: var(--tekst); border: 1px solid var(--rand); border-radius: 6px; padding: 4px 8px; }
     .bladeren { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    /* Phone: a wide table scrolls in its own box, the page does not. */
+    @media (max-width: 640px) { table { display: block; overflow-x: auto; } code { overflow-wrap: anywhere; } label, input, select { max-width: 100%; } }
   </style>
 </head>
 <body>

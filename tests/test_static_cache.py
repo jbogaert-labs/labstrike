@@ -24,7 +24,7 @@ def client(monkeypatch):
 
 def test_adres_met_versie_mag_blijven(client):
     adressen = re.findall(r'(?:href|src)="(/static/[^"]+)"', str(uiterlijk.thema_kop()))
-    assert sorted(a.split("?")[0] for a in adressen) == ["/static/app.js", "/static/thema.css"]
+    assert sorted(a.split("?")[0] for a in adressen) == ["/static/app.js", "/static/icoon.svg", "/static/thema.css"]
     for a in adressen:
         r = client.get(a)
         assert r.status_code == 200

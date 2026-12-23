@@ -88,7 +88,7 @@
     .start ol { margin:8px 0; padding-left:22px; line-height:1.6; }
     .start code { overflow-wrap:anywhere; }
     .knop { display:inline-block; background:var(--accent); color:var(--accent-op); border-radius:6px; padding:8px 14px; font-weight:600; }
-    a { color:var(--link); text-decoration:none; } a:hover { text-decoration:underline; }
+    a { color:var(--link); text-decoration:none; } p a, li a, td a, .muted a, a:hover { text-decoration:underline; }
     /* Compacte inline triage-knoppen in de open-bevindingen-tabel. */
     form.triage { display:flex; gap:4px; align-items:center; flex-wrap:nowrap; }
     form.triage select, form.triage input { padding:3px 6px; font-size:12px; }
@@ -222,7 +222,7 @@
     {% if opdr %}
     <div class="banner" style="background:var(--blauw-vlak-5);color:var(--blauw-tekst);border-color:var(--blauw-rand)">
       {{ _t('idx.actieve_opdr') }}: <b>{{ opdr.naam }}</b> · scope {{ opdr.scope_subnets | join(', ') }}
-      · max {{ opdr.max_destructiveness }} · <a href="/opdrachten">{{ _t('idx.opdr_beheren') }}</a>
+      · max {{ opdr.max_destructiveness }} · <a style="text-decoration:underline" href="/opdrachten">{{ _t('idx.opdr_beheren') }}</a>
       {# Mag er nu iets draaien binnen de opdracht (tijd, dagvenster,
          toestemming)? Zo zie je naast de STOP-knop meteen waarom er niets loopt. #}
       {% set nu = opdracht_nu_open(opdr) %}
@@ -414,7 +414,7 @@
       <h2>{{ _t('idx.fasen_kop') }} <span class="muted">· {{ _t('idx.fasen_sub') }}</span></h2>
       {% set insc = targets | selectattr('in_scope') | list %}
       {% if insc %}
-      <div style="overflow-x:auto">
+      <div style="overflow-x:auto" tabindex="0" role="region" aria-label="{{ _t('idx.fasen_kop') }}">
       <table>
         <tr><th>{{ _t('alg.doel') }}</th>{% for f in fasen %}<th>{{ f|_w }}</th>{% endfor %}<th>{{ _t('idx.d_hertest') }}</th></tr>
         {% for t in insc %}
@@ -537,7 +537,7 @@
         {{ _t('idx.fouten', x=sweep.backoff.fouten_op_rij, y=sweep.max_fouten) }},
         {{ _t('idx.volgende') }} {% if sweep.backoff.volgende_poging %}{{ sweep.backoff.volgende_poging | bt }}{% else %}{{ _t('idx.volgende_ronde') }}{% endif %}.
         <form class="inline" action="/ai/sweep-hervat" method="post" style="display:inline">
-          <button type="submit" class="secondary" title="{{ _t('idx.backoff_title') }}">Reset backoff</button>
+          <button type="submit" class="secondary" title="{{ _t('idx.backoff_title') }}">{{ _t('idx.backoff_wissen') }}</button>
         </form>
       </div>
       {% elif sweep.interval_min %}
@@ -597,12 +597,12 @@
           <td>
             <form class="triage" action="/findings/{{ f.id }}/status" method="post"
                   data-bevestig="{{ _t('doel.status_bev') }}">
-              <select name="status">
+              <select name="status" aria-label="{{ _t('alg.status') }}">
                 {% for s in triage_statussen %}<option value="{{ s }}"{% if s == f.status %} selected{% endif %}>{{ s|_w }}{% if s in triage_afsluitend %} ({{ _t('doel.sluit') }}){% endif %}</option>{% endfor %}
               </select>
               <input name="notitie" placeholder="{{ _t('idx.reden') }}" size="10">
               {# Vervaldatum, enkel gebruikt bij 'Geaccepteerd risico'. #}
-              <input type="date" name="risico_tot" title="{{ _t('doel.risico_tot', n=risico_max_dagen) }}">
+              <input type="date" name="risico_tot" aria-label="{{ _t('alg.risico_tot') }}" title="{{ _t('doel.risico_tot', n=risico_max_dagen) }}">
               <button type="submit" class="secondary">{{ _t('doel.zet') }}</button>
             </form>
           </td>
@@ -636,14 +636,14 @@
           <td>
             <form class="triage" action="/findings/{{ f.id }}/status" method="post"
                   data-bevestig="{{ _t('doel.status_bev') }}">
-              <select name="status">
+              <select name="status" aria-label="{{ _t('alg.status') }}">
                 {# Voorselectie 'Buiten scope' (verplichte reden): dat is wat een verweesde
                    of buiten-scope bevinding meestal is. #}
                 {% for s in triage_statussen %}<option value="{{ s }}"{% if s == 'Buiten scope' %} selected{% endif %}>{{ s|_w }}{% if s in triage_afsluitend %} ({{ _t('doel.sluit') }}){% endif %}</option>{% endfor %}
               </select>
               <input name="notitie" placeholder="{{ _t('idx.reden') }}" size="10">
               {# Vervaldatum, enkel gebruikt bij 'Geaccepteerd risico'. #}
-              <input type="date" name="risico_tot" title="{{ _t('doel.risico_tot', n=risico_max_dagen) }}">
+              <input type="date" name="risico_tot" aria-label="{{ _t('alg.risico_tot') }}" title="{{ _t('doel.risico_tot', n=risico_max_dagen) }}">
               <button type="submit" class="secondary">{{ _t('doel.zet') }}</button>
             </form>
           </td>
@@ -719,7 +719,7 @@
     <section data-tab="doelen">
       <h2>{{ _t('idx.matrix_kop') }} <span class="muted">· {{ _t('idx.matrix_sub') }}</span></h2>
       {% if targets and exploits %}
-      <div style="overflow-x:auto">
+      <div style="overflow-x:auto" tabindex="0" role="region" aria-label="{{ _t('idx.matrix_kop') }}">
       <table class="matrix">
         <tr>
           <th class="tgt">{{ _t('alg.doel') }} \ Exploit</th>
@@ -848,7 +848,7 @@
                 <form action="/run" method="post" class="row" style="margin-top:6px"
                       data-bevestig="{{ _t('idx.start_bev', ip=t.ip) }}{% if t.doeltype == 'wegwerp' %} {{ _t('idx.start_wegwerp') }}{% else %} {{ _t('idx.start_prod') }}{% endif %}">
                   <input type="hidden" name="target_id" value="{{ t.id }}">
-                  <select name="exploit_id">
+                  <select name="exploit_id" aria-label="{{ _t('alg.aanval') }}">
                     {% for e in exploits %}<option value="{{ e.id }}">{{ e.naam|_w }}</option>{% endfor %}
                   </select>
                   <button type="submit" {% if licht %}disabled title="{{ _t('idx.licht') }}"{% elif not t.in_scope %}disabled title="{{ _t('doel.buiten_scope') }}"{% endif %}>{{ _t('doel.start') }}</button>
@@ -894,11 +894,11 @@
         <input name="rol" placeholder="{{ _t('idx.ph_rol') }}">
         <input name="proxmox_node" placeholder="{{ _t('idx.ph_node') }}" size="10">
         <input name="vm_id" placeholder="VMID" size="7">
-        <select name="vm_type" title="{{ _t('idx.vm_ct') }}">
+        <select name="vm_type" aria-label="{{ _t('idx.vm_ct') }}" title="{{ _t('idx.vm_ct') }}">
           <option value="qemu">qemu (VM)</option>
           <option value="lxc">lxc (CT)</option>
         </select>
-        <select name="doeltype" title="{{ _t('idx.doeltype_title') }}">
+        <select name="doeltype" aria-label="{{ _t('alg.doeltype') }}" title="{{ _t('idx.doeltype_title') }}">
           <option value="productie">{{ _t('idx.opt_prod') }}</option>
           <option value="wegwerp">{{ _t('idx.opt_wegwerp') }}</option>
         </select>
@@ -1000,7 +1000,7 @@
       <h2>{{ _t('idx.recente_runs') }} <span class="muted">· {{ _t('idx.laatste25') }} · <a href="/runs">{{ _t('idx.alle_runs') }}</a></span></h2>
       {% if runs %}
       <table>
-        <tr><th>{{ _t('alg.doel') }}</th><th>{{ _t('alg.aanval') }}</th><th>{{ _t('alg.status') }}</th><th>{{ _t('alg.snapshot') }}</th><th>{{ _t('alg.oordeel') }}</th><th>{{ _t('alg.score') }}</th><th>{{ _t('alg.wanneer') }}</th><th></th></tr>
+        <tr><th>{{ _t('alg.doel') }}</th><th>{{ _t('alg.aanval') }}</th><th>{{ _t('alg.status') }}</th><th>{{ _t('alg.snapshot') }}</th><th>{{ _t('alg.oordeel') }}</th><th>{{ _t('alg.score') }}</th><th>{{ _t('alg.wanneer') }}</th><td></td></tr>
         {% for r in runs %}
         <tr{% if r.status == 'bezig' %} class="live-row"{% endif %}>
           <td>{{ r.ip }}</td>

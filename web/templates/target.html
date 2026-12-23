@@ -22,7 +22,7 @@
   <style>
     body { font-family: system-ui, sans-serif; margin: 0; background: var(--pagina); color: var(--tekst); }
     main { max-width: 1100px; margin: 0 auto; padding: 16px; }
-    a { color: var(--link); text-decoration: none; } a:hover { text-decoration: underline; }
+    a { color: var(--link); text-decoration: none; } p a, li a, td a, .muted a, a:hover { text-decoration: underline; }
     section { background: var(--grijs-vlak-4); border: 1px solid var(--rand); border-radius: 8px; padding: 14px 16px; margin: 14px 0; }
     h1 { font-size: 20px; margin: 6px 0; }
     h2 { font-size: 15px; margin: 0 0 10px; color: var(--link); }
@@ -201,7 +201,7 @@
       {# Aanval starten vanaf hier: zelfde /run-route (alle poorten blijven gelden). #}
       <form action="/run" method="post" class="row" style="margin-top:10px">
         <input type="hidden" name="target_id" value="{{ t.id }}"><input type="hidden" name="terug" value="/targets/{{ t.id }}">
-        <select name="exploit_id">
+        <select name="exploit_id" aria-label="{{ _t('alg.aanval') }}">
           {% for e in exploits %}<option value="{{ e.id }}">{{ e.naam|_w }} ({{ e.destructiveness }})</option>{% endfor %}
         </select>
         <button type="submit" {% if editie_licht() %}disabled title="{{ _t('idx.licht') }}"{% elif poort.niveau == 'geblokkeerd' %}disabled title="{{ _t('doel.buiten_scope') }}"{% endif %}>{{ _t('doel.start') }}</button>
@@ -241,11 +241,11 @@
       <form id="bulkform" class="row bulkbalk" action="/targets/{{ t.id }}/bevindingen-bulk" method="post"
             data-bevestig="{{ _t('doel.bulk_bev') }}">
         <span class="muted"><b data-bulk-teller>0</b> {{ _t('doel.aangevinkt') }} →</span>
-        <select name="status">
+        <select name="status" aria-label="{{ _t('alg.status') }}">
           {% for s in triage_statussen %}<option value="{{ s }}">{{ s|_w }}{% if s in triage_afsluitend %} ({{ _t('doel.sluit') }}){% endif %}</option>{% endfor %}
         </select>
         <input name="notitie" placeholder="{{ _t('doel.reden_verplicht') }}" size="28">
-        <input type="date" name="risico_tot" title="{{ _t('doel.risico_tot', n=risico_max_dagen) }}">
+        <input type="date" name="risico_tot" aria-label="{{ _t('alg.risico_tot') }}" title="{{ _t('doel.risico_tot', n=risico_max_dagen) }}">
         <button type="submit" class="secondary" data-bulk-knop disabled>{{ _t('doel.zet_selectie') }}</button>
       </form>
       <table data-filter data-filter-gesloten>
@@ -302,7 +302,7 @@
             <form action="/findings/{{ f.id }}/opvolging" method="post">
               <input type="hidden" name="terug" value="/targets/{{ t.id }}">
               <input name="eigenaar" value="{{ f.eigenaar or '' }}" placeholder="{{ _t('doel.eigenaar') }}" size="10" maxlength="200">
-              <input type="date" name="deadline" value="{{ f.deadline.isoformat() if f.deadline else '' }}"{% if verlopen %} class="verlopen" title="{{ _t('doel.deadline_verlopen') }}"{% endif %}>
+              <input type="date" name="deadline" aria-label="{{ _t('alg.deadline') }}" value="{{ f.deadline.isoformat() if f.deadline else '' }}"{% if verlopen %} class="verlopen" title="{{ _t('doel.deadline_verlopen') }}"{% endif %}>
               <button type="submit" class="secondary">{{ _t('doel.bewaar') }}</button>
             </form>
             {% if verlopen %}<span class="verlopen-tekst">⏰ {{ _t('doel.deadline_verlopen') }}</span><br>{% endif %}
@@ -331,12 +331,12 @@
             <form action="/findings/{{ f.id }}/status" method="post"
                   data-bevestig="{{ _t('doel.status_bev') }}">
               <input type="hidden" name="terug" value="/targets/{{ t.id }}">
-              <select name="status">
+              <select name="status" aria-label="{{ _t('alg.status') }}">
                 {% for s in triage_statussen %}<option value="{{ s }}"{% if s == f.status %} selected{% endif %}>{{ s|_w }}{% if s in triage_afsluitend %} ({{ _t('doel.sluit') }}){% endif %}</option>{% endfor %}
               </select>
               <input name="notitie" placeholder="{{ _t('doel.reden_verplicht') }}" size="16">
               {# Vervaldatum, enkel gebruikt bij 'Geaccepteerd risico'. #}
-              <input type="date" name="risico_tot" title="{{ _t('doel.risico_tot2', n=risico_max_dagen) }}">
+              <input type="date" name="risico_tot" aria-label="{{ _t('alg.risico_tot') }}" title="{{ _t('doel.risico_tot2', n=risico_max_dagen) }}">
               <button type="submit" class="secondary">{{ _t('doel.zet') }}</button>
             </form>
             {% endif %}
@@ -465,9 +465,9 @@
       {% if runs | length > 1 %}
       <form method="get" action="/vergelijk" class="row" style="margin-top:8px">
         <span class="muted">{{ _t('doel.vergelijk_run') }}</span>
-        <select name="a">{% for r in runs %}<option value="{{ r.id }}" {% if loop.index == 2 %}selected{% endif %}>#{{ r.id }} {{ r.exploit_naam|_w }}</option>{% endfor %}</select>
+        <select name="a" aria-label="{{ _t('alg.oudste_run') }}">{% for r in runs %}<option value="{{ r.id }}" {% if loop.index == 2 %}selected{% endif %}>#{{ r.id }} {{ r.exploit_naam|_w }}</option>{% endfor %}</select>
         <span class="muted">{{ _t('doel.met') }}</span>
-        <select name="b">{% for r in runs %}<option value="{{ r.id }}">#{{ r.id }} {{ r.exploit_naam|_w }}</option>{% endfor %}</select>
+        <select name="b" aria-label="{{ _t('alg.nieuwste_run') }}">{% for r in runs %}<option value="{{ r.id }}">#{{ r.id }} {{ r.exploit_naam|_w }}</option>{% endfor %}</select>
         <button class="secondary">{{ _t('doel.vergelijk_runs') }}</button>
         <a href="/targets/{{ t.id }}/vergelijk">{{ _t('doel.nu_vs_30') }}</a>
       </form>
