@@ -23,5 +23,8 @@ def test_veiligheidsregels():
     assert "pg_dump" in t and "pg_restore --list" in t
     assert "umask 077" in t and 'chmod 600 "$doel"' in t and 'chmod 700 "$BACKUP_DIR"' in t
     assert "-name 'orchestrator-*.dump'" in t and "-maxdepth 1" in t
-    for verboden in ("rm -rf", "DROP ", "pg_restore -d", "--clean"):
+    for verboden in ("rm -rf", "--clean"):
         assert verboden not in t
+    # Inlezen en wissen enkel in de tijdelijke proefdatabase, nooit in de echte.
+    assert t.count("DROP DATABASE") == 1 and 'DROP DATABASE IF EXISTS \\"$p\\"' in t
+    assert t.count("pg_restore --exit-on-error") == 1 and 'p="${POSTGRES_DB}_proef"' in t

@@ -31,7 +31,10 @@ case "$*" in
     if [ -e "$TMPD/dump_kapot" ]; then printf 'rommel'; exit 0; fi
     printf 'PGDMP-goed'; exit 0 ;;
   *pg_restore*)
+    if [[ "$*" == *_proef* ]]; then cat >/dev/null; [ -e "$TMPD/proef_faalt" ] && exit 1; exit 0; fi
     inhoud=$(cat); [[ "$inhoud" == PGDMP-goed* ]] && exit 0 || exit 1 ;;
+  *" orchestrator "*)
+    mkdir -p "$TMPD/app/results"; tar -czf - -C "$TMPD/app" results; exit 0 ;;
 esac
 exit 0
 """
@@ -62,8 +65,9 @@ def _bestanden(box):
 def test_geslaagde_backup(box):
     code, err = _draai(box)
     assert code == 0 and "back-up ok" in err
-    (dump,) = _bestanden(box)
+    _merk, bestanden, dump = _bestanden(box)
     assert dump.startswith("orchestrator-") and dump.endswith(".dump")
+    assert bestanden.startswith("bestanden-") and bestanden.endswith(".tgz")
     p = box / "backup" / dump
     assert p.read_text() == "PGDMP-goed"
     assert stat.S_IMODE(p.stat().st_mode) == 0o600
@@ -100,6 +104,13 @@ def test_bewaartermijn(box):
     for blijft in ("iets-anders.dump", "orchestrator-notities.txt", "orchestrator-2026-11-25_0300.dump"):
         assert blijft in over
     assert len([n for n in over if n.endswith(".dump") and n.startswith("orchestrator-")]) == 2
+
+
+def test_mislukte_proefinlezing_is_een_fout(box):
+    (box / "proef_faalt").touch()
+    code, err = _draai(box)
+    assert code == 1 and "proefinlezing mislukt" in err
+    assert any(n.endswith(".dump") for n in _bestanden(box))         # the backup itself stays
 
 
 def test_niet_numerieke_termijn(box):

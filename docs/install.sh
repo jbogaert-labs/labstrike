@@ -191,6 +191,8 @@ fetch_files() {
     # The backup script is next to compose.yaml in the same release.
     fetch "${COMPOSE_URL%/*}/db-backup.sh" db-backup.sh 0755 \
         || warn "Could not download the backup script; the app works without it."
+    fetch "${COMPOSE_URL%/*}/db-restore.sh" db-restore.sh 0755 \
+        || warn "Could not download the restore script; the app works without it."
 }
 
 # Random hex ($1 = number of bytes) from the kernel; no openssl needed.

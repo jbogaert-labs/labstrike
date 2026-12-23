@@ -13,7 +13,7 @@ systemctl start pentest-backup.service       # maak er nu een
 ```
 
 Op Windows is er geen timer: draai `docker compose exec -T db pg_dump -U orchestrator -Fc orchestrator`
-in de installatiemap en bewaar de uitvoer.
+in de installatiemap en bewaar de uitvoer, samen met een kopie van het volume `results`.
 
 **Volledige stack:**
 
@@ -22,8 +22,19 @@ cp deploy/orchestrator-backup.service deploy/orchestrator-backup.timer /etc/syst
 systemctl daemon-reload && systemctl enable --now orchestrator-backup.timer
 ```
 
- `deploy/db-backup.sh` schrijft een gecontroleerde
-`pg_dump` naar `backup/` (600) en bewaart 14 dagen. Bewaar ook `config/`.
+Elke back-up bestaat uit twee bestanden in `backup/` (600), die 14 dagen blijven
+(`BACKUP_BEWAAR_DAGEN`):
+
+| Bestand | Inhoud |
+|---|---|
+| `orchestrator-<datum>.dump` | De database, gecontroleerd na het schrijven. |
+| `bestanden-<datum>.tgz` | `config/` en `results/`: instellingen, toestemmingsdocumenten, logo's en bewaarde auditaccounts. Zonder de sleutels hieronder, ruwe output van runs en gemaakte rapporten. |
+
+Eén keer per week (`BACKUP_PROEF_DAGEN`, 0 = nooit) leest het script de nieuwe back-up in een
+tijdelijke database in en wist die weer, zodat je weet dat ze terug te zetten is. *Over & updates*
+toont de datum van de laatste back-up. Een back-up op dezelfde schijf overleeft geen kapotte schijf:
+kopieer `backup/` regelmatig versleuteld naar een andere plaats.
+
 Elke eenklik-update maakt bovendien `backup/update-<tijd>/` (database, config zonder de
 sleutels hieronder, commit).
 
@@ -51,10 +62,27 @@ Contactgegevens die je uit het actielogboek wist, blijven in databaseback-ups to
 
 ## Terugzetten
 
-In de installatiemap (`/opt/pentest`, of de checkout van de volledige stack):
+Op de host, in de installatiemap (`/opt/pentest`):
 
 ```bash
-docker compose stop orchestrator
-docker compose exec -T db sh -c 'pg_restore --clean --if-exists --no-owner -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < backup/orchestrator-<datum>.dump
-docker compose up -d orchestrator
+./db-restore.sh backup/orchestrator-<datum>.dump
 ```
+
+Voor de volledige stack: `deploy/db-restore.sh backup/orchestrator-<datum>.dump`. Een installatie
+zonder het script krijgt het door het installatiecommando opnieuw te draaien.
+
+Het script bewaart eerst de huidige database (`backup/before-restore-<tijd>.dump`; wis die later
+zelf). Daarna leest het de back-up in een nieuwe database in en wisselt pas om als alles gelukt is.
+Tot slot laadt het het huidige schema en start het de app weer. Draai geen `pg_restore --clean` over
+de draaiende database: na een update kan dat oude en nieuwe gegevens door elkaar achterlaten.
+
+Bestanden, enkel als `results/` of `config/` verloren is:
+
+```bash
+mkdir -m 700 /tmp/files && tar -xzf backup/bestanden-<datum>.tgz -C /tmp/files
+docker compose cp /tmp/files/results/. orchestrator:/app/results/     # installatie met één regel
+docker compose run --rm migrate          # geeft de bestanden aan de gebruiker van de app
+```
+
+Voor de volledige stack kopieer je `results/` en `config/` uit die map over die in de checkout. Zet
+ook de sleutels terug (zie hierboven): zonder de kluissleutel zijn de bewaarde accounts onleesbaar.
