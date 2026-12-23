@@ -47,7 +47,7 @@ MIN_CONTRAST = 4.5
 LASTIGSTE_VLAK = {"donker": "#4a3a12", "licht": "#f9d2d2"}
 PAGINA = {"donker": "#0f1115", "licht": "#f3f5f8"}
 
-_CACHE_SEC = 10                     # een andere node ziet een wijziging binnen deze tijd
+_CACHE_SEC = 2                      # een andere node ziet een wijziging binnen deze tijd
 _cache: tuple[float, dict] | None = None
 _cache_slot = threading.Lock()
 

@@ -132,7 +132,6 @@ def test_stop_wacht_op_lopende_thread(monkeypatch):
 @db_nodig
 def test_lichte_scanronde_ruimt_eigen_wezen_op(monkeypatch, tmp_path):
     from backend import db
-    monkeypatch.setattr(lichtescans, "LOCKBESTAND", str(tmp_path / "l.lock"))
     sid = db.execute("INSERT INTO lichte_scans (soort, doel_sleutel, doel_naam, trigger) "
                      "VALUES ('docker', 'infra:999', 'wees', 'cli') RETURNING id")["id"]
     naam = "w-" + uuid.uuid4().hex[:6]

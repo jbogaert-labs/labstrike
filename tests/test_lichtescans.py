@@ -41,7 +41,6 @@ def _cfg(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "LICHTE_SCANS_VENSTERS", "45-60")
     monkeypatch.setattr(config, "LICHTE_SCANS_MIN_REST_MIN", 5)
     monkeypatch.setattr(config, "LICHTE_SCANS_MODULES", list(ls.SOORTEN))
-    monkeypatch.setattr(ls, "LOCKBESTAND", str(tmp_path / "licht.lock"))
 
 
 def _om(minuut, seconde=0):

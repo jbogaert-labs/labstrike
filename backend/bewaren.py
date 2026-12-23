@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import time
 
-from . import db
+from . import clusterslot, db
 from .config import config
 from .logging_setup import log
 
@@ -167,7 +167,18 @@ def aan() -> bool:
 
 def ruim_historiek() -> dict:
     """Eén opruimronde. Geeft {tabel: aantal gewiste rijen} terug, enkel wat er wegging.
-    Een groep die mislukt, houdt de andere niet tegen."""
+    Een groep die mislukt, houdt de andere niet tegen. Met twee nodes doet één van beide
+    het werk."""
+    slot = clusterslot.neem("bewaren")
+    if slot is None:
+        return {}
+    try:
+        return _ruim_historiek()
+    finally:
+        slot.geef_vrij()
+
+
+def _ruim_historiek() -> dict:
     uit: dict[str, int] = {}
     for naam, dagen, functie in (("logs", _dagen(config.BEWAAR_LOGS_DAGEN), _ruim_logs),
                                  ("vergelijk", _dagen(config.BEWAAR_VERGELIJK_DAGEN), _ruim_vergelijk),

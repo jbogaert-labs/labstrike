@@ -26,6 +26,7 @@ from . import db
 from . import proxmox
 from . import cleanup
 from . import clusterforge
+from . import clusterslot
 from . import findings as findings_mod
 from . import ai
 from . import rundiff
@@ -141,9 +142,16 @@ def execute_run(target: dict, exploit: dict, *, is_hertest: bool = False,
     slot = _doel_slot(target["id"])
     if not slot.acquire(blocking=False):
         return _blokkeer(target["id"], exploit["id"], f"GEBLOKKEERD: {BEZIG_REDEN}")
+    tussen_nodes = None
     try:
+        # Ook een andere node op dezelfde database mag nu niet op dit doel.
+        tussen_nodes = clusterslot.neem(f"doel-{target['id']}")
+        if tussen_nodes is None:
+            return _blokkeer(target["id"], exploit["id"], f"GEBLOKKEERD: {BEZIG_REDEN}")
         return _met_herstel(target, exploit, is_hertest=is_hertest, max_sec=max_sec)
     finally:
+        if tussen_nodes:
+            tussen_nodes.geef_vrij()
         slot.release()
 
 

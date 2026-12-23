@@ -119,7 +119,10 @@ def _lus() -> None:
                 _log.warning("opruimen mislukt: %s", e)
             # Los van de bestanden: een onleesbare map houdt de database niet tegen.
             if laatste == vandaag:
-                bewaren.ruim_historiek()
+                try:
+                    bewaren.ruim_historiek()
+                except Exception as e:
+                    _log.warning("historiek opruimen mislukt: %s", e)
         _stop.wait(3600)
 
 

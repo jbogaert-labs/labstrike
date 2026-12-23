@@ -22,12 +22,14 @@
 # =============================================================================
 from __future__ import annotations
 
+import contextlib
 import ipaddress
 import os
 import threading
 import time
 from datetime import datetime, timedelta, timezone
 
+from . import clusterslot
 from . import db
 from . import runner
 from . import hertest
@@ -221,6 +223,36 @@ def _al_gedraaid_dit_uur(nu: datetime) -> bool:
 # de eerste aan zou buiten het venster kunnen doorlopen.
 _cyclus_slot = threading.Lock()
 CYCLUS_BEZIG = "er loopt al een cyclus"
+# Hetzelfde slot tussen nodes (clusterslot.py); ook de lichte rondes nemen het.
+CLUSTER_NAAM = "cyclus"
+_cluster: clusterslot.Slot | None = None     # van de lopende cyclus of lichte ronde
+SLOT_KWIJT = "het slot is door een andere node overgenomen"
+
+
+@contextlib.contextmanager
+def werkslot():
+    """Het slot voor een cyclus of lichte ronde: eerst in dit proces, dan tussen de nodes.
+    Geeft True als het gelukt is, False als er al iets loopt."""
+    global _cluster
+    if not _cyclus_slot.acquire(blocking=False):
+        yield False
+        return
+    try:
+        _cluster = clusterslot.neem(CLUSTER_NAAM)
+        try:
+            yield _cluster is not None
+        finally:
+            slot, _cluster = _cluster, None
+            if slot:
+                slot.geef_vrij()
+    finally:
+        _cyclus_slot.release()
+
+
+def werkslot_kwijt() -> bool:
+    """Vóór elke volgende run: is het slot na een databaseovername bij een andere node?"""
+    slot = _cluster
+    return slot is not None and not slot.nog_van_ons()
 
 
 # -----------------------------------------------------------------------------
@@ -319,7 +351,7 @@ def _autonome_cyclus() -> None:
     try:
         if not _wacht_op_beurt():
             return
-        res = run_cycle("auto") or {}
+        res = run_cycle("auto", eenmaal_per_uur=True) or {}
         if res.get("reden") != CYCLUS_BEZIG:
             db.execute("UPDATE scheduler_control SET overgeslagen = 0, overgeslagen_sinds = NULL "
                        "WHERE id = 1 AND overgeslagen > 0")
@@ -327,18 +359,23 @@ def _autonome_cyclus() -> None:
         _cyclus_wacht.clear()
 
 
-def run_cycle(trigger: str = "auto") -> dict:
+UUR_GEDAAN = "de cyclus van dit uur is al gedraaid"
+
+
+def run_cycle(trigger: str = "auto", *, eenmaal_per_uur: bool = False) -> dict:
     """Neemt het cyclus-slot (zonder te wachten) en draait dan _run_cycle_met_log.
     Is er al een cyclus bezig, dan gebeurt er niets behalve een regel in het
     actielogboek, en krijg je {afgebroken: True, reden: CYCLUS_BEZIG} terug."""
-    if not _cyclus_slot.acquire(blocking=False):
-        _log.warning("cyclus (%s) niet gestart: %s", trigger, CYCLUS_BEZIG)
-        actielog.log_actie("scheduler.cyclus_geweigerd", resultaat=f"trigger={trigger}: {CYCLUS_BEZIG}")
-        return {"afgebroken": True, "runs": 0, "reden": CYCLUS_BEZIG}
-    try:
+    with werkslot() as vrij:
+        if not vrij:
+            _log.warning("cyclus (%s) niet gestart: %s", trigger, CYCLUS_BEZIG)
+            actielog.log_actie("scheduler.cyclus_geweigerd", resultaat=f"trigger={trigger}: {CYCLUS_BEZIG}")
+            return {"afgebroken": True, "runs": 0, "reden": CYCLUS_BEZIG}
+        # De andere node kan de cyclus van dit uur gedraaid hebben tussen de controle in de
+        # lus en dit slot. Nu we het slot hebben, is het antwoord definitief.
+        if eenmaal_per_uur and _al_gedraaid_dit_uur(datetime.now(timezone.utc)):
+            return {"afgebroken": True, "runs": 0, "reden": UUR_GEDAAN}
         return _run_cycle_met_log(trigger)
-    finally:
-        _cyclus_slot.release()
 
 
 def _run_cycle_met_log(trigger: str = "auto") -> dict:
@@ -470,6 +507,10 @@ def _doe_cyclus(trigger: str, log_id: int) -> dict:
                 _log.warning("kill-switch actief -> cyclus (%s) afgebroken na %s runs", trigger, n_runs)
                 _sluit_log(log_id, n_runs, n_findings, n_opgelost, afgebroken=True, reden="kill-switch")
                 return {"afgebroken": True, "runs": n_runs, "reden": "kill-switch"}
+            if werkslot_kwijt():
+                _log.warning("cyclus (%s) gestopt na %s runs: %s", trigger, n_runs, SLOT_KWIJT)
+                _sluit_log(log_id, n_runs, n_findings, n_opgelost, afgebroken=True, reden=SLOT_KWIJT)
+                return {"afgebroken": True, "runs": n_runs, "reden": SLOT_KWIJT}
             # Buiten het venster geraakt tijdens een lange cyclus? Netjes stoppen,
             # zodat we nooit buiten :45-:00 blijven aanvallen.
             # Ook stoppen als er te weinig tijd over is voor nog een run.

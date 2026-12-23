@@ -274,13 +274,15 @@ def proxy_gebruiker(scope) -> dict | None:
 # -----------------------------------------------------------------------------
 # Sessieversie: "alle sessies intrekken"
 # -----------------------------------------------------------------------------
-_SV_CACHE_SEC = 15
+# WHY 2 s and not longer: with two nodes a revoked session keeps working on the other node
+# until its cache expires. One small query per 2 s is nothing; 15 s was noticeable.
+_SV_CACHE_SEC = 2
 _sv_lock = threading.Lock()
 _sv_cache: tuple[float, int | None] = (0.0, None)
 
 
 def sessie_versie(vers: bool = False) -> int:
-    """Huidige sessieversie uit auth_status (15 s gecachet: de middleware vraagt dit
+    """Huidige sessieversie uit auth_status (2 s gecachet: de middleware vraagt dit
     bij elke request). DB onbereikbaar: laatst gekende waarde, anders 0. WAAROM niet
     fail-closed: zonder DB werkt het dashboard sowieso niet, en STOP moet blijven gaan."""
     global _sv_cache
@@ -331,7 +333,7 @@ def trek_sessies_in(door: str) -> int:
 # a random session id ('sid'); logout records it in ingetrokken_sessies and the
 # middleware refuses it from then on. A session without a valid sid (made before
 # this change) counts as expired: one extra login after the update, never a hole.
-_SID_CACHE_SEC = 15
+_SID_CACHE_SEC = 2
 _sid_lock = threading.Lock()
 _sid_ingetrokken: dict[str, float] = {}   # sid -> epoch until which it stays revoked
 _sid_geldig: dict[str, float] = {}        # sid -> time of the last "not revoked" answer
@@ -348,7 +350,7 @@ def _sid_ok(sid) -> bool:
 
 def sessie_ingetrokken(sid) -> bool:
     """Is this session revoked (or without a valid sid)? Revoked in this process =
-    immediately; the DB answer is cached for 15 s like the session version.
+    immediately; the DB answer is cached for 2 s like the session version.
     DB unreachable: only what this process knows. WHY not fail-closed: the
     dashboard does not work without the DB anyway, and the session version check
     makes the same choice."""
@@ -831,7 +833,7 @@ class AuthMiddleware:
         if gebruiker is not None and not pg and not verlopen:
             verlopen = await run_in_threadpool(sessie_ingetrokken, sessie.get("sid"))
         # V2: een lokaal account dat intussen uitgeschakeld of gewist is, verliest zijn
-        # sessie (binnen 15 s, zie lokale_accounts.actieve_rol). De rol komt vers uit de DB.
+        # sessie (binnen 2 s, zie lokale_accounts.actieve_rol). De rol komt vers uit de DB.
         if gebruiker is not None and not pg and not verlopen and gebruiker.get("via") == "lokaal":
             from starlette.concurrency import run_in_threadpool
             from . import lokale_accounts

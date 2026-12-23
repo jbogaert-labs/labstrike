@@ -92,7 +92,6 @@ def w(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "LICHTE_SCANS_MODULES", ["web"])
     monkeypatch.setattr(config, "LICHTE_SCANS_VENSTERS", "45-60")
     monkeypatch.setattr(ls, "_thread", _Leeft)
-    monkeypatch.setattr(ls, "LOCKBESTAND", str(tmp_path / "slot"))
     monkeypatch.setattr(ls, "_ruim_wezen_op", lambda: None)
     monkeypatch.setattr(ls, "_meld", lambda *a: None)
     monkeypatch.setattr(ls, "doelen", lambda soort: [
