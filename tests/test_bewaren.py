@@ -5,12 +5,13 @@
 #        (2) oude rijen gaan weg, recente blijven, over meer dan één blok;
 #        (3) wat nodig blijft, blijft: runs met een bevinding, fix, historiek, open
 #            snapshot of lopende opdracht, en de laatste geslaagde per doel en check;
-#        (4) een groep die faalt, houdt de andere niet tegen.
+#        (4) een groep die faalt, houdt de andere niet tegen, en een onleesbare map met
+#            ruwe output houdt de database niet tegen (en omgekeerd).
 # WAAROM: wissen kan niet ongedaan gemaakt worden.
 # =============================================================================
 import pytest
 
-from backend import bewaren, db
+from backend import bewaren, db, opruimen
 from backend.config import config
 
 
@@ -31,6 +32,7 @@ def doel(monkeypatch):
     db.execute("DELETE FROM webpentest_runs WHERE app = 'bewaren-test'")
     db.execute("DELETE FROM cve_cache WHERE cpe LIKE 'cpe:bewaren%%'")
     db.execute("DELETE FROM epss_cache WHERE cve_id LIKE 'CVE-1901-%%'")
+    db.execute("DELETE FROM app_instellingen WHERE sleutel LIKE 'gewist_tot_%%'")
 
 
 def _run(tid, dagen, status="geslaagd", **extra):
@@ -150,3 +152,30 @@ def test_fout_in_een_groep(monkeypatch):
     monkeypatch.setattr(bewaren, "_ruim_vergelijk", lambda d: {"run_diffs": 3})
     monkeypatch.setattr(bewaren, "_ruim_runs", lambda d: {"attack_runs": 0})
     assert bewaren.ruim_historiek() == {"run_diffs": 3}
+
+
+@pytest.mark.parametrize("stuk", ["ruim_ruwe_output", "ruim_historiek"])
+def test_bestanden_en_database_los_van_elkaar(monkeypatch, stuk):
+    gedaan = []
+
+    def ronde(naam):
+        def f():
+            gedaan.append(naam)
+            if naam == stuk:
+                raise PermissionError("kapot")
+        return f
+    monkeypatch.setattr(opruimen, "ruim_ruwe_output", ronde("ruim_ruwe_output"))
+    monkeypatch.setattr(bewaren, "ruim_historiek", ronde("ruim_historiek"))
+
+    class Stop:
+        rondes = 0
+
+        def is_set(self):
+            return self.rondes >= 2
+
+        def wait(self, _s):
+            self.rondes += 1
+    monkeypatch.setattr(opruimen, "_stop", Stop())
+    opruimen._lus()
+    ander = ({"ruim_ruwe_output", "ruim_historiek"} - {stuk}).pop()
+    assert gedaan.count(ander) == 1 and gedaan.count(stuk) == 2      # only the failed one again

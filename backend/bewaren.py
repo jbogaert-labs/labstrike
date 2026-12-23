@@ -25,6 +25,7 @@
 from __future__ import annotations
 
 import time
+from datetime import datetime
 
 from . import clusterslot, db
 from .config import config
@@ -85,6 +86,25 @@ def _in_blokken(tabel: str, datum: str, dagen: int, wis: str, params: dict | Non
         time.sleep(PAUZE_S)
 
 
+def _onthoud_grens(groep: str, dagen: int) -> None:
+    """Bewaart tot welk moment er gewist is, vóór het wissen begint. WAAROM: een run waarvan
+    de waarnemingen weg zijn, ziet er anders uit als een run die niets vond."""
+    db.execute(
+        """INSERT INTO app_instellingen (sleutel, waarde, gewijzigd_door)
+           VALUES (%s, (now() - make_interval(days => %s))::text, 'opruimen')
+           ON CONFLICT (sleutel) DO UPDATE SET gewijzigd_op = now(),
+               waarde = GREATEST(app_instellingen.waarde::timestamptz, EXCLUDED.waarde::timestamptz)::text""",
+        (f"gewist_tot_{groep}", dagen))
+
+
+def gewist_tot(groep: str) -> datetime | None:
+    """Runs van vóór dit moment kunnen gewist zijn (groep 'runs') of hun waarnemingen kwijt
+    zijn (groep 'vergelijk'). None = er is nooit iets gewist."""
+    r = db.query("SELECT waarde::timestamptz AS t FROM app_instellingen WHERE sleutel = %s",
+                 (f"gewist_tot_{groep}",))
+    return r[0]["t"] if r else None
+
+
 def _laatste(tabel: str, sleutel: str, voorwaarde: str = "TRUE") -> list[int]:
     return [r["id"] for r in db.query(
         f"SELECT max(id) AS id FROM {tabel} WHERE {voorwaarde} GROUP BY {sleutel}")]  # noqa: S608
@@ -128,6 +148,7 @@ def _ruim_logs(dagen: int) -> dict:
 
 
 def _ruim_vergelijk(dagen: int) -> dict:
+    _onthoud_grens("vergelijk", dagen)
     # De waarnemingen van de laatste geslaagde run per doel en check blijven: daarmee
     # vergelijkt de volgende.
     houd = {"houd": _laatste("attack_runs", "target_id, exploit_id", "status = 'geslaagd'")}
@@ -142,6 +163,7 @@ def _ruim_vergelijk(dagen: int) -> dict:
 
 
 def _ruim_runs(dagen: int) -> dict:
+    _onthoud_grens("runs", dagen)
     uit = {"attack_runs": _in_blokken(
         "attack_runs", "created_at", dagen,
         "DELETE FROM attack_runs r WHERE r.id = ANY(%(ids)s) AND r.id <> ALL(%(houd)s) "

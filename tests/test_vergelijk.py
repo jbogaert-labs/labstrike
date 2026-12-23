@@ -36,6 +36,11 @@ db_nodig = pytest.mark.skipif(os.environ.get("ORCH_TEST_DB") != "1",
 IP = "10.0.250.93"
 
 
+def _check():
+    # Read-only: a destructive check needs a disposable target and a snapshot.
+    return db.query("SELECT id FROM exploit_catalog WHERE destructiveness = 'read-only' ORDER BY id LIMIT 1")[0]["id"]
+
+
 def _run(tid, exploit, wanneer, bereikbaar=True):
     r = db.execute("""INSERT INTO attack_runs (target_id, exploit_id, status, created_at, doel_bereikbaar)
                       VALUES (%s, %s, 'geslaagd', %s, %s) RETURNING id""",
@@ -54,7 +59,8 @@ def test_runs_en_doel_over_tijd():
     db.execute("DELETE FROM findings WHERE host = %s", (IP,))
     tid = db.execute("""INSERT INTO targets (ip, hostname, in_scope) VALUES (%s, 'verg', FALSE)
                         ON CONFLICT (ip) DO UPDATE SET hostname = 'verg' RETURNING id""", (IP,))["id"]
-    ex = db.query("SELECT id FROM exploit_catalog ORDER BY id LIMIT 1")[0]["id"]
+    db.execute("DELETE FROM attack_runs WHERE target_id = %s", (tid,))     # of an earlier test run
+    ex = _check()
     t0 = datetime(2026, 11, 1, 12, tzinfo=timezone.utc)
     r1 = _run(tid, ex, t0)
     _f("F-verg-1", r1, ex)
@@ -84,10 +90,58 @@ def test_runs_en_doel_over_tijd():
 
 @db_nodig
 def test_ander_doel_geweigerd():
-    a = db.query("SELECT id, target_id FROM attack_runs ORDER BY id LIMIT 1")
+    tid1 = db.execute("""INSERT INTO targets (ip, hostname, in_scope) VALUES ('10.0.250.87', 'y', FALSE)
+                         ON CONFLICT (ip) DO UPDATE SET hostname = 'y' RETURNING id""")["id"]
     tid2 = db.execute("""INSERT INTO targets (ip, hostname, in_scope) VALUES ('10.0.250.94', 'x', FALSE)
                          ON CONFLICT (ip) DO UPDATE SET hostname = 'x' RETURNING id""")["id"]
-    ex = db.query("SELECT id FROM exploit_catalog ORDER BY id LIMIT 1")[0]["id"]
-    b = _run(tid2, ex, datetime.now(timezone.utc))
-    with pytest.raises(ValueError):
-        vergelijk.vergelijk_runs(a[0]["id"], b)
+    ex = _check()
+    a, b = _run(tid1, ex, datetime.now(timezone.utc)), _run(tid2, ex, datetime.now(timezone.utc))
+    with pytest.raises(ValueError, match="ander doel"):
+        vergelijk.vergelijk_runs(a, b)
+
+
+@db_nodig
+def test_opgeruimde_waarnemingen_zijn_geen_lege_run(monkeypatch):
+    """Retention removed what the old run saw. That run did not see 'nothing'."""
+    from backend import bewaren
+    config = bewaren.config          # another test reloads backend.config
+    wis = "DELETE FROM app_instellingen WHERE sleutel LIKE 'gewist_tot_%%'"
+    monkeypatch.setattr(config, "BEWAAR_LOGS_DAGEN", 0)
+    monkeypatch.setattr(config, "BEWAAR_RUNS_DAGEN", 0)
+    monkeypatch.setattr(config, "BEWAAR_VERGELIJK_DAGEN", 180)
+    db.execute(wis)
+    tid = db.execute("""INSERT INTO targets (ip, hostname, in_scope) VALUES ('10.0.250.95', 'opg', FALSE)
+                        ON CONFLICT (ip) DO UPDATE SET hostname = 'opg' RETURNING id""")["id"]
+    ex, nu = _check(), datetime.now(timezone.utc)
+    try:
+        oud, nieuw = _run(tid, ex, nu - timedelta(days=300)), _run(tid, ex, nu - timedelta(days=5))
+        leeg = _run(tid, ex, nu - timedelta(days=4))
+        _f("F-verg-opg", oud, ex)
+        db.execute("UPDATE findings SET last_seen_run = %s WHERE id = 'F-verg-opg'", (nieuw,))
+        for r in (oud, nieuw):
+            vergelijk.waarnemingen_opslaan(r, [{"id": "F-verg-opg", "severity": "HOOG"}], True)
+        assert not vergelijk.vergelijk_runs(oud, nieuw)["waarschuwingen"]
+        bewaren.ruim_historiek()
+        assert not db.query("SELECT 1 FROM run_waarnemingen WHERE run_id = %s", (oud,))
+        res = vergelijk.vergelijk_runs(oud, nieuw)
+        assert res["verschil"]["telling"]["nieuw"] == 0 and res["verschil"]["telling"]["ongewijzigd"] == 1
+        assert res["waarschuwingen"]
+        d = vergelijk.vergelijk_doel(tid, (nu - timedelta(days=290)).date(), (nu - timedelta(days=5)).date())
+        assert d["verschil"]["telling"]["nieuw"] == 0 and len(d["waarschuwingen"]) == 1
+        # A recent run that saw nothing stays a full comparison.
+        res = vergelijk.vergelijk_runs(nieuw, leeg)
+        assert res["verschil"]["telling"]["opgelost"] == 1 and not res["waarschuwingen"]
+        monkeypatch.setattr(config, "BEWAAR_RUNS_DAGEN", 200)
+        bewaren.ruim_historiek()
+        d = vergelijk.vergelijk_doel(tid, (nu - timedelta(days=290)).date(), (nu - timedelta(days=5)).date())
+        assert any("Oude runs zijn opgeruimd" in w for w in d["waarschuwingen"])
+        # A longer term later does not move the limit back.
+        grens = bewaren.gewist_tot("runs")
+        monkeypatch.setattr(config, "BEWAAR_RUNS_DAGEN", 900)
+        bewaren.ruim_historiek()
+        assert bewaren.gewist_tot("runs") == grens
+    finally:
+        db.execute("DELETE FROM findings WHERE id = 'F-verg-opg'")
+        db.execute("DELETE FROM attack_runs WHERE target_id = %s", (tid,))
+        db.execute("DELETE FROM targets WHERE id = %s", (tid,))
+        db.execute(wis)
