@@ -288,6 +288,22 @@ def test_pagina_zelf_met_update(client, monkeypatch, tmp_path):
     assert j["beheer"] == "zelf" and j["bezig"] and j["update"]["wachtend"] == "v99.0.0"
 
 
+def test_nu_controleren_vraagt_github_niet_bij_elke_klik(client, monkeypatch):
+    """De knop mag ook van een alleen-lezen gebruiker; een reeks klikken mag de 60 aanvragen
+    per uur van GitHub niet opmaken."""
+    gezien = _github(monkeypatch, [{"tag_name": "v99.0.0"}])
+    for _ in range(10):
+        r = client.post("/beheer/over/controleer", follow_redirects=False)
+        assert r.status_code == 303 and "gecontroleerd" in r.headers["location"]
+    assert len(gezien) == 1 and over.laatste_check()["laatste"] == "v99.0.0"
+    # Na MIN_NU_S kijkt de knop weer echt, ook al is het resultaat nog geen CACHE_S oud.
+    _github(monkeypatch, [{"tag_name": "v99.1.0"}])
+    over._cache["tijd"] -= over.MIN_NU_S + 1
+    client.post("/beheer/over/controleer")
+    assert over.laatste_check()["laatste"] == "v99.1.0"
+    assert 3600 / over.MIN_NU_S < 60
+
+
 def test_pagina_clusterforge_blokkeert_en_toont_stappen(client, monkeypatch):
     monkeypatch.setattr(config, "CLUSTERFORGE_INVENTORY_URL", "https://cf.lan/api/v1/pentest/nodes")
     monkeypatch.setattr(config, "UPDATE_BEHEER", "clusterforge")

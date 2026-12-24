@@ -180,7 +180,10 @@ python -m backend.lokale_accounts token-create <name> [--label x] | tokens <name
 - **MFA secret** is stored encrypted with the key in `GEHEIM_SLEUTEL_FILE` (see
   [configuration](configuration.md)). Back that key up together with the database.
 - **Role** comes from the account (`beheer` = admin or `lezen` = read-only), not from
-  Authentik groups. Disabling an account ends a running session within 2 s.
+  Authentik groups.
+- **Running sessions** of an account end within 2 s after `password`, `mfa-reset` or
+  `disable`, and do not come back after `enable`: sign in again. API tokens are separate:
+  they stay valid until `token-revoke` (and do not work while the account is disabled).
 - **Linking with Authentik** never happens by itself, not even when the names match. To link:
   sign in through Authentik, then enter the password and a fresh code of the local account
   on "Who am I". Linking grants no extra rights; the action log keeps `ui:<name>`

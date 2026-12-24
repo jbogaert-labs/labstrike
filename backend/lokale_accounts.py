@@ -32,6 +32,8 @@
 #   - Het TOTP-geheim staat versleuteld in de DB (geheimkluis.py), gebonden aan de
 #     accountnaam. Een kopie van de DB alleen geeft dus geen geldige codes.
 #   - Na LOKAAL_SLOT_POGINGEN fouten gaat het account op slot, zie "Slot" hieronder.
+#   - Een nieuw wachtwoord, een nieuw MFA-geheim of uitschakelen beëindigt de lopende
+#     sessies van het account, zie "Sessieversie" hieronder.
 #   - Namen: kleine letters, [a-z0-9._-], 2-64 tekens. Dezelfde naam als een
 #     Authentik-gebruiker betekent NIETS: koppelen gebeurt enkel expliciet (V4).
 # =============================================================================
@@ -48,6 +50,8 @@ import threading
 import time
 from contextlib import contextmanager
 from urllib.parse import quote
+
+import psycopg
 
 from . import db, geheimkluis, i18n
 # Op moduleniveau, net als auth.py: zo lezen beide hetzelfde config-object.
@@ -295,11 +299,41 @@ def _moet_bestaan(naam: str) -> str:
     return n
 
 
+# --- Sessieversie ---------------------------------------------------------------
+# Elke lokale login draagt het nummer van zijn account in de (ondertekende) cookie; de
+# middleware in auth.py weigert een sessie met een ander nummer. Het nummer gaat omhoog
+# bij een nieuw wachtwoord, een nieuw MFA-geheim en bij uitschakelen.
+# WAAROM: wie het wachtwoord of de MFA vervangt omdat een toestel of een cookie in
+# verkeerde handen kan zijn, wil dat wat al aangemeld is meteen stopt. En een account
+# dat uit en later weer aan gaat, mag zijn oude sessies niet terugkrijgen.
+# API-tokens staan hier los van: die trek je in met 'token-revoke'.
+# Lezen gebeurt met to_jsonb(...)->>'sessie_versie': bestaat de kolom nog niet
+# (db/schema.sql niet herladen na een update), dan is het nummer 0 in plaats van een
+# fout bij elke request.
+def _einde_sessies(naam: str):
+    """Voor db.execute(..., daarna=...): hoogt in dezelfde transactie als de wijziging de
+    sessieversie van het account op, zodat zijn lopende sessies eindigen (elders na
+    hooguit _ACTIEF_SEC).
+    WAAROM een savepoint: ook met een oud schema moet een nieuw wachtwoord lukken, want
+    lokale accounts zijn de noodtoegang."""
+    def daarna(conn, _rij) -> None:
+        try:
+            with conn.transaction():
+                conn.execute("UPDATE lokale_gebruikers SET sessie_versie = sessie_versie + 1 "
+                             "WHERE naam = %s", (naam,))
+        except psycopg.errors.UndefinedColumn:
+            _log.warning("column sessie_versie is missing (reload db/schema.sql): the running "
+                         "sessions of %s were not ended", naam)
+    return daarna
+
+
 def zet_wachtwoord(naam: str, wachtwoord: str) -> None:
-    """Nieuw wachtwoord; heft ook een tijdelijk slot op (de beheerder heeft het gezet)."""
+    """Nieuw wachtwoord; heft ook een tijdelijk slot op (de beheerder heeft het gezet).
+    Lopende sessies van het account eindigen."""
     n = _moet_bestaan(naam)
     db.execute("""UPDATE lokale_gebruikers SET wachtwoord_hash = %s, mislukt = 0, slot_tot = NULL,
-                  gewijzigd_op = now() WHERE naam = %s""", (hash_wachtwoord(wachtwoord), n))
+                  gewijzigd_op = now() WHERE naam = %s""", (hash_wachtwoord(wachtwoord), n),
+               daarna=_einde_sessies(n))
 
 
 def ontgrendel(naam: str) -> None:
@@ -309,18 +343,22 @@ def ontgrendel(naam: str) -> None:
 
 
 def nieuwe_mfa(naam: str) -> dict:
-    """Nieuw TOTP-geheim (telefoon kwijt). Het oude werkt meteen niet meer."""
+    """Nieuw TOTP-geheim (telefoon kwijt). Het oude werkt meteen niet meer, en lopende
+    sessies van het account eindigen."""
     n = _moet_bestaan(naam)
     geheim = nieuw_totp_geheim()
     db.execute("""UPDATE lokale_gebruikers SET totp_geheim = %s, laatste_totp_stap = NULL,
-                  gewijzigd_op = now() WHERE naam = %s""", (_versleutel_totp(n, geheim), n))
+                  gewijzigd_op = now() WHERE naam = %s""", (_versleutel_totp(n, geheim), n),
+               daarna=_einde_sessies(n))
     return {"naam": n, "totp_geheim": geheim, "otpauth": otpauth_uri(n, geheim)}
 
 
 def zet_uitgeschakeld(naam: str, uit: bool) -> None:
+    """Uitschakelen beëindigt de lopende sessies voorgoed: ze komen niet terug als het
+    account later weer aan gaat."""
     n = _moet_bestaan(naam)
     db.execute("UPDATE lokale_gebruikers SET uitgeschakeld = %s, gewijzigd_op = now() WHERE naam = %s",
-               (bool(uit), n))
+               (bool(uit), n), daarna=_einde_sessies(n) if uit else None)
     _vergeet_aantal()
 
 
@@ -424,14 +462,16 @@ def _mislukt(account_id: int) -> None:
 
 
 def inloggen(naam: str, wachtwoord: str, code: str, adres: str = "") -> dict:
-    """Controleer naam + wachtwoord + MFA-code. Geeft {'naam', 'rol'} terug of gooit
-    LoginFout. Wachtwoord en code worden altijd SAMEN gevraagd: zo kan niemand
-    eerst wachtwoorden raden en pas daarna aan de code beginnen.
+    """Controleer naam + wachtwoord + MFA-code. Geeft {'naam', 'rol', 'sessie_versie'}
+    terug of gooit LoginFout. Wachtwoord en code worden altijd SAMEN gevraagd: zo kan
+    niemand eerst wachtwoorden raden en pas daarna aan de code beginnen.
 
     - op slot: nog een beperkt aantal controles, zie "Slot" hierboven;
     - fout wachtwoord of foute code: teller +1, bij de grens op slot;
     - elke code werkt maar één keer: de stap wordt atomair vastgelegd, dus een
-      afgeluisterde of dubbel verstuurde code geeft geen tweede sessie.
+      afgeluisterde of dubbel verstuurde code geeft geen tweede sessie;
+    - de sessieversie komt uit dezelfde rij als het wachtwoord en het geheim die hier
+      gecontroleerd worden: wijzigen die intussen, dan geldt de nieuwe sessie niet.
     adres = het client-adres, enkel om tijdens een slot per adres te tellen."""
     wachtwoord = str(wachtwoord or "")
     try:
@@ -440,7 +480,9 @@ def inloggen(naam: str, wachtwoord: str, code: str, adres: str = "") -> dict:
         _gelijke_tijd(wachtwoord)
         raise LoginFout()
     rijen = db.query("""SELECT id, naam, rol, wachtwoord_hash, totp_geheim, uitgeschakeld, slot_tot,
-                               (slot_tot IS NOT NULL AND slot_tot > now()) AS op_slot
+                               (slot_tot IS NOT NULL AND slot_tot > now()) AS op_slot,
+                               coalesce((to_jsonb(lokale_gebruikers)->>'sessie_versie')::int, 0)
+                                   AS sessie_versie
                         FROM lokale_gebruikers WHERE naam = %s""", (n,))
     if not rijen or rijen[0]["uitgeschakeld"]:
         _gelijke_tijd(wachtwoord)
@@ -474,37 +516,41 @@ def inloggen(naam: str, wachtwoord: str, code: str, adres: str = "") -> dict:
         raise LoginFout()
     if herschrijf:
         _herschrijf_totp(rij, geheim)
-    return {"naam": ok["naam"], "rol": ok["rol"]}
+    return {"naam": ok["naam"], "rol": ok["rol"], "sessie_versie": rij["sessie_versie"]}
 
 
-# Korte cache voor de middleware: is een lokaal account nog actief, en met welke rol?
-# WAAROM: uitschakelen moet een lopende sessie snel beëindigen, maar niet elke
-# request een DB-query kosten. 2 s, zoals de sessieversie in auth.py.
+# Korte cache voor de middleware: is een lokaal account nog actief, met welke rol en
+# met welke sessieversie?
+# WAAROM: uitschakelen of een nieuw wachtwoord moet een lopende sessie snel beëindigen,
+# maar niet elke request een DB-query kosten. 2 s, zoals de sessieversie in auth.py.
 _ACTIEF_SEC = 2
-_actief_cache: dict[str, tuple[float, str | None]] = {}
+_actief_cache: dict[str, tuple[float, tuple[str, int] | None]] = {}
 
 
 class RolOnbekend(Exception):
     """De database antwoordt niet, dus of het account nog actief is, is niet te zeggen."""
 
 
-def actieve_rol(naam: str) -> str | None:
-    """Rol van een actief lokaal account, of None (bestaat niet of uitgeschakeld).
-    Bij een DB-fout: RolOnbekend. De aanroeper weigert dan het verzoek (fail-closed) maar
-    houdt de sessie: een korte storing is geen reden om iedereen uit te loggen."""
+def actieve_stand(naam: str) -> tuple[str, int] | None:
+    """(rol, sessieversie) van een actief lokaal account, of None (bestaat niet of
+    uitgeschakeld). Bij een DB-fout: RolOnbekend. De aanroeper weigert dan het verzoek
+    (fail-closed) maar houdt de sessie: een korte storing is geen reden om iedereen uit te
+    loggen."""
     nu = time.monotonic()
     hit = _actief_cache.get(naam)
     if hit and nu - hit[0] < _ACTIEF_SEC:
         return hit[1]
     try:
-        rijen = db.query("SELECT rol FROM lokale_gebruikers WHERE naam = %s AND NOT uitgeschakeld", (naam,))
-        rol = rijen[0]["rol"] if rijen else None
+        rijen = db.query("""SELECT rol, coalesce((to_jsonb(lokale_gebruikers)->>'sessie_versie')::int, 0)
+                                        AS sessie_versie
+                            FROM lokale_gebruikers WHERE naam = %s AND NOT uitgeschakeld""", (naam,))
+        stand = (rijen[0]["rol"], rijen[0]["sessie_versie"]) if rijen else None
     except Exception as e:
         raise RolOnbekend(type(e).__name__) from e
     if len(_actief_cache) > 1000:
         _actief_cache.clear()
-    _actief_cache[naam] = (nu, rol)
-    return rol
+    _actief_cache[naam] = (nu, stand)
+    return stand
 
 
 # V3: bestaat er minstens één actief lokaal account? Dan is er altijd een manier om in
@@ -638,7 +684,7 @@ def token_intrekken(naam: str, token_id: int) -> bool:
 def token_gebruiker(token: str) -> dict | None:
     """Gebruiker achter een geldig token (zelfde vorm als na een lokale login, plus
     'token'), of None: onbekend, ingetrokken, account uitgeschakeld, of DB-fout
-    (fail-closed). Gecachet per hash, 2 s, zoals actieve_rol."""
+    (fail-closed). Gecachet per hash, 2 s, zoals actieve_stand."""
     if not isinstance(token, str) or not _TOKEN_RE.match(token):
         return None
     h = _token_hash(token)

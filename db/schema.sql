@@ -1082,6 +1082,9 @@ CREATE INDEX IF NOT EXISTS idx_rapport_momenten_opdracht ON rapport_momenten (op
 --                       telt mislukt de nog toegelaten controles
 --   oidc_sub          : enkel gezet na EXPLICIET koppelen in "Mijn account" (V4),
 --                       nooit automatisch op naam of e-mail
+--   sessie_versie     : elke lokale login zet dit nummer in zijn (ondertekende) cookie; een
+--                       nieuw wachtwoord, een nieuw MFA-geheim of uitschakelen hoogt het op,
+--                       waarna de bestaande sessies van dit account niet meer gelden
 -- Idempotent.
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS lokale_gebruikers (
@@ -1099,6 +1102,9 @@ CREATE TABLE IF NOT EXISTS lokale_gebruikers (
     aangemaakt_op     TIMESTAMPTZ NOT NULL DEFAULT now(),
     gewijzigd_op      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- Sessies van vóór deze kolom dragen geen nummer en gelden als versie 0: niemand wordt
+-- door de update zelf uitgelogd.
+ALTER TABLE lokale_gebruikers ADD COLUMN IF NOT EXISTS sessie_versie INT NOT NULL DEFAULT 0;
 
 -- -----------------------------------------------------------------------------
 -- lokale_api_tokens: API-tokens per lokaal account

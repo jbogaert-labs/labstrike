@@ -245,9 +245,11 @@ def _ip_in(ip: str | None, netten) -> bool:
     return False
 
 
-def _bearer_lokaal(scope) -> str | None:
+def bearer_lokaal(scope) -> str | None:
     """Het orl_-token uit 'Authorization: Bearer orl_...', of None (geen of een ander
-    Bearer-token, zoals dat van /metrics: dat handelt zijn eigen route af)."""
+    Bearer-token, zoals dat van /metrics: dat handelt zijn eigen route af).
+    Ook webbeveiliging.py leest het token hiermee: wat de cross-site controle als token
+    doorlaat, moet de AuthMiddleware ook als token behandelen."""
     for k, v in scope.get("headers") or []:
         if k.lower() == b"authorization":
             waarde = v.decode("latin-1").strip()
@@ -811,7 +813,7 @@ class AuthMiddleware:
         # V5: API-token van een lokaal account (Authorization: Bearer orl_...). Geldt
         # enkel voor deze request, nooit in de cookie. Een ongeldig orl_-token = 401,
         # nooit stil doorvallen naar een andere login.
-        tk = _bearer_lokaal(scope)
+        tk = bearer_lokaal(scope)
         if tk is not None:
             from starlette.concurrency import run_in_threadpool
             from . import lokale_accounts
@@ -843,12 +845,17 @@ class AuthMiddleware:
         if gebruiker is not None and not pg and not verlopen:
             verlopen = await run_in_threadpool(sessie_ingetrokken, sessie.get("sid"))
         # V2: een lokaal account dat intussen uitgeschakeld of gewist is, verliest zijn
-        # sessie (binnen 2 s, zie lokale_accounts.actieve_rol). De rol komt vers uit de DB.
+        # sessie (binnen 2 s, zie lokale_accounts.actieve_stand). De rol komt vers uit de DB.
+        # Ook een sessie van vóór een nieuw wachtwoord, een nieuw MFA-geheim of het
+        # uitschakelen van het account geldt niet meer: haar 'av' is dan ouder dan de
+        # sessieversie van het account. Sessies zonder 'av' (van vóór deze controle)
+        # gelden als versie 0.
         if gebruiker is not None and not pg and not verlopen and gebruiker.get("via") == "lokaal":
             from starlette.concurrency import run_in_threadpool
             from . import lokale_accounts
             try:
-                rol = await run_in_threadpool(lokale_accounts.actieve_rol, str(gebruiker.get("gebruikersnaam") or ""))
+                stand = await run_in_threadpool(lokale_accounts.actieve_stand,
+                                                str(gebruiker.get("gebruikersnaam") or ""))
             except lokale_accounts.RolOnbekend:
                 # De database is even weg: niets tonen, maar de sessie wel houden. Vroeger
                 # was iedereen met een lokaal account na een korte storing uitgelogd.
@@ -859,10 +866,10 @@ class AuthMiddleware:
                 await _stuur_pagina(scope, receive, send, _tt(taal, "auth.storing"), _tt(taal, "auth.storing_uitleg") + _STOP_FORM
                               + _terug(taal, "/"), 503, taal)
                 return
-            if rol is None:
+            if stand is None or _sessie_getal(sessie.get("av")) != stand[1]:
                 verlopen = True
-            elif rol != gebruiker.get("rol"):
-                gebruiker = {**gebruiker, "rol": rol}
+            elif stand[0] != gebruiker.get("rol"):
+                gebruiker = {**gebruiker, "rol": stand[0]}
                 sessie["gebruiker"] = gebruiker
         if gebruiker and not verlopen:
             # Rollen: een alleen-lezen-gebruiker mag kijken, niet wijzigen.
@@ -1237,6 +1244,8 @@ async def lokaal_login(request: Request):
     request.session["login_ts"] = time.time()
     request.session["sid"] = nieuwe_sid()   # deep scan 20-12: revocable on logout
     request.session["sv"] = await run_in_threadpool(sessie_versie, True)
+    # Sessieversie van het account, uit dezelfde rij als het gecontroleerde wachtwoord.
+    request.session["av"] = acc["sessie_versie"]
     _log.info("lokale login: %s", acc["naam"])
     return RedirectResponse(bestemming, status_code=303)
 

@@ -51,7 +51,7 @@ def _code(info, delta=0):
 
 def test_juist_en_eenmalig(acc):
     code = _code(acc)
-    assert la.inloggen(acc["naam"], W, code) == {"naam": acc["naam"], "rol": "beheer"}
+    assert la.inloggen(acc["naam"], W, code) == {"naam": acc["naam"], "rol": "beheer", "sessie_versie": 0}
     with pytest.raises(la.LoginFout):
         la.inloggen(acc["naam"], W, code)              # zelfde code nog eens
     assert la.zoek(acc["naam"])["laatste_login"] is not None
