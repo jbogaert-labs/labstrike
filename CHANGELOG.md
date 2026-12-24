@@ -17,6 +17,13 @@ as release notes; the app shows them on *About & updates*.
 - **CVE look-up** also covers the versions found by the infrastructure tests (SSH, Docker, Nginx Proxy
   Manager and others); their reports kept showing "not looked up yet".
 
+### Security
+
+- **Local accounts**: a new password (`password`), a new MFA secret (`mfa-reset`) or disabling an
+  account ends the sessions of that account that are already signed in, within 2 seconds. They do not
+  come back when the account is enabled again. API tokens are separate and stay valid until
+  `token-revoke`. The update itself signs nobody out.
+
 ## [0.12.0] - 2026-12-23
 
 The app is now called LabStrike. This release makes the one-line install calmer and more complete
