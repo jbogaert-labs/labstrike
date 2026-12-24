@@ -9,7 +9,8 @@
 #        (4) a sign-in that was checked against the old password does not survive the
 #            change that happened in between;
 #        (5) with a database that does not have the column yet, changing the password
-#            and signing in keep working.
+#            and signing in keep working;
+#        (6) the role of a session that stays valid still follows the account.
 # WHY:   the session is a signed cookie. Whoever replaces the password or the MFA
 #        secret of an account expects that what is signed in stops.
 # =============================================================================
@@ -111,6 +112,17 @@ def test_sessie_komt_niet_terug_na_uit_en_inschakelen(client, maak):  # noqa: F8
     la.zet_uitgeschakeld(acc["naam"], False)
     _elders()
     assert _browser(client, nieuw).get("/ik").status_code == 200
+
+
+def test_rol_volgt_het_account_zonder_opnieuw_inloggen(client, maak):  # noqa: F811
+    acc = maak()
+    sessie = _inloggen(client, acc)
+    assert _browser(client, sessie).post("/x-bestaat-niet").status_code == 404
+    db.execute("UPDATE lokale_gebruikers SET rol = 'lezen' WHERE naam = %s", (acc["naam"],))
+    _elders()
+    r = _browser(client, sessie).post("/x-bestaat-niet")
+    assert r.status_code == 403 and "Alleen-lezen" in r.text    # read-only from the next request
+    assert _browser(client, sessie).get("/ik").status_code == 200    # and still signed in
 
 
 def test_sessie_van_voor_de_update_blijft_geldig(client, maak):  # noqa: F811
