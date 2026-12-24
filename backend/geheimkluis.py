@@ -280,3 +280,13 @@ def hint(waarde: str | None) -> str:
     if not waarde:
         return ""
     return "••••" + waarde[-4:] if len(waarde) >= 8 else "•••• (kort)"
+
+
+def verberg_hints(doelen) -> None:
+    """Voor wie niet mag beheren: de hint zegt enkel nog DAT er een geheim bewaard is.
+    WAAROM: de laatste tekens helpen de beheerder het bewaarde geheim te herkennen; een
+    alleen-lezen gebruiker heeft ze niet nodig en hoort geen deel van een wachtwoord te
+    zien. None in de lijst (geen doel in bewerking) mag."""
+    for d in doelen:
+        if d and d.get("hint"):
+            d["hint"] = "••••"

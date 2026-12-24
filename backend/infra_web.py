@@ -14,7 +14,8 @@
 # VEILIG: elke POST vraagt beheerrechten als login aan staat (middleware + tweede slot
 #        hier) en komt in het actielogboek. Dat bewaart formuliervelden, maar velden
 #        met soort "geheim" worden altijd als *** gelogd (actielog._veld_geheim, PT-03).
-#        Geheimen worden nooit teruggetoond; de pagina toont enkel de laatste 4 tekens.
+#        Geheimen worden nooit teruggetoond; de pagina toont enkel de laatste 4 tekens,
+#        en die enkel aan wie mag beheren.
 # =============================================================================
 from __future__ import annotations
 
@@ -23,7 +24,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 
-from . import auth, foutpagina, i18n, infrakern as k, webbeveiliging
+from . import auth, foutpagina, geheimkluis, i18n, infrakern as k, webbeveiliging
 from . import infra_segmentatie  # noqa: F401  (registreert de module)
 from . import infra_docker  # noqa: F401  (registreert de module)
 from . import infra_ssh  # noqa: F401  (registreert de module)
@@ -106,8 +107,11 @@ def modulepagina(request: Request, slug: str, ok: str = "", fout: str = "", bewe
         return foutpagina.niet_gevonden(request, "onbekende module")
     k.ruim_wezen_op()
     b = k.get_doel(bewerk) if bewerk else None
+    per_doel = k.per_doel(slug)
+    if not _mag(request):
+        geheimkluis.verberg_hints([*per_doel, b])
     return TEMPLATES.TemplateResponse(request, "infra_module.html", {
-        "request": request, "m": m, "per_doel": k.per_doel(slug), "runs": k.runs(slug, 30),
+        "request": request, "m": m, "per_doel": per_doel, "runs": k.runs(slug, 30),
         "bezig": k.bezig(), "allowlist": m.allowlist(), "bewerk": b if b and b["module"] == slug else None,
         "max_verbindingen": config.INFRA_MAX_VERBINDINGEN, "ok": ok[:200], "fout": fout[:300]})
 
