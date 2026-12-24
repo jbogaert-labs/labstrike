@@ -7,6 +7,16 @@ as release notes; the app shows them on *About & updates*.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Automatic retest**: it now stops when the time window closes. Checks that no longer fit are skipped
+  and listed with the reason; before, a check could still start with no time left.
+- **MariaDB database test**: roles and the locked system account `mariadb.sys` are no longer reported as
+  accounts without a password, which gave a healthy server a bad grade.
+- **PostgreSQL 18 database test**: `log_connections` is read correctly in its new list form.
+- **CVE look-up** also covers the versions found by the infrastructure tests (SSH, Docker, Nginx Proxy
+  Manager and others); their reports kept showing "not looked up yet".
+
 ## [0.12.0] - 2026-12-23
 
 The app is now called LabStrike. This release makes the one-line install calmer and more complete

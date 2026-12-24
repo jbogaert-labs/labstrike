@@ -14,6 +14,7 @@
 #        (429/5xx, sleutel, paginering) bepalen of we NVD overbelasten of iets
 #        lekken. cve.py stond op 64 %.
 # =============================================================================
+import json
 import os
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -199,3 +200,25 @@ def test_kapotte_ronde_doodt_de_lus_niet(monkeypatch):
         cve._status.clear()
         cve._status.update(origineel)
     assert gezien == [{"cpe_ok": 1}]
+
+
+@db_nodig
+def test_ronde_neemt_ook_versies_uit_infra_scans(monkeypatch):
+    """Een infra-scan (SSH, Docker, NPM, ...) zet zijn versies in cve_cache; zonder deze bron
+    vroeg geen enkele ronde ze op en bleef het rapport op 'nog niet opgezocht' staan."""
+    from backend import db
+    cpe = f"cpe:2.3:a:infra{uuid.uuid4().hex[:6]}:openssh:9.6:*:*:*:*:*:*:*"
+    monkeypatch.setattr(config, "CVE_MAX_CPE_PER_RONDE", 500)
+    run = db.execute("INSERT INTO infra_runs (module, doel_naam, profiel, status, bevestigd_naam, software) "
+                     "VALUES ('ssh', 'nep', 'licht', 'klaar', 'nep', %s::jsonb) RETURNING id",
+                     (json.dumps([{"product": "OpenSSH", "versie": "9.6", "cpe": cpe},
+                                  {"product": "zonder", "versie": "1", "cpe": None}]),))["id"]
+    db.execute("INSERT INTO cve_cache (cpe) VALUES (%s) RETURNING cpe", (cpe,))
+    try:
+        nep = NepExtern({})
+        cve.ronde(nep)
+        assert cpe in nep.gevraagd
+        assert db.query("SELECT status FROM cve_cache WHERE cpe = %s", (cpe,))[0]["status"] == "ok"
+    finally:
+        db.execute("DELETE FROM infra_runs WHERE id = %s RETURNING id", (run,))
+        db.execute("DELETE FROM cve_cache WHERE cpe = %s RETURNING cpe", (cpe,))

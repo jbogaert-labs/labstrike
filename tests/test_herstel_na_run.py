@@ -175,11 +175,33 @@ def test_hertest_target_volgt_enkel_en_max_sec(monkeypatch):
     gedraaid = []
     monkeypatch.setattr(hertest.runner, "execute_run", lambda t, e, **k: gedraaid.append((e["id"], k)) or {
         "status": "geslaagd", "run_id": 1, "opgeloste_findings": []})
-    hertest.hertest_target(1, lees_cf=False, enkel={"EXP-b"}, max_sec=lambda: 90)
-    assert gedraaid == [("EXP-b", {"is_hertest": True, "max_sec": 90})]
+    hertest.hertest_target(1, lees_cf=False, enkel={"EXP-b"}, max_sec=lambda: 300)
+    assert gedraaid == [("EXP-b", {"is_hertest": True, "max_sec": 300})]
     gedraaid.clear()
     hertest.hertest_target(1, lees_cf=False)        # de knop: alles, zonder tijdslimiet
     assert gedraaid == [("EXP-a", {"is_hertest": True}), ("EXP-b", {"is_hertest": True})]
+
+
+def test_autonome_hertest_stopt_als_het_venster_sluit(monkeypatch):
+    """De tijd wordt vóór elke check opnieuw bekeken, ook bij read-only checks: een doel met
+    veel open bevindingen startte anders nog checks na het einde van het venster."""
+    monkeypatch.setattr(hertest, "open_findings_exploits", lambda t: ["EXP-a", "EXP-b", "EXP-c"])
+    monkeypatch.setattr(hertest.db, "query", lambda sql, p=(): [
+        {"id": 1, "enabled": True, "destructiveness": "read-only"} | ({"id": p[0]} if "catalog" in sql else {})])
+    monkeypatch.setattr(scheduler, "killswitch_actief", lambda: False)
+    monkeypatch.setattr(config, "SCHEDULER_MIN_REST_MIN", 3)
+    rest = {"nu": 400}
+    gedraaid = []
+
+    def run(t, e, **k):
+        gedraaid.append((e["id"], k["max_sec"]))
+        rest["nu"] = max(0, rest["nu"] - 230)
+        return {"status": "geslaagd", "run_id": 1, "opgeloste_findings": []}
+    monkeypatch.setattr(hertest.runner, "execute_run", run)
+    uit = hertest.hertest_target(1, lees_cf=False, max_sec=lambda: rest["nu"])
+    assert gedraaid == [("EXP-a", 400)]             # 170 s over: minder dan 3 minuten
+    assert [(r["exploit_id"], r["status"], r.get("reden_code")) for r in uit["hertest_runs"][1:]] == [
+        ("EXP-b", "overgeslagen", "venster"), ("EXP-c", "overgeslagen", "venster")]
 
 
 # ---------------------------------------------------------------- (7) met DB

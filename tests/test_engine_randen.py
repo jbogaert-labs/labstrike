@@ -123,7 +123,7 @@ def test_exitcode_en_lege_uitvoer(monkeypatch, omgeving):
     assert omgeving.logregels[-1][1]["resultaat"] == "exit 124"
 
 
-@pytest.mark.parametrize("max_sec, verwacht", [(None, 600), (5, 30), (120, 120), (9999, 600)])
+@pytest.mark.parametrize("max_sec, verwacht", [(None, 600), (0, 30), (5, 30), (120, 120), (9999, 600)])
 def test_time_out_begrensd(monkeypatch, omgeving, max_sec, verwacht):
     c = NepContainer()
     _met_container(monkeypatch, c)
