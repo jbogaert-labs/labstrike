@@ -52,6 +52,11 @@ _SEMVER = re.compile(r"^v?(\d{1,6})\.(\d{1,6})\.(\d{1,6})(?:-([0-9A-Za-z.-]{1,40
 # Hoe lang een release-check geldig blijft (s): opnieuw drukken binnen dit venster
 # vraagt GitHub niets opnieuw (rate-limit 60/uur zonder token).
 CACHE_S = 15 * 60
+# De knop "Nu controleren" slaat dat venster over, maar vraagt GitHub hooguit één keer per
+# MIN_NU_S opnieuw. WAAROM: elke ingelogde gebruiker mag die knop gebruiken, ook
+# alleen-lezen. Zonder rem maakt een reeks klikken (of een script) de 60 aanvragen per
+# uur op, en geeft de controle daarna voor iedereen een fout.
+MIN_NU_S = 120
 # Hoeveel tekens release-notes we tonen (een lange changelog breekt anders de pagina).
 MAX_NOTES = 8000
 # Een verzoek dat na zoveel seconden nog niet opgepikt is: host-updater draait niet.
@@ -312,6 +317,14 @@ def release_check(forceer: bool = False) -> dict:
     with _cache_slot:
         _cache.update({"tijd": nu, "data": uit})
     return uit
+
+
+def controleer_nu() -> dict:
+    """De knop "Nu controleren": zoals release_check(forceer=True), maar binnen MIN_NU_S na
+    de vorige controle komt dat resultaat terug. De pagina toont wanneer het opgehaald is."""
+    with _cache_slot:
+        vers = "data" in _cache and _cache.get("tijd", 0) > time.time() - MIN_NU_S
+    return release_check(forceer=not vers)
 
 
 def laatste_check() -> dict | None:

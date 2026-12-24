@@ -16,6 +16,8 @@ as release notes; the app shows them on *About & updates*.
 - **PostgreSQL 18 database test**: `log_connections` is read correctly in its new list form.
 - **CVE look-up** also covers the versions found by the infrastructure tests (SSH, Docker, Nginx Proxy
   Manager and others); their reports kept showing "not looked up yet".
+- **About & updates**: *Check now* asks the release source at most once every two minutes. Pressing it
+  again sooner shows the previous result.
 
 ### Security
 

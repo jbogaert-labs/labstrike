@@ -118,8 +118,9 @@ def api_updatelog(request: Request, vanaf: int = 0):
 
 @router.post("/beheer/over/controleer")
 def over_controleer():
-    """Nu op GitHub Releases kijken. Mag iedereen die ingelogd is: het leest enkel."""
-    r = over.release_check(forceer=True)
+    """Nu op GitHub Releases kijken. Mag iedereen die ingelogd is: het leest enkel, en
+    over.controleer_nu() begrenst hoe vaak GitHub echt gevraagd wordt."""
+    r = over.controleer_nu()
     return _terug("over.melding.gecontroleerd" if r.get("ok") else "over.melding.fout", r.get("ok"))
 
 
