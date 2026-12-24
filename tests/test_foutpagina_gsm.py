@@ -36,8 +36,8 @@ def test_alle_pagina_zonder_sjabloon(taal):
 
 
 @pytest.mark.parametrize("taal,link", [
-    ("en", "https://docs.jbogaert.be/pentest/install/#first-steps"),
-    ("nl", "https://docs.jbogaert.be/pentest/nl/install/#eerste-stappen")])
+    ("en", "https://docs.jbogaert.be/labstrike/install/#first-steps"),
+    ("nl", "https://docs.jbogaert.be/labstrike/nl/install/#eerste-stappen")])
 def test_vergrendeld_linkt_naar_de_documentatie(monkeypatch, taal, link):
     monkeypatch.setattr(auth, "vergrendeld", lambda *a, **k: True)
     c = TestClient(main.app)

@@ -5,7 +5,7 @@
 **Linux** (amd64 of arm64):
 
 ```bash
-curl -fsSL https://docs.jbogaert.be/pentest/install.sh | bash
+curl -fsSL https://docs.jbogaert.be/labstrike/install.sh | bash
 ```
 
 Op een minimale Debian: eerst `apt install curl`; als root laat je `sudo` weg.
@@ -19,7 +19,7 @@ geïnstalleerd), `INSTALL_DIR=...`, `PORT=...` en `APP_TAAL=nl` (enkel voor een 
 **Windows** (PowerShell, Docker Desktop):
 
 ```powershell
-irm https://docs.jbogaert.be/pentest/install.ps1 | iex
+irm https://docs.jbogaert.be/labstrike/install.ps1 | iex
 ```
 
 Het script controleert RAM en schijfruimte, biedt `winget install -e --id Docker.DockerDesktop`
@@ -83,7 +83,7 @@ De volledige stack (aanvalscatalogus, planner, Proxmox-snapshots) bouw je uit ee
 git-checkout en luistert op poort 8090:
 
 ```bash
-git clone https://github.com/jbogaert-labs/pentest.git orchestrator && cd orchestrator
+git clone https://github.com/jbogaert-labs/labstrike.git orchestrator && cd orchestrator
 sh deploy/install.sh   # maakt config/config.env + geheimen (600) en start de stack
 ```
 

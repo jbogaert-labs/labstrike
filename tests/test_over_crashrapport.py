@@ -165,13 +165,13 @@ def test_export_maskeert_ip_en_email(tmp_path):
 
 
 def test_issue_url_ingevuld_zonder_traceback(monkeypatch):
-    monkeypatch.setattr(config, "BRONCODE_URL", "https://github.com/jbogaert-labs/pentest")
+    monkeypatch.setattr(config, "BRONCODE_URL", "https://github.com/jbogaert-labs/labstrike")
     monkeypatch.setattr(config, "CRASH_ISSUE_URL", "")
     _crash("host 10.0.0.1 weg")
     [c] = crashrapport.lijst()
     url = crashrapport.issue_url(c)
     d = urlsplit(url)
-    assert d.scheme == "https" and d.path == "/jbogaert-labs/pentest/issues/new"
+    assert d.scheme == "https" and d.path == "/jbogaert-labs/labstrike/issues/new"
     q = parse_qs(d.query)
     assert q["template"] == ["bug_report.yml"] and q["version"][0].startswith(over.huidige_versie())
     assert "ValueError" in q["title"][0] and "10.0.0.1" not in url

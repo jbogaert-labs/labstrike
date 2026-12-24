@@ -1,7 +1,7 @@
 # =============================================================================
 # LabStrike: one-line install and update for Windows
 # =============================================================================
-#   irm https://docs.jbogaert.be/pentest/install.ps1 | iex
+#   irm https://docs.jbogaert.be/labstrike/install.ps1 | iex
 #
 # Only scan systems you own, or whose owner gave you written permission.
 #
@@ -25,10 +25,11 @@
 
 function Install-Pentesting {
     $ErrorActionPreference = 'Stop'
-    $Repo = 'pentest'
-    $InstallDir = if ($env:INSTALL_DIR) { $env:INSTALL_DIR } else { Join-Path $env:USERPROFILE $Repo }
+    # The folder keeps its first name, so the same command also updates older installations.
+    $Folder = 'pentest'
+    $InstallDir = if ($env:INSTALL_DIR) { $env:INSTALL_DIR } else { Join-Path $env:USERPROFILE $Folder }
     $ComposeUrl = if ($env:COMPOSE_URL) { $env:COMPOSE_URL } else { '' }   # empty: the latest release
-    $DocsUrl = "https://docs.jbogaert.be/$Repo/"
+    $DocsUrl = "https://docs.jbogaert.be/labstrike/"
 
     # Minimum and recommended requirements (same values as install.sh; more RAM because
     # Docker Desktop itself needs a WSL 2 VM with at least 4 GB).
@@ -147,10 +148,10 @@ function Install-Pentesting {
         # TLS 1.2 explicitly: Windows PowerShell 5.1 may still use TLS 1.0 otherwise.
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
         if (-not $ComposeUrl) {
-            $tag = (Invoke-RestMethod -UseBasicParsing -Uri 'https://api.github.com/repos/jbogaert-labs/pentest/releases/latest').tag_name
+            $tag = (Invoke-RestMethod -UseBasicParsing -Uri 'https://api.github.com/repos/jbogaert-labs/labstrike/releases/latest').tag_name
             if ($tag -notmatch '^v[0-9]') { throw 'no release found' }
             Say "Latest release: $tag"
-            $ComposeUrl = "https://raw.githubusercontent.com/jbogaert-labs/pentest/$tag/deploy/compose.yaml"
+            $ComposeUrl = "https://raw.githubusercontent.com/jbogaert-labs/labstrike/$tag/deploy/compose.yaml"
         }
         Invoke-WebRequest -UseBasicParsing -Uri $ComposeUrl -OutFile $tmp
     } catch {

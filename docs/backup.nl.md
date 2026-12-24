@@ -7,7 +7,7 @@ gecontroleerde back-up in `/opt/pentest/backup/` en bewaart 14 dagen. Voeg dat t
 installatie door het installatiecommando opnieuw te draaien met `BACKUP=1`:
 
 ```bash
-curl -fsSL https://docs.jbogaert.be/pentest/install.sh | BACKUP=1 bash
+curl -fsSL https://docs.jbogaert.be/labstrike/install.sh | BACKUP=1 bash
 systemctl list-timers pentest-backup.timer   # volgende keer
 systemctl start pentest-backup.service       # maak er nu een
 ```

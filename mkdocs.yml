@@ -3,8 +3,8 @@
 # Pages gebeurt centraal via de org-workflow; deze repo bouwt enkel (mkdocs build --strict).
 # De overige docs/*.md zijn voor ontwikkelaars: niet op de site (zie exclude_docs).
 site_name: LabStrike
-site_url: https://docs.jbogaert.be/pentest/
-repo_url: https://github.com/jbogaert-labs/pentest
+site_url: https://docs.jbogaert.be/labstrike/
+repo_url: https://github.com/jbogaert-labs/labstrike
 site_description: Security testing for your own homelab
 docs_dir: docs
 site_dir: site

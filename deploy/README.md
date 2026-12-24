@@ -53,7 +53,7 @@ file. To change the rhythm: `OnUnitActiveSec=` in the `.timer` (default 5 min).
 > **Moving an existing checkout to this repository:** if your checkout still points to an
 > older repository, first copy files that are not tracked any more (for example
 > `config/eigen-projecten.json`) to a safe place, then run
-> `git remote set-url origin https://github.com/jbogaert-labs/pentest.git`. A
+> `git remote set-url origin https://github.com/jbogaert-labs/labstrike.git`. A
 > `git reset --hard` deletes tracked files that no longer exist upstream.
 
 ### Alternative: plain cron

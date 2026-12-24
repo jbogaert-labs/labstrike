@@ -5,7 +5,7 @@
 **Linux** (amd64 or arm64):
 
 ```bash
-curl -fsSL https://docs.jbogaert.be/pentest/install.sh | bash
+curl -fsSL https://docs.jbogaert.be/labstrike/install.sh | bash
 ```
 
 On a minimal Debian: `apt install curl` first; as root, leave out `sudo`.
@@ -19,7 +19,7 @@ starts the app. Options: `NONINTERACTIVE=1` (no questions, Docker is installed r
 **Windows** (PowerShell, Docker Desktop):
 
 ```powershell
-irm https://docs.jbogaert.be/pentest/install.ps1 | iex
+irm https://docs.jbogaert.be/labstrike/install.ps1 | iex
 ```
 
 The script checks RAM and disk space, offers `winget install -e --id Docker.DockerDesktop`
@@ -82,7 +82,7 @@ The full stack (attack catalogue, scheduler, Proxmox snapshots) builds from a gi
 and listens on port 8090:
 
 ```bash
-git clone https://github.com/jbogaert-labs/pentest.git orchestrator && cd orchestrator
+git clone https://github.com/jbogaert-labs/labstrike.git orchestrator && cd orchestrator
 sh deploy/install.sh   # creates config/config.env + secrets (600) and starts the stack
 ```
 

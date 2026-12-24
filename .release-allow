@@ -1,6 +1,6 @@
 #RELEASEALLOW uitleg elke regel is een ERE die een volledige scanregel vrijgeeft dus houd ze smal en zet nooit een lege regel
 #RELEASEALLOW 1 publieke docs-site is de enige toegelaten jbogaert be naam
-docs\.jbogaert\.be/(pentest|\$REPO|\$Repo|<repo>)/
+docs\.jbogaert\.be/(labstrike|pentest|<repo>)/
 #RELEASEALLOW 2 publieke GitHub Sponsors-link van de maker bewust gekozen
 github\.com/sponsors/Jonasz1996
 #RELEASEALLOW 3 documentatievoorbeeldnet 10 punt 0 slash 16 en demonet 10 punt 20 punt 30 slash 24 nooit echte adressen
