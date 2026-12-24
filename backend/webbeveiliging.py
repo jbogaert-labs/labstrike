@@ -345,8 +345,14 @@ class WebBeveiligingMiddleware:
             # een andere site kan die header niet meesturen zonder het token te kennen.
             # Zo werken ook browser-extensies (Origin chrome-extension://...). Een vals
             # token weigert de AuthMiddleware daarna met 401.
-            if reden and h.get("authorization", "").strip()[:11].lower() == "bearer orl_":
-                reden = None
+            # Het token wordt gelezen zoals de AuthMiddleware het leest, en niet op de open
+            # paden (daar kijkt die niet naar het token). WAAROM: lazen beide lagen de
+            # header elk op hun manier, dan kon een verzoek hier als token doorgaan en
+            # daarna toch met de sessiecookie uitgevoerd worden.
+            if reden:
+                from . import auth
+                if scope.get("path", "") not in auth.OPEN_PADEN and auth.bearer_lokaal(scope) is not None:
+                    reden = None
             if reden:
                 _log.warning("cross-site %s %s geweigerd: %s",
                              scope.get("method"), scope.get("path"), reden)

@@ -23,6 +23,8 @@ as release notes; the app shows them on *About & updates*.
   account ends the sessions of that account that are already signed in, within 2 seconds. They do not
   come back when the account is enabled again. API tokens are separate and stay valid until
   `token-revoke`. The update itself signs nobody out.
+- **API tokens**: the check on requests from other sites reads the token header exactly as the sign-in
+  layer does, and its exception for tokens does not apply to the sign-in and sign-out paths.
 
 ## [0.12.0] - 2026-12-23
 

@@ -245,9 +245,11 @@ def _ip_in(ip: str | None, netten) -> bool:
     return False
 
 
-def _bearer_lokaal(scope) -> str | None:
+def bearer_lokaal(scope) -> str | None:
     """Het orl_-token uit 'Authorization: Bearer orl_...', of None (geen of een ander
-    Bearer-token, zoals dat van /metrics: dat handelt zijn eigen route af)."""
+    Bearer-token, zoals dat van /metrics: dat handelt zijn eigen route af).
+    Ook webbeveiliging.py leest het token hiermee: wat de cross-site controle als token
+    doorlaat, moet de AuthMiddleware ook als token behandelen."""
     for k, v in scope.get("headers") or []:
         if k.lower() == b"authorization":
             waarde = v.decode("latin-1").strip()
@@ -811,7 +813,7 @@ class AuthMiddleware:
         # V5: API-token van een lokaal account (Authorization: Bearer orl_...). Geldt
         # enkel voor deze request, nooit in de cookie. Een ongeldig orl_-token = 401,
         # nooit stil doorvallen naar een andere login.
-        tk = _bearer_lokaal(scope)
+        tk = bearer_lokaal(scope)
         if tk is not None:
             from starlette.concurrency import run_in_threadpool
             from . import lokale_accounts
