@@ -26,7 +26,8 @@ as release notes; the app shows them on *About & updates*.
   come back when the account is enabled again. API tokens are separate and stay valid until
   `token-revoke`. The update itself signs nobody out.
 - **API tokens**: the check on requests from other sites reads the token header exactly as the sign-in
-  layer does, and its exception for tokens does not apply to the sign-in and sign-out paths.
+  layer does, and its exception for tokens does not apply to the sign-in and sign-out paths. With
+  sign-in switched off (`AUTH_ENABLED=false`), the exception only applies to a token that exists.
 - **Read-only users** see that a password or secret is stored for a database or infrastructure target,
   without its last characters. Those are shown to administrators only.
 

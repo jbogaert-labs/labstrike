@@ -235,6 +235,14 @@ def _log_geweigerd(scope, reden: str) -> None:
         _log.warning("cross-site weigering niet gelogd: %s", e)
 
 
+def _token_bestaat(token: str) -> bool:
+    """Is dit een API-token van een actief account (niet ingetrokken)? Enkel nodig als de
+    login uit staat: dan is deze laag de enige die het token kan nakijken. Bij een
+    databasefout bestaat het niet (lokale_accounts.token_gebruiker is fail-closed)."""
+    from . import lokale_accounts
+    return lokale_accounts.token_gebruiker(token) is not None
+
+
 class _TeGroot(Exception):
     """Intern: de request-body werd tijdens het lezen groter dan WEB_MAX_BODY_BYTES."""
 
@@ -349,9 +357,13 @@ class WebBeveiligingMiddleware:
             # paden (daar kijkt die niet naar het token). WAAROM: lazen beide lagen de
             # header elk op hun manier, dan kon een verzoek hier als token doorgaan en
             # daarna toch met de sessiecookie uitgevoerd worden.
+            # Staat de login uit, dan kijkt de AuthMiddleware helemaal niet naar het token.
+            # Dan telt hier enkel een token dat echt bestaat: anders ging elke header die
+            # op een token lijkt voorbij deze controle, net in de stand waarvoor ze er is.
             if reden:
                 from . import auth
-                if scope.get("path", "") not in auth.OPEN_PADEN and auth.bearer_lokaal(scope) is not None:
+                tk = auth.bearer_lokaal(scope) if scope.get("path", "") not in auth.OPEN_PADEN else None
+                if tk is not None and (config.AUTH_ENABLED or await run_in_threadpool(_token_bestaat, tk)):
                     reden = None
             if reden:
                 _log.warning("cross-site %s %s geweigerd: %s",
