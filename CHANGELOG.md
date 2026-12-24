@@ -7,6 +7,20 @@ as release notes; the app shows them on *About & updates*.
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-24
+
+This release fixes four errors in the automatic retest, the database tests and the CVE look-up, and four
+more around sign-in and permissions: the sessions of local accounts, API tokens, what read-only users
+see and how often *Check now* asks the release source. There are no new settings.
+
+**Upgrade notes.** Existing installations keep their settings.
+
+- The update adds one column to the database by itself and signs nobody out. For a stack from source
+  that is updated by hand, the database step in `docs/updating.md` adds the column; until then the app
+  works as before.
+- With sign-in switched off (`AUTH_ENABLED=false`), a browser extension or another site that sends an
+  API token only gets through with a token that exists.
+
 ### Fixed
 
 - **Automatic retest**: it now stops when the time window closes. Checks that no longer fit are skipped
