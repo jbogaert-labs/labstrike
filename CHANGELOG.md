@@ -7,6 +7,11 @@ as release notes; the app shows them on *About & updates*.
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-24
+
+This release fixes four errors in the automatic retest, the database tests and the CVE look-up. There are
+no new settings and no database changes compared with 0.12.0.
+
 ### Fixed
 
 - **Automatic retest**: it now stops when the time window closes. Checks that no longer fit are skipped
