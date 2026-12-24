@@ -15,7 +15,8 @@ updated in ClusterForge; the page then shows the exact steps.
   between (at most 15, newest first), so you can see what an update across several
   versions brings.
 - **Releases**: only when you press **Check now** does the app request
-  `UPDATE_RELEASES_URL` once (by default the GitHub Releases API of this repository). No
+  `UPDATE_RELEASES_URL` once (by default the GitHub Releases API of this repository), and at
+  most once every two minutes: pressing it again sooner shows the previous result. No
   information about your installation is sent and there is no telemetry. Release notes are
   shown as plain text on the page. Drafts are ignored; pre-releases only with
   `UPDATE_PRERELEASES=true`.

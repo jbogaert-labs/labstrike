@@ -21,6 +21,20 @@ no new settings and no database changes compared with 0.12.0.
 - **PostgreSQL 18 database test**: `log_connections` is read correctly in its new list form.
 - **CVE look-up** also covers the versions found by the infrastructure tests (SSH, Docker, Nginx Proxy
   Manager and others); their reports kept showing "not looked up yet".
+- **About & updates**: *Check now* asks the release source at most once every two minutes. Pressing it
+  again sooner shows the previous result.
+
+### Security
+
+- **Local accounts**: a new password (`password`), a new MFA secret (`mfa-reset`) or disabling an
+  account ends the sessions of that account that are already signed in, within 2 seconds. They do not
+  come back when the account is enabled again. API tokens are separate and stay valid until
+  `token-revoke`. The update itself signs nobody out.
+- **API tokens**: the check on requests from other sites reads the token header exactly as the sign-in
+  layer does, and its exception for tokens does not apply to the sign-in and sign-out paths. With
+  sign-in switched off (`AUTH_ENABLED=false`), the exception only applies to a token that exists.
+- **Read-only users** see that a password or secret is stored for a database or infrastructure target,
+  without its last characters. Those are shown to administrators only.
 
 ## [0.12.0] - 2026-12-23
 

@@ -7,7 +7,9 @@
 #        (2) een vals, ingetrokken of uitgeschakeld token = 401, nooit doorvallen
 #            naar een andere login; laatst gebruikt wordt bijgewerkt;
 #        (3) een browser-extensie (Origin chrome-extension://) met token wordt niet
-#            als cross-site geweigerd; zonder token wel;
+#            als cross-site geweigerd; zonder token wel. Die uitzondering geldt enkel
+#            voor wat de login ook als token leest, en niet op de open paden. Staat de
+#            login uit, dan geldt ze enkel voor een token dat echt bestaat;
 #        (4) in "Wie ben ik": aanmaken vraagt wachtwoord + code en toont het token
 #            één keer (no-store); een token kan zelf geen token maken; intrekken;
 #            het token komt niet in het actielogboek;
@@ -22,6 +24,7 @@ import uuid
 import pytest
 
 from backend import actielog, db, lokale_accounts as la
+from backend.config import config
 from tests.test_lokale_login import _weg, client  # noqa: F401 (fixture)
 
 pytestmark = pytest.mark.skipif(os.environ.get("ORCH_TEST_DB") != "1",
@@ -92,6 +95,68 @@ def test_extensie_origin_met_token(client, maak):  # noqa: F811
     assert client.post("/x-bestaat-niet", headers=_h(tk, **ext)).status_code == 404
     r = client.post("/x-bestaat-niet", headers=ext)
     assert r.status_code == 403 and "andere website" in r.text
+
+
+def _aangemeld(client, acc):  # noqa: F811
+    r = client.post("/auth/lokaal", data={"gebruiker": acc["naam"], "wachtwoord": W,
+                                          "mfa_token": la.totp_code(acc["totp_geheim"])})
+    assert r.status_code == 303 and client.get("/ik").status_code == 200
+
+
+ANDERE_SITE = {"Origin": "https://andere-site.example"}
+
+
+@pytest.mark.parametrize("kop", ["Bearer ORL_" + "x" * 43, "bearer Orl_" + "x" * 43,
+                                 "Bearer orl-" + "x" * 43, "Basic b3JsXzp4"])
+def test_andere_site_met_sessie_en_kop_die_geen_token_is(client, maak, kop):  # noqa: F811
+    """De cross-site controle leest het token zoals de login: wat de login niet als token
+    leest (en dus met de sessiecookie zou uitvoeren), blijft een verzoek van een andere site."""
+    _aangemeld(client, maak())
+    assert client.post("/x-bestaat-niet").status_code == 404              # de sessie werkt
+    r = client.post("/x-bestaat-niet", headers={**ANDERE_SITE, "Authorization": kop})
+    assert r.status_code == 403 and "andere website" in r.text
+
+
+def test_andere_site_met_sessie_en_token(client, maak):  # noqa: F811
+    """Met een echt of vals token beslist het token, nooit de sessiecookie."""
+    acc, lezer = maak(), maak("lezen")
+    _aangemeld(client, acc)
+    vals = client.post("/x-bestaat-niet", headers=_h("orl_" + "x" * 43, **ANDERE_SITE))
+    assert vals.status_code == 401
+    tl = la.token_maken(lezer["naam"])["token"]
+    r = client.post("/x-bestaat-niet", headers=_h(tl, **ANDERE_SITE))
+    assert r.status_code == 403 and "Alleen-lezen" in r.text              # rol van het token
+    # Twee spaties na Bearer leest de login ook als token: dan hier ook.
+    r = client.post("/x-bestaat-niet", headers={**ANDERE_SITE, "Authorization": "Bearer  " + tl})
+    assert r.status_code == 403 and "Alleen-lezen" in r.text
+
+
+def test_andere_site_met_token_op_open_pad(client, maak):  # noqa: F811
+    """Op een open pad kijkt de login niet naar het token; daar geldt de uitzondering niet."""
+    acc = maak()
+    _aangemeld(client, acc)
+    tk = la.token_maken(acc["naam"])["token"]
+    for kop in (tk, "orl_" + "x" * 43):
+        r = client.post("/auth/logout", headers=_h(kop, **ANDERE_SITE))
+        assert r.status_code == 403 and "andere website" in r.text
+    assert client.get("/ik").status_code == 200                           # niet uitgelogd
+
+
+def test_andere_site_met_token_als_de_login_uit_staat(client, maak, monkeypatch):  # noqa: F811
+    """Met de login uit kijkt de login niet naar het token. De uitzondering geldt dan enkel
+    voor een token dat echt bestaat, niet voor elke header die erop lijkt."""
+    acc = maak()
+    tk = la.token_maken(acc["naam"])
+    monkeypatch.setattr(config, "AUTH_ENABLED", False)
+    for kop in ("orl_" + "x" * 43, "orl_kort"):
+        r = client.post("/x-bestaat-niet", headers=_h(kop, **ANDERE_SITE))
+        assert r.status_code == 403 and "andere website" in r.text
+    assert client.post("/x-bestaat-niet", headers=_h(tk["token"], **ANDERE_SITE)).status_code == 404
+    assert la.token_intrekken(acc["naam"], tk["id"]) is True
+    r = client.post("/x-bestaat-niet", headers=_h(tk["token"], **ANDERE_SITE))
+    assert r.status_code == 403 and "andere website" in r.text
+    # Zonder Origin (een script) verandert er niets: de login staat uit.
+    assert client.post("/x-bestaat-niet", headers=_h("orl_" + "x" * 43)).status_code == 404
 
 
 def _code(info, delta=0):

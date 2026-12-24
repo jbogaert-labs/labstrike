@@ -144,7 +144,9 @@ The layers, from outside to inside (see the `add_middleware` order in `backend/m
    together, every code works only once, after `LOKAAL_SLOT_POGINGEN` failures the account
    is locked for `LOKAAL_SLOT_MIN` minutes; a failure always gives the same message. The
    account's role (`beheer`/`lezen`, admin/read) determines whether changes are allowed,
-   and disabling the account ends a running session within 2 s (#273).
+   and disabling the account ends a running session within 2 s (#273). So does a new
+   password or a new MFA secret: every local session carries the session version of its
+   account, and those changes raise it.
    With at least one active local account there is always a way to log in: the dashboard
    is then never locked or closed (503) because of a missing Authentik configuration, and
    a browser that is not logged in lands on the choice page `/auth/aanmelden` (Authentik
