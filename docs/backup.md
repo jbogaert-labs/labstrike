@@ -7,7 +7,7 @@
 command again with `BACKUP=1`:
 
 ```bash
-curl -fsSL https://docs.jbogaert.be/pentest/install.sh | BACKUP=1 bash
+curl -fsSL https://docs.jbogaert.be/labstrike/install.sh | BACKUP=1 bash
 systemctl list-timers pentest-backup.timer   # next run
 systemctl start pentest-backup.service       # make one now
 ```

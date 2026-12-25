@@ -54,4 +54,4 @@ docker compose up -d
 
 `NOTICE` lines are normal. After an `ERROR` line the app stays stopped: solve it first, or go back to the
 previous version and [restore the backup](backup.md#restore).
-Details: [`docs/updaten.md`](https://github.com/jbogaert-labs/pentest/blob/main/docs/updaten.md).
+Details: [`docs/updaten.md`](https://github.com/jbogaert-labs/labstrike/blob/main/docs/updaten.md).

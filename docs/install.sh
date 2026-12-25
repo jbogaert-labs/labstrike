@@ -2,7 +2,7 @@
 # =============================================================================
 # LabStrike: one-line install and update for Linux
 # =============================================================================
-#   curl -fsSL https://docs.jbogaert.be/pentest/install.sh | bash
+#   curl -fsSL https://docs.jbogaert.be/labstrike/install.sh | bash
 #
 # Only scan systems you own, or whose owner gave you written permission.
 #
@@ -30,14 +30,14 @@
 # =============================================================================
 set -euo pipefail
 
-REPO="pentest"
-INSTALL_DIR="${INSTALL_DIR:-/opt/$REPO}"
+# The folder keeps its first name, so the same command also updates older installations.
+INSTALL_DIR="${INSTALL_DIR:-/opt/pentest}"
 # Empty: compose.yaml of the latest release (see fetch_files).
 COMPOSE_URL="${COMPOSE_URL:-}"
-REPO_URL="https://github.com/jbogaert-labs/pentest"
-RAW_URL="https://raw.githubusercontent.com/jbogaert-labs/pentest"
+REPO_URL="https://github.com/jbogaert-labs/labstrike"
+RAW_URL="https://raw.githubusercontent.com/jbogaert-labs/labstrike"
 UNIT_DIR="${UNIT_DIR:-/etc/systemd/system}"
-DOCS_URL="https://docs.jbogaert.be/$REPO/"
+DOCS_URL="https://docs.jbogaert.be/labstrike/"
 
 # Minimum and recommended requirements. README.md and docs/install(.nl).md show the same
 # values (checked by tests/test_installatie_1regel.py).

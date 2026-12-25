@@ -221,7 +221,7 @@ Aantal sleutels: **211**.
 | `CODESCAN_TOOLS` | `"gitleaks,semgrep,trivy,grype,pip-audit,npm-audit,govulncheck,scorecard"` | Which scanners a code-scan run uses (comma-separated): gitleaks, semgrep, trivy, grype, pip-audit, npm-audit, govulncheck, scorecard. |
 | `CODESCAN_EIGENAARS` | `"jbogaert-labs"` | GitHub owners (users/organisations, comma-separated) whose repositories may be scanned. Any other repository is refused. |
 | `CODESCAN_IMAGE_PREFIXEN` | `"ghcr.io/jbogaert-labs/"` | Image prefixes (comma-separated) that may be scanned, e.g. ghcr.io/<owner>/. Any other image is refused. |
-| `CODESCAN_PLATFORM_REPO` | `"https://github.com/jbogaert-labs/pentest"` | Repository of this platform itself, scanned as project 'pentest' (empty = leave the platform out). |
+| `CODESCAN_PLATFORM_REPO` | `"https://github.com/jbogaert-labs/labstrike"` | Repository of this platform itself, scanned as project 'pentest' (empty = leave the platform out). |
 | `CODESCAN_PLATFORM_IMAGES` | `"ghcr.io/jbogaert-labs/pentest-orchestrator:latest,ghcr.io/jbogaert-labs/pentest-db:latest," "ghcr.io/jbogaert-labs/pentest-scanner:latest"` | Published images of this platform (comma-separated), scanned with project 'pentest'. |
 | `CODESCAN_TIMEOUT_MIN` | `"20"` | Maximum duration per scanner in minutes (then 'timeout' stops it). |
 | `CODESCAN_SEMGREP_CONFIG` | `"p/default"` | Semgrep rule set (registry name such as p/default, or a path inside the container). Fetched from semgrep.dev at scan time. |
@@ -313,7 +313,7 @@ Aantal sleutels: **211**.
 |---|---|---|
 | `ORCH_APP_VERSIE` | `""` | WAAROM deze sectie: de pagina Beheer > Over & updates toont de versie, zoekt nieuwe releases en kan (zonder ClusterForge) de app zelf bijwerken. Alles is instelbaar: de app gaat later naar een publieke GitHub-organisatie. Semver-versie van deze build (build-arg APP_VERSIE, gezet door auto-deploy.sh of self-update.sh). Leeg = de versie uit het bestand VERSION in de image. |
 | `ORCH_BUILD_DATUM` | `""` | Builddatum (UTC, ISO 8601) van de image (build-arg BUILD_DATUM). Leeg = onbekend. |
-| `UPDATE_RELEASES_URL` | `"https://api.github.com/repos/jbogaert-labs/pentest/releases"` | GitHub-Releases-API waar de app nieuwe versies zoekt (lijst of /releases/latest). Enkel https. Bij een verhuis naar de publieke organisatie: hier de nieuwe repo. |
+| `UPDATE_RELEASES_URL` | `"https://api.github.com/repos/jbogaert-labs/labstrike/releases"` | GitHub-Releases-API waar de app nieuwe versies zoekt (lijst of /releases/latest). Enkel https. Bij een verhuis naar de publieke organisatie: hier de nieuwe repo. |
 | `UPDATE_PRERELEASES` | `False` | Ook pre-releases (bv. v1.2.0-rc.1) als update aanbieden. Standaard enkel stabiele. |
 | `UPDATE_TIMEOUT` | `"10"` | Time-out (s) van de release-check naar GitHub. |
 | `UPDATE_BEHEER` | `"auto"` | Wie werkt deze installatie bij: auto \| clusterforge \| zelf. auto = 'zelf'; een door ClusterForge uitgerolde installatie zet expliciet UPDATE_BEHEER=clusterforge. Een CF-koppeling voor inventaris/findings (CLUSTERFORGE_*_URL) telt niet mee. Met 'clusterforge' is er geen updateknop: ClusterForge werkt de app bij (Updates-pagina in ClusterForge). |
@@ -321,10 +321,10 @@ Aantal sleutels: **211**.
 | `CLUSTERFORGE_TEMPLATE` | `"pentesting"` | Naam van de ClusterForge-template van deze app, voor de exacte stappen op de pagina ("Versie van <template>" in Specificatie > Wijzigen). |
 | `UPDATE_BRANCH` | `"main"` | Branch die deze installatie volgt als er (nog) geen release-tag is; staat ook in de ClusterForge-stappen (een branch laat Drift herstellen de laatste commit bouwen). |
 | `UPDATE_DIR` | `"/app/update"` | Map (gedeeld met de host via docker-compose) waarin de app een updateverzoek zet en de host-updater (deploy/self-update.sh) de voortgang schrijft. |
-| `DOCS_URL` | `"https://docs.jbogaert.be/pentest/"` | Link naar de documentatie (Beheer > Over & updates). Enkel https; een beheerder kan hem in de UI overschrijven. Standaard de publieke documentatiesite (14-12, docs.jbogaert.be/<repo>/). |
+| `DOCS_URL` | `"https://docs.jbogaert.be/labstrike/"` | Link naar de documentatie (Beheer > Over & updates). Enkel https; een beheerder kan hem in de UI overschrijven. Standaard de publieke documentatiesite (14-12, docs.jbogaert.be/<repo>/). |
 | `KOFFIE_URL` | `"https://buymeacoffee.com/jbogaertlabs"` | Vrijblijvende "Buy me a coffee"-knop. WAAROM standaard ingevuld: de beheerder wil de knop in elke installatie (zelfde link als de README). Leeg = geen knop. Enkel https; een beheerder kan hem in de UI wijzigen of leegmaken (gaat voor deze waarde). |
 | `SPONSOR_URL` | `"https://github.com/sponsors/Jonasz1996"` | "Sponsor on GitHub"-knop naast de koffieknop (14-12). Leeg = geen knop. |
-| `BRONCODE_URL` | `"https://github.com/jbogaert-labs/pentest"` | Link naar de broncode in de balk onderaan elke pagina. WAAROM: de AGPL-3.0 (§13) vraagt dat wie de app via het netwerk gebruikt de broncode kan krijgen. Wie een aangepaste versie draait, zet hier de URL van zijn eigen fork. Leeg = geen link. |
+| `BRONCODE_URL` | `"https://github.com/jbogaert-labs/labstrike"` | Link naar de broncode in de balk onderaan elke pagina. WAAROM: de AGPL-3.0 (§13) vraagt dat wie de app via het netwerk gebruikt de broncode kan krijgen. Wie een aangepaste versie draait, zet hier de URL van zijn eigen fork. Leeg = geen link. |
 | `API_DOCS` | `False` | Swagger (/docs, /redoc) en /openapi.json aanzetten. Standaard UIT (webcheck 13-12 punt 5): zonder login waren ze openbaar en tonen ze elke route. Zet enkel aan voor ontwikkeling; met login aan vallen ze dan wel onder de login-middleware. |
 | `SECURITY_CONTACT` | `""` | Contact in /.well-known/security.txt (RFC 9116, webcheck 13-12 punt 12): een https-URL of mailto:. Leeg = de GitHub-pagina voor privé-meldingen van BRONCODE_URL. |
 | `CRASH_RAPPORT` | `True` | Crashreporter (Beheer > Crashrapporten): onverwachte fouten (traceback, geredigeerd) lokaal bewaren zodat een beheerder ze kan exporteren en als bug melden. Er gaat NIETS automatisch naar buiten. Standaard aan; een beheerder kan het in de UI uitzetten. |

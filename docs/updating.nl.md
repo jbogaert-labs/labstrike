@@ -11,7 +11,7 @@ de nieuwe versie draait.
 
 - **Zonder ClusterForge**: een beheerder drukt op **Bijwerken naar vX.Y.Z**: back-up,
   update, healthcheck en automatische rollback bij een fout. Eenmalig op de host de
-  path-unit installeren (zie [`docs/updaten.md`](https://github.com/jbogaert-labs/pentest/blob/main/docs/updaten.md)).
+  path-unit installeren (zie [`docs/updaten.md`](https://github.com/jbogaert-labs/labstrike/blob/main/docs/updaten.md)).
 - **Beheerd door ClusterForge** (enkel met `UPDATE_BEHEER=clusterforge`): de knop is geblokkeerd; werk bij in ClusterForge
   (Specificatie → Wijzigen… → Versie → Toepassen). De pagina toont de exacte stappen.
 
@@ -46,4 +46,4 @@ docker compose up -d
 ```
 
 Regels met `NOTICE` zijn normaal. Na een regel met `ERROR` blijft de app gestopt: los die eerst op,
-of ga terug naar de vorige versie en [zet de back-up terug](backup.md#terugzetten). Meer uitleg: [`docs/updaten.md`](https://github.com/jbogaert-labs/pentest/blob/main/docs/updaten.md).
+of ga terug naar de vorige versie en [zet de back-up terug](backup.md#terugzetten). Meer uitleg: [`docs/updaten.md`](https://github.com/jbogaert-labs/labstrike/blob/main/docs/updaten.md).

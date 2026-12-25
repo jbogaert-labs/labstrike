@@ -7,6 +7,15 @@ as release notes; the app shows them on *About & updates*.
 
 ## [Unreleased]
 
+### Changed
+
+- **New addresses**: the repository is now `github.com/jbogaert-labs/labstrike` and the documentation is
+  at `docs.jbogaert.be/labstrike/`. The install command, the links in the app and the update check use
+  them. Image names, folders, service names and settings stay the same, so existing installations keep
+  working. The old documentation address does not forward: use the new install command to update.
+  An address you set yourself (`UPDATE_RELEASES_URL`, `DOCS_URL`, `BRONCODE_URL` or
+  `CODESCAN_PLATFORM_REPO`) is kept; GitHub forwards its old ones.
+
 ## [0.12.1] - 2026-12-24
 
 This release fixes four errors in the automatic retest, the database tests and the CVE look-up, and four

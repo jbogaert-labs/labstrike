@@ -11,7 +11,7 @@
 #            starten zoals Lokale AI dat doet (niet pushen);
 #        (5) scanner-image en wireshark-image (enkel als hun Dockerfile wijzigt): bouwen
 #            en een rooktest (niet-root, read-only, zonder capabilities).
-# WAAROM: jbogaert-labs/pentest is de bron (CI gratis op een publieke
+# WAAROM: jbogaert-labs/labstrike is de bron (CI gratis op een publieke
 #        repo). De volle CI van de vroegere privé-repo (DB-tests, dekking, UI-rooktest,
 #        plugin-start, gitleaks) is hier samengevoegd met de publieke image-jobs, zodat
 #        niets meer enkel lokaal getest wordt.

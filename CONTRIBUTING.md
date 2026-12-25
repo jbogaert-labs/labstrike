@@ -18,7 +18,7 @@ please keep changes small and focused. Issues and pull requests in English or Du
 ## Development setup
 
 ```bash
-git clone https://github.com/jbogaert-labs/pentest.git && cd pentesting
+git clone https://github.com/jbogaert-labs/labstrike.git && cd labstrike
 pip install -r backend/requirements.txt pytest ruff
 python -m pytest -q tests backend/tests     # DB tests are skipped without a database
 ```

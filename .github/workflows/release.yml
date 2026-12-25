@@ -1,5 +1,5 @@
 # =============================================================================
-# .github/workflows/release.yml  -  Release van de bronrepo (jbogaert-labs/pentest)
+# .github/workflows/release.yml  -  Release van de bronrepo (jbogaert-labs/labstrike)
 # =============================================================================
 # WAT:   draait in deze repo (sinds 20-12 de bron, geen export meer) zodra de beheerder in
 #        de webinterface een Release publiceert (Releases > Draft a new release > tag vX.Y.Z > Publish):
@@ -22,7 +22,7 @@
 #              tags: <versie>, <major>.<minor>, latest (niet bij pre-releases);
 #          (3) de digests onder de release-notes zetten (de tekst van de beheerder blijft staan);
 #          (4) docs/ + mkdocs.yml bouwen (mkdocs build --strict) en naar GitHub Pages
-#              zetten (docs.jbogaert.be/pentest/).
+#              zetten (docs.jbogaert.be/labstrike/).
 # WAAROM EIGEN JOB (14-12): het org-sjabloon public-release.yml bouwt één image uit
 #        een Dockerfile in de root; deze app heeft er twee met eigen namen.
 # VEILIG: enkel GITHUB_TOKEN (packages/pages), geen andere secrets; maakt geen Release of

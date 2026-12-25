@@ -2,8 +2,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Report a security vulnerability
-    url: https://github.com/jbogaert-labs/pentest/security/advisories/new
+    url: https://github.com/jbogaert-labs/labstrike/security/advisories/new
     about: Please report vulnerabilities privately, not as a public issue.
   - name: Documentation
-    url: https://github.com/jbogaert-labs/pentest/tree/main/docs
+    url: https://github.com/jbogaert-labs/labstrike/tree/main/docs
     about: Install, configuration, backup, updating and FAQ.

@@ -109,9 +109,9 @@ def test_install_sh_basis():
     assert tekst.startswith("#!/usr/bin/env bash")
     assert "\nset -euo pipefail\n" in tekst
     assert "/dev/tty" in tekst and "NONINTERACTIVE" in tekst and "get.docker.com" in tekst
-    assert 'INSTALL_DIR:-/opt/$REPO' in tekst
+    assert 'INSTALL_DIR:-/opt/pentest}' in tekst
     # De laatste release, nooit de ontwikkelversie op main.
-    assert f"raw.githubusercontent.com/{NS}/pentest" in tekst and "/pentest/main/" not in tekst
+    assert f"raw.githubusercontent.com/{NS}/labstrike" in tekst and "/labstrike/main/" not in tekst
     assert '"$REPO_URL/releases/latest"' in tekst
     assert "Only scan systems you own" in tekst
     assert "ghcr.io and pkg-containers.githubusercontent.com (firewall, proxy, DNS)" in tekst
@@ -183,7 +183,7 @@ def test_install_sh_maakt_env_en_overschrijft_nooit(tmp_path):
     # Geen geheimen in de uitvoer.
     assert sessie not in r.stdout + r.stderr and sleutel not in r.stdout + r.stderr
     urls = (tmp_path / "curl.log").read_text()
-    assert f"{NS}/pentest/v9.8.7/deploy/compose.yaml" in urls and "/main/" not in urls
+    assert f"{NS}/labstrike/v9.8.7/deploy/compose.yaml" in urls and "/main/" not in urls
     # Eigen systemen: leeg met uitleg, zodat de gebruiker ze zonder zoeken invult.
     for k in ("WEBPENTEST_ALLOWLIST", "WEBPENTEST_LAN_VIPS", "DBPENTEST_ALLOWLIST"):
         assert re.search(rf"^# .+\n{k}=$", inhoud, re.M), k
@@ -334,9 +334,9 @@ def test_install_ps1_basis():
     tekst = PS1.read_text(encoding="utf-8")
     assert "RandomNumberGenerator" in tekst
     assert "winget install -e --id Docker.DockerDesktop" in tekst
-    assert "Join-Path $env:USERPROFILE $Repo" in tekst
-    assert f"raw.githubusercontent.com/{NS}/pentest/$tag/deploy/compose.yaml" in tekst
-    assert f"repos/{NS}/pentest/releases/latest" in tekst and "/pentest/main/" not in tekst
+    assert "$Folder = 'pentest'" in tekst and "Join-Path $env:USERPROFILE $Folder" in tekst
+    assert f"raw.githubusercontent.com/{NS}/labstrike/$tag/deploy/compose.yaml" in tekst
+    assert f"repos/{NS}/labstrike/releases/latest" in tekst and "/labstrike/main/" not in tekst
     assert "ghcr.io and pkg-containers.githubusercontent.com (firewall, proxy, DNS)" in tekst
     assert "if (Test-Path $envPath)" in tekst and "Start-Process $url" in tekst
     # Nieuw: uit; bestaande .env zonder de regel: aan laten staan.
@@ -376,8 +376,8 @@ def test_readme_volgorde_en_ai_vermelding():
                 tekst.index(f'<a href="https://github.com/orgs/{NS}/discussions">'),
                 tekst.index("docs/assets/screenshots/dashboard.png"),
                 tekst.index("## Key features"),
-                tekst.index("curl -fsSL https://docs.jbogaert.be/pentest/install.sh | bash"),
-                tekst.index("irm https://docs.jbogaert.be/pentest/install.ps1 | iex"),
+                tekst.index("curl -fsSL https://docs.jbogaert.be/labstrike/install.sh | bash"),
+                tekst.index("irm https://docs.jbogaert.be/labstrike/install.ps1 | iex"),
                 tekst.index("## Requirements"),
                 tekst.index("## About this project"),
                 tekst.index("## License")]

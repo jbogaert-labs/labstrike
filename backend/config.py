@@ -601,7 +601,7 @@ class Config:
         if s.strip()
     ]
     # Repository of this platform itself, scanned as project 'pentest' (empty = leave the platform out).
-    CODESCAN_PLATFORM_REPO = os.environ.get("CODESCAN_PLATFORM_REPO", "https://github.com/jbogaert-labs/pentest").strip()
+    CODESCAN_PLATFORM_REPO = os.environ.get("CODESCAN_PLATFORM_REPO", "https://github.com/jbogaert-labs/labstrike").strip()
     # Published images of this platform (comma-separated), scanned with project 'pentest'.
     CODESCAN_PLATFORM_IMAGES = [
         s.strip() for s in os.environ.get(
@@ -768,7 +768,7 @@ class Config:
     # GitHub-Releases-API waar de app nieuwe versies zoekt (lijst of /releases/latest).
     # Enkel https. Bij een verhuis naar de publieke organisatie: hier de nieuwe repo.
     UPDATE_RELEASES_URL = os.environ.get(
-        "UPDATE_RELEASES_URL", "https://api.github.com/repos/jbogaert-labs/pentest/releases").strip()
+        "UPDATE_RELEASES_URL", "https://api.github.com/repos/jbogaert-labs/labstrike/releases").strip()
     # Ook pre-releases (bv. v1.2.0-rc.1) als update aanbieden. Standaard enkel stabiele.
     UPDATE_PRERELEASES = _bool("UPDATE_PRERELEASES", False)
     # Time-out (s) van de release-check naar GitHub.
@@ -793,7 +793,7 @@ class Config:
     # Link naar de documentatie (Beheer > Over & updates). Enkel https; een beheerder
     # kan hem in de UI overschrijven.
     # Standaard de publieke documentatiesite (14-12, docs.jbogaert.be/<repo>/).
-    DOCS_URL = os.environ.get("DOCS_URL", "https://docs.jbogaert.be/pentest/").strip()
+    DOCS_URL = os.environ.get("DOCS_URL", "https://docs.jbogaert.be/labstrike/").strip()
     # Vrijblijvende "Buy me a coffee"-knop. WAAROM standaard ingevuld: de beheerder wil
     # de knop in elke installatie (zelfde link als de README). Leeg = geen knop. Enkel
     # https; een beheerder kan hem in de UI wijzigen of leegmaken (gaat voor deze waarde).
@@ -803,7 +803,7 @@ class Config:
     # Link naar de broncode in de balk onderaan elke pagina. WAAROM: de AGPL-3.0 (§13)
     # vraagt dat wie de app via het netwerk gebruikt de broncode kan krijgen. Wie een
     # aangepaste versie draait, zet hier de URL van zijn eigen fork. Leeg = geen link.
-    BRONCODE_URL = os.environ.get("BRONCODE_URL", "https://github.com/jbogaert-labs/pentest").strip()
+    BRONCODE_URL = os.environ.get("BRONCODE_URL", "https://github.com/jbogaert-labs/labstrike").strip()
     # Swagger (/docs, /redoc) en /openapi.json aanzetten. Standaard UIT (webcheck 13-12
     # punt 5): zonder login waren ze openbaar en tonen ze elke route. Zet enkel aan
     # voor ontwikkeling; met login aan vallen ze dan wel onder de login-middleware.

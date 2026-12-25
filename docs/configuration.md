@@ -45,7 +45,7 @@ All settings are environment variables in `config/config.env`. Secrets are never
 there: only the path to a `600` file (keys ending in `_FILE`).
 
 The full, generated reference (every key, default and explanation) is in
-[`docs/configuratie.md`](https://github.com/jbogaert-labs/pentest/blob/main/docs/configuratie.md)
+[`docs/configuratie.md`](https://github.com/jbogaert-labs/labstrike/blob/main/docs/configuratie.md)
 (Dutch, generated from the code).
 
 | Key | Meaning |

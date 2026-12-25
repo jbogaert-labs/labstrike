@@ -9,7 +9,7 @@
 #              van scripts/publiek-scan.sh dekt): enkel voorbeeldnetten;
 #          (5) één standaardpoort: .env.example, deploy/compose.yaml en beide installers;
 #          (6) CI draait gitleaks met .gitleaks.toml én de lekscan.
-#        Bron = jbogaert-labs/pentest (20-12): er is geen export/.publicignore
+#        Bron = jbogaert-labs/labstrike (20-12): er is geen export/.publicignore
 #        meer; wat in git staat is publiek. Dependabot houdt de afhankelijkheden bij.
 # WAAROM: elk punt liep al eens uit elkaar; een test houdt het zo.
 # =============================================================================
@@ -51,7 +51,8 @@ def test_one_liner_onder_090():
     tekst = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     onuitgebracht = tekst[tekst.index("## [Unreleased]"):tekst.index("## [0.9.0]")]
     v090 = tekst[tekst.index("## [0.9.0]"):]
-    regel = "curl -fsSL https://docs.jbogaert.be/pentest/install.sh | bash"
+    # Een oude release houdt het adres van toen (de repo heette nog pentest).
+    regel = "curl -fsSL https://docs.jbogaert.be/labstrike/install.sh | bash".replace("labstrike", "pentest")
     assert regel in v090 and regel not in onuitgebracht
 
 

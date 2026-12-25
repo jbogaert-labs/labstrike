@@ -12,17 +12,17 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jbogaert-labs/pentest/releases"><img src="https://img.shields.io/github/v/release/jbogaert-labs/pentest?include_prereleases" alt="Release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/jbogaert-labs/pentest" alt="Licentie"></a>
+  <a href="https://github.com/jbogaert-labs/labstrike/releases"><img src="https://img.shields.io/github/v/release/jbogaert-labs/labstrike?include_prereleases" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/jbogaert-labs/labstrike" alt="Licentie"></a>
   <!-- Geactiveerd na de beveiligingstestronde:
-  <a href="https://scorecard.dev/viewer/?uri=github.com/jbogaert-labs/pentest"><img src="https://api.scorecard.dev/projects/github.com/jbogaert-labs/pentest/badge" alt="OpenSSF Scorecard"></a>
-  <a href="https://github.com/jbogaert-labs/pentest/actions/workflows/codeql.yml"><img src="https://github.com/jbogaert-labs/pentest/actions/workflows/codeql.yml/badge.svg" alt="CodeQL"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/jbogaert-labs/labstrike"><img src="https://api.scorecard.dev/projects/github.com/jbogaert-labs/labstrike/badge" alt="OpenSSF Scorecard"></a>
+  <a href="https://github.com/jbogaert-labs/labstrike/actions/workflows/codeql.yml"><img src="https://github.com/jbogaert-labs/labstrike/actions/workflows/codeql.yml/badge.svg" alt="CodeQL"></a>
   <a href="https://www.bestpractices.dev/projects/PROJECT_ID"><img src="https://www.bestpractices.dev/projects/PROJECT_ID/badge" alt="OpenSSF Best Practices"></a>
   -->
 </p>
 
 <p align="center">
-  <a href="https://docs.jbogaert.be/pentest/nl/"><b>📖 Documentatie</b></a> ·
+  <a href="https://docs.jbogaert.be/labstrike/nl/"><b>📖 Documentatie</b></a> ·
   <a href="https://github.com/orgs/jbogaert-labs/discussions">💬 Vragen &amp; ideeën</a> ·
   <a href="https://github.com/sponsors/Jonasz1996">💖 Sponsor</a> ·
   <a href="https://buymeacoffee.com/jbogaertlabs">☕ Buy me a coffee</a>
@@ -59,12 +59,12 @@
 
 **Linux** (Debian, Ubuntu, Proxmox LXC, … met of zonder Docker):
 ```bash
-curl -fsSL https://docs.jbogaert.be/pentest/install.sh | bash
+curl -fsSL https://docs.jbogaert.be/labstrike/install.sh | bash
 ```
 
 **Windows** (PowerShell, met Docker Desktop):
 ```powershell
-irm https://docs.jbogaert.be/pentest/install.ps1 | iex
+irm https://docs.jbogaert.be/labstrike/install.ps1 | iex
 ```
 
 Het script controleert je systeem, biedt aan om Docker te installeren, maakt een `.env` met willekeurige geheimen en start LabStrike.
@@ -74,7 +74,7 @@ Op een minimale Debian: eerst `apt install curl`; als root laat je `sudo` weg.
 
 De installatie met één regel is de editie die enkel leest:
 
-| | Installatie met één regel | Volledige stack ([vanaf de broncode](https://docs.jbogaert.be/pentest/nl/install/#vanaf-de-broncode-volledige-stack)) |
+| | Installatie met één regel | Volledige stack ([vanaf de broncode](https://docs.jbogaert.be/labstrike/nl/install/#vanaf-de-broncode-volledige-stack)) |
 |---|---|---|
 | Webpentest van je eigen apps, licht en zwaar profiel | ja | ja |
 | Databasepentest (PostgreSQL, MariaDB) | ja | ja |
@@ -86,7 +86,7 @@ De installatie met één regel is de editie die enkel leest:
 | Codescan van je repositories en images | nee | ja |
 | Planner en Proxmox-snapshots | nee | ja |
 
-Je eerste scan in drie stappen: [Eerste stappen](https://docs.jbogaert.be/pentest/nl/install/#eerste-stappen).
+Je eerste scan in drie stappen: [Eerste stappen](https://docs.jbogaert.be/labstrike/nl/install/#eerste-stappen).
 
 ## Vereisten
 
@@ -104,17 +104,17 @@ Je eerste scan in drie stappen: [Eerste stappen](https://docs.jbogaert.be/pentes
 
 ## Andere manieren om te installeren
 
-- **Docker Compose met de hand**: download [`deploy/compose.yaml`](deploy/compose.yaml) en [`deploy/env.example`](deploy/env.example) (bewaar als `.env`), vul de geheimen en je scope in, `docker compose up -d`. Zie [Installatie](https://docs.jbogaert.be/pentest/nl/install/).
-- **Vanaf de broncode (volledige stack** met aanvalscatalogus, planner en Proxmox-snapshots): `git clone` deze repository en draai `sh deploy/install.sh`, zie [Installatie](https://docs.jbogaert.be/pentest/nl/install/).
+- **Docker Compose met de hand**: download [`deploy/compose.yaml`](deploy/compose.yaml) en [`deploy/env.example`](deploy/env.example) (bewaar als `.env`), vul de geheimen en je scope in, `docker compose up -d`. Zie [Installatie](https://docs.jbogaert.be/labstrike/nl/install/).
+- **Vanaf de broncode (volledige stack** met aanvalscatalogus, planner en Proxmox-snapshots): `git clone` deze repository en draai `sh deploy/install.sh`, zie [Installatie](https://docs.jbogaert.be/labstrike/nl/install/).
 
 ## Documentatie
 
-[Installatie](https://docs.jbogaert.be/pentest/nl/install/) ·
-[Configuratie](https://docs.jbogaert.be/pentest/nl/configuration/) ·
-[Back-up en herstel](https://docs.jbogaert.be/pentest/nl/backup/) ·
-[Updaten](https://docs.jbogaert.be/pentest/nl/updating/) ·
-[Beveiliging](https://docs.jbogaert.be/pentest/nl/security/) ·
-[FAQ](https://docs.jbogaert.be/pentest/nl/faq/)
+[Installatie](https://docs.jbogaert.be/labstrike/nl/install/) ·
+[Configuratie](https://docs.jbogaert.be/labstrike/nl/configuration/) ·
+[Back-up en herstel](https://docs.jbogaert.be/labstrike/nl/backup/) ·
+[Updaten](https://docs.jbogaert.be/labstrike/nl/updating/) ·
+[Beveiliging](https://docs.jbogaert.be/labstrike/nl/security/) ·
+[FAQ](https://docs.jbogaert.be/labstrike/nl/faq/)
 
 ## Beveiliging
 
