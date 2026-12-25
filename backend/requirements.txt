@@ -3,16 +3,16 @@
 # kwetsbaarheden. Toen opgetild: jinja2, python-multipart, PyJWT, WeasyPrint (+pydyf)
 # en Starlette (via fastapi en de expliciete pin hieronder). Elke versie was op dat
 # moment minstens 4 weken uit, zodat een kapotte nieuwe release ons niet raakt.
-fastapi==0.162.0          # web-framework + API
-starlette==1.10.0         # door fastapi gebruikt; expliciet vast voor de beveiligingsfixes (>= 1.3.1)
-uvicorn[standard]==0.32.1 # ASGI-server die de app draait
+fastapi==0.168.4          # web-framework + API
+starlette==1.11.2         # door fastapi gebruikt; expliciet vast voor de beveiligingsfixes (>= 1.3.1)
+uvicorn[standard]==0.58.0 # ASGI-server die de app draait
 jinja2==3.1.6             # HTML-templates voor de web-UI
-python-multipart==0.0.33 # nodig om HTML-formulieren (POST) te verwerken
-psycopg[binary]==3.2.3    # PostgreSQL-driver (v3)
+python-multipart==0.0.37 # nodig om HTML-formulieren (POST) te verwerken
+psycopg[binary]==3.3.10    # PostgreSQL-driver (v3)
 psycopg-pool==3.3.4       # hergebruikte verbindingen (backend/db.py)
 segno==1.6.6              # QR-code voor MFA in de terminal (backend/lokale_accounts.py)
-docker==7.1.0            # praat met de docker-socket om de attacker aan te sturen
-httpx==0.28.1            # HTTP-client (later voor Ollama en de Proxmox-API)
+docker==7.2.0            # praat met de docker-socket om de attacker aan te sturen
+httpx==0.29.0            # HTTP-client (later voor Ollama en de Proxmox-API)
 itsdangerous==2.2.0       # ondertekende sessie-cookie (Starlette SessionMiddleware) voor de login
 PyJWT[crypto]==2.15.1     # ID-token van Authentik controleren (handtekening, issuer, audience, nonce)
 weasyprint==70.0         # HTML -> PDF voor het klantrapport (zelfde template als de HTML-versie)
