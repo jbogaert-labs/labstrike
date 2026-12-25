@@ -7,14 +7,26 @@ as release notes; the app shows them on *About & updates*.
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-25
+
+The repository and the documentation have a new address that matches the name LabStrike. This release
+switches the install command, the links in the app and the update check to it. The scans, the database
+and the settings do not change.
+
+**Upgrade notes.** Existing installations keep working and keep their settings.
+
+- **One-line install**: update with the new command from the README. The old command still works and
+  forwards to the new one.
+- **Stack from source**: `git fetch` on the old address keeps working, because GitHub forwards it. To
+  switch, run `git remote set-url origin https://github.com/jbogaert-labs/labstrike.git`.
+- An address you set yourself (`UPDATE_RELEASES_URL`, `DOCS_URL`, `BRONCODE_URL` or
+  `CODESCAN_PLATFORM_REPO`) is kept. Old GitHub addresses forward to the new ones.
+
 ### Changed
 
 - **New addresses**: the repository is now `github.com/jbogaert-labs/labstrike` and the documentation is
   at `docs.jbogaert.be/labstrike/`. The install command, the links in the app and the update check use
-  them. Image names, folders, service names and settings stay the same, so existing installations keep
-  working. The old documentation address does not forward: use the new install command to update.
-  An address you set yourself (`UPDATE_RELEASES_URL`, `DOCS_URL`, `BRONCODE_URL` or
-  `CODESCAN_PLATFORM_REPO`) is kept; GitHub forwards its old ones.
+  them. Image names, folders, service names and the names of settings stay the same.
 
 ## [0.12.1] - 2026-12-24
 
