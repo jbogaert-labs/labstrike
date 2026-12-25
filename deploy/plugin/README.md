@@ -4,7 +4,7 @@
 
 This folder ships the orchestrator as **pinned images on GHCR plus one `compose.yml`**, so a
 host can install it without a git checkout or a build — for example as a plugin in
-[Lokale AI](https://github.com/jbogaert-labs/lokale-ai) (catalog format: `lokale-ai/pentest/`).
+[HomeNeuron](https://github.com/jbogaert-labs/homeneuron) (catalog format: `lokale-ai/pentest/`).
 
 | Image | Contents |
 |---|---|

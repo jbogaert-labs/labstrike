@@ -52,7 +52,7 @@
 - **Planner** voor enkel-verkenningsruns in een vast tijdvenster, met een noodstop (STOP op het dashboard).
 - **Manipulatiebestendig actielogboek** (hash-keten) van elk uitgevoerd commando.
 - **Bevindingen met SLA**, hertests en een rapport per opdracht, plus een weekoverzicht.
-- **Optionele AI-beoordeling** van bevindingen met een lokaal model via [Lokale AI](https://github.com/jbogaert-labs/lokale-ai).
+- **Optionele AI-beoordeling** van bevindingen met een lokaal model via [HomeNeuron](https://github.com/jbogaert-labs/homeneuron).
 - Interface in het Engels en het Nederlands, ingebouwd **Over &amp; updates**.
 
 ## Snel starten

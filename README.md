@@ -52,7 +52,7 @@
 - **Scheduler** for recon-only runs in a fixed time window, with a kill switch (dashboard STOP).
 - **Tamper-evident action log** (hash chain) of every command that ran.
 - **Findings with SLA**, retests and a report per assignment, plus a weekly overview.
-- **Optional AI review** of findings with a local model via [Lokale AI](https://github.com/jbogaert-labs/lokale-ai).
+- **Optional AI review** of findings with a local model via [HomeNeuron](https://github.com/jbogaert-labs/homeneuron).
 - English and Dutch interface, built-in **About &amp; updates**.
 
 ## Quick start
