@@ -33,7 +33,7 @@ x-ulimits: &ulimits
 services:
 
   db:
-    image: ghcr.io/jbogaert-labs/pentest-db:0.12.1
+    image: ghcr.io/jbogaert-labs/pentest-db:0.12.2
     restart: unless-stopped
     # Grenzen: één dienst mag de host nooit zonder geheugen of processen zetten.
     mem_limit: ${DB_MEM_LIMIT:-1g}
@@ -58,7 +58,7 @@ services:
       retries: 20
 
   migrate:
-    image: ghcr.io/jbogaert-labs/pentest-db:0.12.1
+    image: ghcr.io/jbogaert-labs/pentest-db:0.12.2
     # Eenmalig: schema.sql + seeds opnieuw laden (idempotent), zodat een nieuwere image
     # na een update ook het schema bijwerkt. De orchestrator wacht tot dit gelukt is.
     restart: "no"
@@ -83,7 +83,7 @@ services:
         condition: service_healthy
 
   orchestrator:
-    image: ghcr.io/jbogaert-labs/pentest-orchestrator:0.12.1
+    image: ghcr.io/jbogaert-labs/pentest-orchestrator:0.12.2
     restart: unless-stopped
     # Grenzen: één dienst mag de host nooit zonder geheugen of processen zetten.
     mem_limit: ${ORCH_MEM_LIMIT:-2g}
